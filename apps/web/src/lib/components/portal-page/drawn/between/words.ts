@@ -46,26 +46,63 @@ export function longOf(text: string, long: number, longer: number): 0 | 1 | 2 {
   return text.length > long ? 1 : 0;
 }
 
+/** The window the questions stand in, and whether it is a phone's. */
+export interface Screen {
+  W: number;
+  H: number;
+  phone: boolean;
+}
+/** What the server takes it for. */
+export const USUAL: Screen = { W: 1440, H: 900, phone: false };
+/** How wide a letter is, in heights of itself: a little more than most are. */
+const LETTER = 0.5;
+/** The crack a shut question shows, in pixels. */
+const CRACK = 14;
+
+/**
+ * How tall each question is, and its answer once it is open. As the stylesheet
+ * sets them (`.faq`): a shut answer cannot be measured in every browser.
+ */
+function talls(
+  faq: readonly Question[],
+  { W, phone }: Screen
+): { own: number; answer: number }[] {
+  const em = phone ? 16 : Math.min(27.2, Math.max(17, 0.015 * W));
+  const wide = phone ? 0.83 * W : Math.min(0.43 * W, 832);
+  const lead = phone ? 1.5 : 1.6;
+  const rows = (text: string, size: number, room: number) =>
+    Math.ceil((text.length * LETTER * size) / room);
+  return faq.map(({ q, a }) => ({
+    own: (rows(q, 1.2 * em, wide) * 1.62 + 1.02 + 0.9) * em + CRACK,
+    answer:
+      (rows(a, em, phone ? wide : Math.min(0.76 * wide, 36 * em)) * lead +
+        3.8) *
+        em -
+      CRACK,
+  }));
+}
+interface Question {
+  q: string;
+  a: string;
+}
+
 /**
  * Questions in as many columns as they need, so that any one of them can be
  * open and still fit on the screen. Each is given by its place in the list.
  */
 export function columnsOf(
-  faq: readonly { q: string; a: string }[],
-  phone: boolean
+  faq: readonly Question[],
+  screen: Screen
 ): number[][] {
-  const room = phone ? 560 : 600;
-  const lines = (text: string, k = 1) =>
-    Math.ceil((text.length * k) / (phone ? 36 : 58));
+  // Under them stand the last links; over the first of them, what they are.
+  const room = 0.7 * screen.H;
   const out: number[][] = [];
-  let tall = 0;
+  let tall = screen.phone ? 48 : 0.05 * screen.W;
   let open = 0;
-  faq.forEach(({ q, a }, i) => {
-    const own = lines(q, 1.2) * 28 + 34;
-    const answer = lines(a) * 25 + 60;
+  talls(faq, screen).forEach(({ own, answer }, i) => {
     if (!out.length || tall + own + Math.max(open, answer) > room) {
+      if (out.length) tall = 0;
       out.push([]);
-      tall = 0;
       open = 0;
     }
     out[out.length - 1].push(i);
@@ -73,6 +110,17 @@ export function columnsOf(
     open = Math.max(open, answer);
   });
   return out;
+}
+/** How much taller a column gets when its longest answer is open instead of the one that is. */
+export function growsBy(
+  faq: readonly Question[],
+  column: readonly number[],
+  now: number | undefined,
+  screen: Screen
+): number {
+  const all = talls(faq, screen);
+  const most = Math.max(...column.map((i) => all[i].answer));
+  return Math.max(0, most - (now === undefined ? 0 : all[now].answer));
 }
 
 const hash = (n: number, k: number): number => {

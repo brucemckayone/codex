@@ -14,11 +14,12 @@
 */
 .dp-between.dp-between.dp-between {
   --margin: clamp(1.65rem, 4.2vw, 5.25rem);
-  --small: clamp(1.0625rem, 1.16vw, 1.6rem);
-  --mid: clamp(1.35rem, 2vw, 2.5rem);
-  --big: clamp(1.7rem, 3.05vw, 3.7rem);
+  /* --fit: the script sets the words smaller where they do not fit, but nothing under 1rem. */
+  --small: max(1rem, clamp(1.0625rem, 1.16vw, 1.6rem) * var(--fit, 1));
+  --mid: calc(clamp(1.35rem, 2vw, 2.5rem) * var(--fit, 1));
+  --big: calc(clamp(1.7rem, 3.05vw, 3.7rem) * var(--fit, 1));
   /* What is read, a little larger than the small. */
-  --text: clamp(1.0625rem, 1.4vw, 1.6rem);
+  --text: max(1rem, clamp(1.0625rem, 1.4vw, 1.6rem) * var(--fit, 1));
   position: relative;
   overflow-x: clip;
   background: var(--paper);
@@ -291,11 +292,11 @@
     margin-top: 1em;
   }
   .pr {
-    font-size: clamp(1.0625rem, 1.42vw, 1.6rem);
+    font-size: max(1rem, clamp(1.0625rem, 1.42vw, 1.6rem) * var(--fit, 1));
     line-height: 1.55;
   }
   .pr h3 {
-    font-size: clamp(1.4rem, 2.08vw, 2.6rem);
+    font-size: calc(clamp(1.4rem, 2.08vw, 2.6rem) * var(--fit, 1));
     letter-spacing: -0.018em;
     line-height: 1.2;
     overflow-wrap: anywhere;
@@ -304,7 +305,7 @@
     margin-top: 0.5em;
   }
   .more {
-    font-size: clamp(1.0625rem, 1.42vw, 1.6rem);
+    font-size: max(1rem, clamp(1.0625rem, 1.42vw, 1.6rem) * var(--fit, 1));
   }
   .words {
     font-size: calc(var(--big) * 1.08);
@@ -333,13 +334,13 @@
     margin-top: 0.9rem;
   }
   .after li {
-    font-size: clamp(1.9rem, 3.5vw, 4.6rem);
+    font-size: calc(clamp(1.9rem, 3.5vw, 4.6rem) * var(--fit, 1));
     letter-spacing: -0.02em;
     line-height: 1.14;
     text-wrap: balance;
   }
   .after li:first-child {
-    font-size: clamp(2.6rem, 6.3vw, 8.4rem);
+    font-size: calc(clamp(2.6rem, 6.3vw, 8.4rem) * var(--fit, 1));
     letter-spacing: -0.026em;
     line-height: 1.02;
   }
@@ -347,18 +348,18 @@
     margin-top: 0.8em;
   }
   .after[data-long='1'] li {
-    font-size: clamp(1.6rem, 2.9vw, 3.8rem);
+    font-size: calc(clamp(1.6rem, 2.9vw, 3.8rem) * var(--fit, 1));
   }
   .after[data-long='1'] li:first-child {
-    font-size: clamp(2.2rem, 4.7vw, 6.2rem);
+    font-size: calc(clamp(2.2rem, 4.7vw, 6.2rem) * var(--fit, 1));
     line-height: 1.06;
   }
   .after[data-long='2'] li {
-    font-size: clamp(1.4rem, 2.4vw, 3.2rem);
+    font-size: calc(clamp(1.4rem, 2.4vw, 3.2rem) * var(--fit, 1));
     line-height: 1.2;
   }
   .after[data-long='2'] li:first-child {
-    font-size: clamp(1.9rem, 3.5vw, 4.6rem);
+    font-size: calc(clamp(1.9rem, 3.5vw, 4.6rem) * var(--fit, 1));
     line-height: 1.12;
   }
   .lead {
@@ -388,6 +389,10 @@
   .voice[data-long='1'] {
     font-size: var(--mid);
     line-height: 1.4;
+  }
+  .voice[data-long='2'] {
+    font-size: var(--text);
+    line-height: 1.5;
   }
   .voice footer {
     margin-top: 1em;
@@ -504,7 +509,7 @@
   .costs,
   .then,
   .sure {
-    font-size: clamp(1.0625rem, 1.3vw, 1.5rem);
+    font-size: max(1rem, clamp(1.0625rem, 1.3vw, 1.5rem) * var(--fit, 1));
     line-height: 1.6;
   }
   .costs p + p {
@@ -775,7 +780,7 @@
       width: min(21vw, 26rem);
     }
     [data-set='brief'] .pr h3 {
-      font-size: clamp(1.2rem, 1.65vw, 2.1rem);
+      font-size: calc(clamp(1.2rem, 1.65vw, 2.1rem) * var(--fit, 1));
     }
     [data-set='lines'] .pr {
       display: grid;
@@ -926,33 +931,33 @@
       font-size: 0.875rem;
     }
     .after li {
-      font-size: min(7vw, 2.2rem);
+      font-size: calc(min(7vw, 2.2rem) * var(--fit, 1));
     }
     .after li:first-child {
-      font-size: min(11.6vw, 3.4rem);
+      font-size: calc(min(11.6vw, 3.4rem) * var(--fit, 1));
     }
     .after[data-long='1'] li {
-      font-size: min(5.6vw, 1.8rem);
+      font-size: calc(min(5.6vw, 1.8rem) * var(--fit, 1));
     }
     .after[data-long='1'] li:first-child {
-      font-size: min(8.6vw, 2.6rem);
+      font-size: calc(min(8.6vw, 2.6rem) * var(--fit, 1));
     }
     .after[data-long='2'] li {
-      font-size: min(5.2vw, 1.6rem);
+      font-size: calc(min(5.2vw, 1.6rem) * var(--fit, 1));
     }
     .after[data-long='2'] li:first-child {
-      font-size: min(6.4vw, 2rem);
+      font-size: calc(min(6.4vw, 2rem) * var(--fit, 1));
     }
     .words {
-      font-size: min(9vw, 2.7rem);
+      font-size: calc(min(9vw, 2.7rem) * var(--fit, 1));
       line-height: 1.14;
     }
     .words[data-long='1'] {
-      font-size: min(6.6vw, 2rem);
+      font-size: calc(min(6.6vw, 2rem) * var(--fit, 1));
       line-height: 1.24;
     }
     .words[data-long='2'] {
-      font-size: min(5.6vw, 1.7rem);
+      font-size: calc(min(5.6vw, 1.7rem) * var(--fit, 1));
       line-height: 1.24;
     }
     .about,
@@ -967,7 +972,7 @@
       margin-top: 0.7em;
     }
     .pr h3 {
-      font-size: clamp(1.25rem, 5.4vw, 2rem);
+      font-size: calc(clamp(1.25rem, 5.4vw, 2rem) * var(--fit, 1));
     }
     .kind {
       margin-top: 0.15em;
@@ -976,7 +981,7 @@
       font-size: var(--text);
     }
     .voice {
-      font-size: min(6.5vw, 1.95rem);
+      font-size: calc(min(6.5vw, 1.95rem) * var(--fit, 1));
     }
     .voice[data-long='1'] {
       font-size: var(--mid);
@@ -1043,7 +1048,7 @@
         width: min(89vw, 40rem);
       }
       [data-set='lines'] .pr h3 {
-        font-size: clamp(1.25rem, 5.4vw, 2rem);
+        font-size: calc(clamp(1.25rem, 5.4vw, 2rem) * var(--fit, 1));
       }
       .title,
       :is([data-set='lines'], [data-set='stack']) .title {

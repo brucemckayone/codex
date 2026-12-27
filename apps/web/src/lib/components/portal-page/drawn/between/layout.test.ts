@@ -24,6 +24,10 @@ interface Portal {
   stages?: number;
   practices?: number;
   bare?: boolean;
+  /** Somebody asked to see all of every stage. */
+  open?: boolean;
+  /** How tall a piece is that is longer than most. */
+  tall?: Record<string, number>;
 }
 function measuredOf(
   [W, H, phone]: (typeof WINDOWS)[number],
@@ -32,6 +36,8 @@ function measuredOf(
     stages: n = 4,
     practices = 3,
     bare,
+    open,
+    tall = {},
   }: Portal
 ): Measured {
   const stages = Array.from({ length: n }, (_, i) => ({
@@ -43,8 +49,10 @@ function measuredOf(
     ),
   }));
   const low = lowestOf(stages);
-  const brief = stages.map((_, i) => n > MANY && i !== low && i !== n - 1);
-  const wide = (large: number, tall: number) => (phone ? tall * W : large * W);
+  const brief = stages.map(
+    (_, i) => !open && n > MANY && i !== low && i !== n - 1
+  );
+  const wide = (large: number, all: number) => (phone ? all * W : large * W);
   const size = new Map<string, readonly [number, number]>([
     ['org', [90, 44]],
     ['in', [70, 44]],
@@ -61,9 +69,10 @@ function measuredOf(
     size.set(`s${i}.name`, [200, 34]);
     if (gloss) size.set(`s${i}.gloss`, [600, 200]);
     if (!brief[i] && !bare) size.set(`s${i}.about`, [wide(0.33, 0.89), 140]);
-    minutes.slice(0, 3).forEach((_, k) => {
+    minutes.slice(0, open ? 99 : 3).forEach((_, k) => {
       size.set(`s${i}.${k + 1}`, [wide(0.2, brief[i] ? 0.53 : 0.89), 90]);
     });
+    if (open) size.set(`s${i}.more`, [150, 44]);
   });
   if (!bare)
     for (const [key, own] of [
@@ -77,6 +86,8 @@ function measuredOf(
       ['faq.0', [wide(0.43, 0.83), 380]],
     ] as const)
       size.set(key, own);
+  for (const [key, high] of Object.entries(tall))
+    size.set(key, [size.get(key)?.[0] ?? wide(0.33, 0.68), high * H]);
   return {
     W,
     H,
@@ -118,6 +129,11 @@ const all: [string, SetOut, Measured][] = WINDOWS.flatMap((window) =>
         'a long name',
         { title: 'A Year of Small Rites for People Who Have Lost Something' },
       ],
+      ['all of twelve practices', { open: true, practices: 12 }],
+      ['all of a stage with none', { open: true, practices: 0 }],
+      ['much from the guide', { tall: { words: 0.5, 's2.about': 0.4 } }],
+      ['much about who it is for', { tall: { more: 0.7 } }],
+      ['little about who it is for', { tall: { more: 0.1 } }],
     ] as [string, Portal][]
   ).map(([name, portal]): [string, SetOut, Measured] => {
     const measured = measuredOf(window, portal);
@@ -138,6 +154,29 @@ describe.each(all)('%s', (_, set, { size, W, H, phone }) => {
     }
     for (const { x, y } of set.spots.values())
       expect(Number.isFinite(x + y)).toBe(true);
+  });
+
+  it('puts nothing on another piece, and nothing off the screen', () => {
+    expect(set.over).toBeGreaterThan(0);
+    expect(set.over).toBeLessThanOrEqual(1);
+    // Large words have the size they are given, not the one that was measured.
+    const own = (key: string) => !/^(for|whole|step|s\d+\.gloss)/.test(key);
+    const boxes = [...set.spots].flatMap(([key, { wall, x, y }]) => {
+      const [w, h] = size.get(key) ?? [0, 0];
+      return wall && w && own(key) ? [{ key, wall, x, y, w, h }] : [];
+    });
+    const on = boxes.flatMap((a, i) =>
+      boxes
+        .slice(i + 1)
+        .filter(
+          (b) =>
+            a.wall === b.wall &&
+            Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x) > 1 &&
+            Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y) > 1
+        )
+        .map((b) => `${a.key} on ${b.key}`)
+    );
+    expect(on).toEqual([]);
   });
 
   it('goes on along the slabs from one stop to the next', () => {
@@ -187,4 +226,12 @@ it('says only the names in the overview when a phone has many of them', () => {
   expect(setOut(measuredOf(WINDOWS[3], { stages: 12 })).steps?.few).toBe(true);
   expect(setOut(measuredOf(WINDOWS[0], {})).steps?.few).toBe(false);
   expect(setOut(measuredOf(WINDOWS[0], { stages: 1 })).steps).toBeNull();
+});
+
+it.each([
+  ['a text longer than the screen', { tall: { 'voice.0': 1.1 } }],
+  ['large words with no room left', { tall: { 's0.about': 0.9 } }],
+] as [string, Portal][])('says what does not fit: %s', (_, portal) => {
+  const measured = { ...measuredOf(WINDOWS[0], portal), voices: 1 };
+  expect(setOut(measured).over).toBeGreaterThan(1);
 });

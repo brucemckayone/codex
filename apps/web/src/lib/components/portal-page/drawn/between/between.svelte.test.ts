@@ -55,6 +55,8 @@ const WINDOWS = [
   [1440, 900],
   [390, 844],
 ] as const;
+/** How far apart they stand, where they stand under each other. */
+const PIECE = 200;
 let asked: FrameRequestCallback[] = [];
 let still = false;
 let top = 0;
@@ -62,6 +64,10 @@ let [width, high]: readonly [number, number] = WINDOWS[0];
 let clock = 0;
 /** How tall the ways to pay are: as they are, and at each step closer. */
 let waysHigh: readonly number[] = [];
+/** How tall what somebody said is: as it is, and at each step smaller. */
+let voiceHigh: readonly number[] = [];
+/** How many times the ways to pay were measured: once or more each time the page is read. */
+let read = 0;
 let page: ReturnType<typeof mount> | null = null;
 
 const root = () => document.querySelector<HTMLElement>('.dp-between');
@@ -84,10 +90,16 @@ function sizeOf(el: Element): readonly [number, number] {
   if (el.matches('.org, .in')) return [80, 44];
   if (el.matches('.offer, .line')) return share(0.3, 80);
   if (el.matches('.facts, .all')) return [tall ? 200 : 0.18 * width, 52];
-  if (el.matches('.ways'))
+  if (el.matches('.ways')) {
+    read++;
     return share(0.43, waysHigh[Number(root()?.dataset.tight ?? 0)]);
+  }
+  if (el.matches('.voice')) {
+    const fit = root()?.style.getPropertyValue('--fit') ?? '';
+    return share(0.33, voiceHigh[['', '0.9', '0.8'].indexOf(fit)]);
+  }
   if (el.matches('.faq')) return share(0.43, 380);
-  if (el.matches('.words, .voice')) return share(0.33, 240);
+  if (el.matches('.words')) return share(0.33, 240);
   if (el.matches('.after')) return share(0.71, 300);
   if (el.matches('.pr')) return share(0.2, 90);
   return share(0.26, 100);
@@ -106,6 +118,7 @@ beforeEach(() => {
   top = 0;
   [width, high] = WINDOWS[0];
   waysHigh = [380, 380, 380, 380];
+  voiceHigh = [240, 240, 240];
   clock = 1000;
   Object.assign(paint, {
     drawn: [],
@@ -147,7 +160,12 @@ beforeEach(() => {
     value: { ready: new Promise(() => {}) },
   });
   vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(
-    () => new DOMRect(0, -top, width, high)
+    function (this: Element) {
+      // As the page scrolls by itself, its pieces stand under each other.
+      const plain = this !== root() && !root()?.hasAttribute('data-run');
+      const i = plain ? all('.on[data-k]').indexOf(this as HTMLElement) : 0;
+      return new DOMRect(0, Math.max(0, i) * PIECE - top, width, high);
+    }
   );
   vi.spyOn(Element.prototype, 'clientWidth', 'get').mockImplementation(
     () => width
@@ -381,7 +399,6 @@ it.each([
   ['closer', [900, 600, 1, 1], '1', 1, 1],
   ['with one explained', [900, 800, 600, 1], '2', 1, 1],
   ['smaller', [900, 800, 660, 600], '3', 0.86, 0.99],
-  ['no smaller than can be read', [2e3, 2e3, 2e3, 2e3], '3', 0.85, 0.85],
 ])('sets the ways to pay so that they fit: %s', (_, tall, tight, least, most) => {
   waysHigh = tall;
   open(PORTALS.full);
@@ -411,6 +428,165 @@ it('is a page like any other in a window too low for it, and starts again when i
   expect(root()?.hasAttribute('data-run')).toBe(false);
   expect(all('.on').filter(({ style }) => style.transform)).toEqual([]);
   expect(by('.for').textContent).not.toContain('\n');
+});
+
+function sizeTo(w: number, h: number): void {
+  [width, high] = [w, h];
+  dispatchEvent(new Event('resize'));
+  rest();
+}
+
+it('keeps the reader where they were when the window is another size', () => {
+  open(PORTALS.full);
+  rest();
+  by('a[href="#stage-2"]').click();
+  rest();
+  // On from where the stage begins, to what is in it.
+  scrollTo(top + 0.9 * high);
+  expect(root()?.dataset.at).toBe('stage-2');
+  expect(inSight()).toContain('words');
+  expect(inSight()).not.toContain('s1.name');
+  for (const [w, h] of [
+    [1920, 1080],
+    [390, 844],
+    [1440, 900],
+  ]) {
+    sizeTo(w, h);
+    expect(root()?.dataset.at).toBe('stage-2');
+    expect(inSight()).toContain('words');
+  }
+});
+
+it('keeps the reader where they were when the window gets too low for it, and back', () => {
+  open(PORTALS.full);
+  rest();
+  by('a[href="#stage-2"]').click();
+  rest();
+  sizeTo(844, 390);
+  expect(root()?.hasAttribute('data-run')).toBe(false);
+  const el = by('[data-k="s1.gloss"]');
+  expect(el.getBoundingClientRect().top).toBeCloseTo(0.2 * innerHeight);
+  sizeTo(1440, 900);
+  expect(root()?.dataset.at).toBe('stage-2');
+});
+
+it('starts where somebody has read to already, whatever its address says', () => {
+  history.replaceState(null, '', '/#price');
+  [width, high] = [844, 390];
+  open(PORTALS.full);
+  rest();
+  const i = all('.on[data-k]').indexOf(by('[data-k="s2.name"]'));
+  top = i * PIECE - innerHeight / 2 + 1;
+  sizeTo(1440, 900);
+  expect(root()?.dataset.at).toBe('stage-3');
+  // And the address is not asked again.
+  by('a[href="#stage-1"]').click();
+  rest();
+  sizeTo(1300, 800);
+  expect(root()?.dataset.at).toBe('stage-1');
+});
+
+it('leaves no word hidden that was kept back when the page was read again', () => {
+  open(PORTALS.full);
+  rest();
+  // A little on from the opening: who it is for is kept back until they are there.
+  scrollTo(0.3 * high);
+  expect(by('.for').dataset.wait).toBe('');
+  // They read on in the same moment as the window changes, before anything rests.
+  [width, high] = [1300, 800];
+  dispatchEvent(new Event('resize'));
+  scrollTo(top + 0.6 * high);
+  expect(inSight()).toContain('for');
+});
+
+it('reads nothing again when only a phone’s own bars have come or gone', () => {
+  open(PORTALS.full);
+  rest();
+  read = 0;
+  vi.stubGlobal('innerHeight', innerHeight + 60);
+  dispatchEvent(new Event('resize'));
+  rest();
+  expect(read).toBe(0);
+  sizeTo(1300, 800);
+  expect(read).toBeGreaterThan(0);
+});
+
+it('leaves the letters of the title alone when they say the same: a finger may be on them', () => {
+  const props = open(PORTALS.full);
+  rest();
+  const cells = all('.cells .t');
+  expect(cells.length).toBeGreaterThan(1);
+  props.doc = portalDocumentOf(structuredClone(PORTALS.full));
+  flushSync();
+  expect(all('.cells .t')).toEqual(cells);
+  expect(all('.cells .t')[0]).toBe(cells[0]);
+});
+
+it('takes them to what the stage is about, when that is all there was to ask for', () => {
+  const { stages } = PORTALS.many;
+  open({
+    ...PORTALS.many,
+    stages: stages.map((stage) => ({
+      ...stage,
+      about: 'What this stage is about.',
+      practices: stage.practices.slice(0, 2),
+    })),
+  });
+  rest();
+  const more = by('[data-more]');
+  expect(more.textContent).toContain('More about this stage');
+  const about = by(`[data-k="s${more.dataset.more}.about"]`);
+  more.click();
+  flushSync();
+  rest();
+  expect(document.activeElement).toBe(about);
+  expect(inSight()).toContain(about.dataset.k);
+  by(`[data-more="${more.dataset.more}"]`).click();
+  flushSync();
+  rest();
+  expect(document.activeElement?.hasAttribute('data-more')).toBe(true);
+});
+
+it('sets the words smaller where they do not fit', () => {
+  voiceHigh = [900, 700, 500];
+  open(PORTALS.full);
+  rest();
+  expect(root()?.style.getPropertyValue('--fit')).toBe('0.8');
+  expect(root()?.hasAttribute('data-run')).toBe(true);
+});
+
+it.each([
+  ['what somebody said', 2e3, 380],
+  ['the ways to pay', 240, 2e3],
+])('is a page like any other where a text has no room at any size: %s', (_, voice, ways) => {
+  voiceHigh = Array(3).fill(voice);
+  waysHigh = Array(4).fill(ways);
+  open(PORTALS.full);
+  rest();
+  expect(root()?.hasAttribute('data-run')).toBe(false);
+  expect(root()?.style.getPropertyValue('--fit')).toBe('');
+  expect(all('.on').filter(({ style }) => style.transform)).toEqual([]);
+});
+
+it.each([
+  ['stand under the last question', 1, true],
+  ['stand by themselves where a shut answer would come down on them', 9, false],
+])('has the last links clear of every answer: they %s', (_, times, together) => {
+  const props = open(PORTALS.full);
+  const [first] = props.doc.faq;
+  props.doc = {
+    ...props.doc,
+    faq: [
+      first,
+      { ...first, a: 'It is still here when you are. '.repeat(times) },
+    ],
+  };
+  flushSync();
+  rest();
+  scrollTo(long() - high);
+  expect(all('.faq')).toHaveLength(1);
+  expect(inSight()).toContain('end');
+  expect(inSight().includes('faq.0')).toBe(together);
 });
 
 it('leaves its words as they were when the portal has no stages any more', () => {

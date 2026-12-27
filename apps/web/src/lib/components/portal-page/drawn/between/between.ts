@@ -33,7 +33,7 @@ import {
 } from './slabs';
 import { tell } from './story';
 import type { BetweenView, Painted, Skin } from './view';
-import { NARROW, type ToldStage } from './words';
+import { growsBy, NARROW, type Screen, type ToldStage } from './words';
 
 export interface BetweenOf {
   colours: BetweenColours;
@@ -41,6 +41,10 @@ export interface BetweenOf {
   track: number;
   doc: () => PortalDocument;
   told: () => readonly ToldStage[];
+  /** Which questions stand together, by their places in the list. */
+  asked: () => readonly number[][];
+  /** The window as it is now: the questions stand in as many columns as it needs. */
+  seen: (screen: Screen) => void;
   guideImage: () => string | null;
   /** The part of the page that is being read is another one now. */
   at: (part: string) => void;
@@ -56,9 +60,11 @@ const RISES = 9;
 const PAUSE = 380;
 /** Quick between the places worth stopping, and all but still at them. */
 const STILL = 0.9;
-/** Out of the way. */
 /** A window lower than this, a phone on its side, has no room for a slab with its words: there the page scrolls as any page does. */
 const SHORT = 480;
+/** Where the words do not fit they are set smaller, by so much at most. With less it is a page like any other too. */
+const FITS = [0.9, 0.8];
+/** Out of the way. */
 const AWAY = 'translate(-300vw, 0)';
 const ease = (t: number): number => smooth(0, 1, t);
 
@@ -79,6 +85,16 @@ interface Rising {
   from: number;
   to: number;
   went: number;
+}
+/** What was being read, so that it can be found again when everything has moved. */
+interface Place {
+  /** What can be read there, the first of it first, and the part it is in. */
+  keys: readonly string[];
+  part: string | undefined;
+  /** Held on the slabs: how far on towards the next stop, or back. */
+  off?: number;
+  /** In the page as it scrolls: how far down the screen it stood. */
+  top?: number;
 }
 interface Page extends SetOut {
   W: number;
@@ -113,6 +129,9 @@ function between(root: HTMLElement, of: BetweenOf, life: Life): Drawing {
   let canvas: HTMLCanvasElement | null = null;
   let page: Page | null = null;
   let sized = '';
+  /** The sizes everything was last read at. */
+  let sizes = '';
+  let started = false;
 
   /** Where the page has been scrolled to, from its own top. */
   const scrolled = () => -root.getBoundingClientRect().top;
@@ -140,17 +159,22 @@ function between(root: HTMLElement, of: BetweenOf, life: Life): Drawing {
     const wanted = columns
       ? [0, 1].flatMap((k) => rows.map((row, i) => [row[k], i, k] as const))
       : rows.flatMap((row, i) => [0, 1].map((k) => [row[k], i, k] as const));
-    const made = wanted
+    const pieces = wanted
       .filter(([text]) => text)
-      .map(([text, i, k]) => {
+      .map(([text, i, k]) => [`t${i}.${k}`, text] as const);
+    cells.toggleAttribute('data-joined', joined);
+    // Those that say the same stay: a finger may be on one, and its end is told to nobody else.
+    const now = all('.t', cells).map((el) => [el.dataset.k, el.textContent]);
+    if (JSON.stringify(now) === JSON.stringify(pieces)) return;
+    cells.replaceChildren(
+      ...pieces.map(([key, text]) => {
         const cell = document.createElement('span');
         cell.className = 'on t';
-        cell.dataset.k = `t${i}.${k}`;
+        cell.dataset.k = key;
         cell.textContent = text;
         return cell;
-      });
-    cells.toggleAttribute('data-joined', joined);
-    cells.replaceChildren(...made);
+      })
+    );
   }
   const sizeOf = (key: string) => {
     const el = piece(key);
@@ -161,7 +185,14 @@ function between(root: HTMLElement, of: BetweenOf, life: Life): Drawing {
   function putBack(): void {
     for (const name of ['run', 'at', 'cut', 'few', 'tight'])
       delete root.dataset[name];
-    for (const name of ['--f', '--step', '--facts', '--line', '--tight'])
+    for (const name of [
+      '--f',
+      '--step',
+      '--facts',
+      '--line',
+      '--tight',
+      '--fit',
+    ])
       root.style.removeProperty(name);
     root.querySelector('.cells')?.replaceChildren();
     for (const [text, { own, now }] of words)
@@ -182,20 +213,92 @@ function between(root: HTMLElement, of: BetweenOf, life: Life): Drawing {
     page = null;
   }
 
+  /* ── Finding the place again ── */
+  /** Null at the top: there is nothing to go back to. */
+  function placeNow(): Place | null {
+    const y = scrolled();
+    if (y < 1) return null;
+    if (page) {
+      const n = nearest(page, y);
+      const { keys, part } = page.stops[n];
+      return { keys, part, off: (y - page.at[n]) / stepFrom(page, n, y) };
+    }
+    const middle = innerHeight / 2;
+    const el = all('.on[data-k]').findLast(
+      (one) => one.offsetHeight && one.getBoundingClientRect().top <= middle
+    );
+    if (!el) return null;
+    return {
+      keys: [el.dataset.k ?? ''],
+      part: el.closest<HTMLElement>('section')?.dataset.part,
+      top: el.getBoundingClientRect().top,
+    };
+  }
+  /** From a stop to the one on that side of it, down the page. */
+  function stepFrom({ at, H }: Page, n: number, y: number): number {
+    const next = at[y < at[n] ? n - 1 : n + 1];
+    return next === undefined ? H : Math.abs(next - at[n]);
+  }
+  function backTo({ keys, part, off = 0 }: Place): void {
+    if (!page) return;
+    const { stops, at } = page;
+    let n = -1;
+    for (const key of keys) {
+      if (n < 0) n = stops.findIndex((stop) => stop.keys.includes(key));
+    }
+    if (n < 0) n = stops.findIndex((stop) => stop.part === part);
+    if (n < 0) return;
+    const y = at[n] + off * stepFrom(page, n, at[n] + off);
+    if (Math.abs(y - scrolled()) < 1) return;
+    scrollTo(y, 'instant');
+    s = null;
+    pull = 0;
+  }
+  /** A page like any other, at the same words. */
+  function plainAt(was: Place | null): void {
+    putBack();
+    if (!was) return;
+    const el =
+      was.keys.map(piece).find((one) => one?.offsetHeight) ??
+      root.querySelector(`section[data-part="${was.part}"]`);
+    if (!el) return;
+    const by = el.getBoundingClientRect().top - (was.top ?? 0.2 * innerHeight);
+    if (Math.abs(by) > 1) scrollBy({ top: by, behavior: 'instant' });
+  }
+
   /* ── Reading the page ── */
-  function measure(): void {
+  const sizesNow = (): string =>
+    [root.clientWidth, one('.probe').offsetHeight, canvas?.offsetHeight].join();
+  function measure(resized: boolean): void {
+    if (!view || !canvas) return;
+    // A phone's own bars come and go as it is scrolled, and nothing here is another size for it.
+    if (resized && sizesNow() === sizes) return;
+    const was = placeNow();
+    setPage(was);
+    sizes = sizesNow();
+    if (!page) return;
+    if (was) backTo(was);
+    else if (!started) {
+      const id = location.hash.slice(1);
+      const n = id ? stopOf(({ part }) => part === id) : -1;
+      if (n > 0) go(n, true);
+    }
+    started = true;
+  }
+  function setPage(was: Place | null): void {
     if (!view || !canvas) return;
     const doc = of.doc();
     const told = of.told();
     const W = root.clientWidth;
     const H = one('.probe').offsetHeight;
     if (H < SHORT) {
-      putBack();
+      plainAt(was);
       return;
     }
     root.dataset.run = '';
     const L = canvas.offsetHeight || H;
     const phone = narrow.matches;
+    of.seen({ W, H, phone });
     // Only one stage: it is where it gets light.
     const alone = doc.stages.length === 1;
     const stages = doc.stages.map((stage) => ({
@@ -220,14 +323,26 @@ function between(root: HTMLElement, of: BetweenOf, life: Life): Drawing {
 
     const ew = (text: string) => letterWidth(text, of.track);
     const { style } = root;
-    for (const name of ['--facts', '--line', '--tight'])
+    for (const name of ['--facts', '--line', '--tight', '--fit'])
       style.removeProperty(name);
     delete root.dataset.tight;
+    /** A column of questions has to have room for its longest answer. */
+    const opened = (el: HTMLElement): number => {
+      const column = of.asked()[Number(el.dataset.k?.slice(4))];
+      if (!column) return 0;
+      const now = [...el.querySelectorAll('details')].findIndex(
+        ({ open }) => open
+      );
+      return growsBy(doc.faq, column, column[now], { W, H, phone });
+    };
     const read = (): SetOut => {
       const size = new Map<string, Two>();
       for (const el of all('.on[data-k]'))
         if (!el.matches('.t, .shot, [data-rest]'))
-          size.set(el.dataset.k ?? '', [el.offsetWidth, el.offsetHeight]);
+          size.set(el.dataset.k ?? '', [
+            el.offsetWidth,
+            el.offsetHeight + (el.matches('.faq') ? opened(el) : 0),
+          ]);
       return setOut({
         W,
         H,
@@ -262,6 +377,16 @@ function between(root: HTMLElement, of: BetweenOf, life: Life): Drawing {
         style.setProperty('--tight', `${Math.max(0.85, 1 / set.waysOver)}`);
       set = read();
     }
+    for (const fit of FITS) {
+      if (set.over <= 1) break;
+      style.setProperty('--fit', `${fit}`);
+      set = read();
+    }
+    // Every word can be read before anything is drawn behind it.
+    if (set.over > 1 || set.waysOver > 1) {
+      plainAt(was);
+      return;
+    }
 
     style.setProperty('--f', `${set.f}px`);
     setTitle(set.title);
@@ -293,7 +418,9 @@ function between(root: HTMLElement, of: BetweenOf, life: Life): Drawing {
       el.toggleAttribute('data-pale', !!set.walls[spot.wall].dark);
       const { wall, x, y } = spot;
       const w = el.offsetWidth;
-      return [{ el, key, wall, x, y, w, shown: null, back: false }];
+      // It may have been kept back when everything was read again.
+      const back = el.hasAttribute('data-wait');
+      return [{ el, key, wall, x, y, w, shown: null, back }];
     });
 
     const { stops, walls } = set;
@@ -670,13 +797,17 @@ function between(root: HTMLElement, of: BetweenOf, life: Life): Drawing {
     if (asked === null) return;
     const i = Number(asked);
     asked = null;
-    const el =
-      root.querySelector<HTMLElement>(`[data-new="${i}"]`) ??
-      piece(`s${i}.more`);
+    const button = piece(`s${i}.more`);
+    // What is there now that was not: the practices, or what the stage is about.
+    const fresh = button?.querySelector('[aria-expanded="true"]')
+      ? (root.querySelector<HTMLElement>(`[data-new="${i}"]`) ??
+        piece(`s${i}.about`))
+      : null;
+    const el = fresh ?? button;
     const key = el?.dataset.k;
     const n = key ? stopOf(({ keys }) => keys.includes(key)) : -1;
     if (n >= 0) go(n, true);
-    el?.querySelector<HTMLElement>('h3, button')?.focus({
+    (el?.querySelector<HTMLElement>('h3, button') ?? el)?.focus({
       preventScroll: true,
     });
   }
@@ -722,7 +853,6 @@ function between(root: HTMLElement, of: BetweenOf, life: Life): Drawing {
     quiet
   );
 
-  let started = false;
   return {
     take(next, how) {
       view =
@@ -734,17 +864,9 @@ function between(root: HTMLElement, of: BetweenOf, life: Life): Drawing {
       sized = '';
       return true;
     },
-    measure() {
-      measure();
-      if (!page) return;
-      if (started) {
-        bring();
-        return;
-      }
-      started = true;
-      const id = location.hash.slice(1);
-      const n = id ? stopOf(({ part }) => part === id) : -1;
-      if (n > 0) go(n, true);
+    measure(resized) {
+      measure(resized);
+      if (page) bring();
     },
     frame,
     release() {

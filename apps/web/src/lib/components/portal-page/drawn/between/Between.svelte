@@ -39,7 +39,7 @@
   import { startBetween } from './between';
   import { betweenColours } from './colours';
   import { lowestOf } from './story';
-  import { columnsOf, longOf, NARROW, riftOf, SHOWN, tellStages } from './words';
+  import { columnsOf, longOf, riftOf, SHOWN, tellStages, USUAL } from './words';
 
   const { doc, brand, signedIn, links, guideImage, film }: DrawnPageProps = $props();
 
@@ -60,17 +60,9 @@
   const choice = wayIn(() => ways);
   const way = $derived(choice.way);
 
-  let phone = $state(false);
-  $effect(() => {
-    const narrow = matchMedia(NARROW);
-    const tell = () => {
-      phone = narrow.matches;
-    };
-    tell();
-    narrow.addEventListener('change', tell);
-    return () => narrow.removeEventListener('change', tell);
-  });
-  const asked = $derived(columnsOf(doc.faq, phone));
+  /** The window the questions were last put in columns for. */
+  let screen = $state.raw(USUAL);
+  const asked = $derived(columnsOf(doc.faq, screen));
 
   /** The part of the page that is being read. */
   let here = $state('');
@@ -85,6 +77,11 @@
         track: brand.head.track,
         doc: () => doc,
         told: () => told,
+        asked: () => asked,
+        seen: (now) => {
+          // Only where they stand otherwise in it: another size is not news by itself.
+          if (JSON.stringify(columnsOf(doc.faq, now)) !== JSON.stringify(asked)) screen = now;
+        },
         guideImage: () => guideImage,
         at: (part) => {
           here = part;
@@ -127,7 +124,7 @@
     {#if image}<div class="on shot" data-k="s{i}.shot" aria-hidden="true"></div>{/if}
     <h2 id="n{i + 1}" class={['on', gloss ? 'title' : 'big']} data-k="s{i}.name"><span class="say">{name}</span></h2>
     {#if gloss}<p class="on big" data-k="s{i}.gloss">{gloss}</p>{/if}
-    <div class="on about" data-k="s{i}.about" data-rest={brief ? '' : undefined}>
+    <div class="on about" data-k="s{i}.about" data-rest={brief ? '' : undefined} tabindex="-1">
       {#if about}<p>{about}</p>{/if}
       <p class="sum num">
         {#if n > 1}Stage {word(i + 1)} of {word(n)}.{' '}{/if}{holds(stage)}.
@@ -267,7 +264,7 @@
           class="on voice"
           data-k="voice.{i}"
           data-part={i ? undefined : 'voices'}
-          data-long={longOf(voice.text, 120, Number.POSITIVE_INFINITY)}
+          data-long={longOf(voice.text, 120, 300)}
         >
           <p>{voice.text}</p>
           {#if voice.by}<footer>{voice.by}</footer>{/if}

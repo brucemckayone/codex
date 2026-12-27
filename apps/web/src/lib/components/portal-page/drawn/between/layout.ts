@@ -115,6 +115,8 @@ export interface SetOut {
   whole: SetLines;
   /** How much taller the ways to pay are than their room: more than 1, and they do not fit. */
   waysOver: number;
+  /** The same of everything else: more than 1, and something hangs out below, or is too small to be read. */
+  over: number;
   /** How wide the facts, and the line under the title, may be. */
   factsWide: number | null;
   lineWide: number | null;
@@ -136,6 +138,8 @@ const SAMPLES = [0, 0.12, 0.25, 0.37, 0.5, 0.62, 0.75, 0.87, 1];
 export const MANY = 6;
 /** The lines of what is said large, in letters. */
 const LEAD = 0.98;
+/** What is set as large as it goes is read no smaller than this. */
+const LEAST = 17;
 
 export function setOut(measured: Measured): SetOut {
   const { W, H, phone, places, size, ew, stages } = measured;
@@ -381,7 +385,10 @@ export function setOut(measured: Measured): SetOut {
     const wide = phone ? 0.68 * W : 0.67 * W;
     const u = phone ? 0.8 * W : ends + sx + 0.02 * W;
     // What the creator wrote after it stands under it, small.
-    const more = has('more') ? sz('more')[1] + 0.03 * H : 0;
+    const under = sz('more')[1];
+    // Too much for that, and it has a place of its own.
+    const apart = under > 0.36 * H;
+    const more = under && !apart ? under + 0.03 * H : 0;
     const tall = (phone ? 0.8 : 0.74) * H - more;
     const set = flow(measured.forYou, measured.forWide, {
       wide,
@@ -392,9 +399,15 @@ export function setOut(measured: Measured): SetOut {
     const high = set.f * lead * set.lines.length;
     const top = y + Math.max(0, (tall - high) * 0.4);
     put('for', 1, u, top);
-    put('more', 1, u, top + high + 0.03 * H);
-    stop('why', 1, u, sx, ['for', 'more']);
-    walls[1].w = u + wide + 0.005 * W + over(0.05 * H, 0.8 * H, left(next));
+    stop('why', 1, u, sx, apart ? ['for'] : ['for', 'more']);
+    let end = u + wide;
+    if (apart) {
+      const at = phone ? u + 0.93 * W : end + 0.07 * W;
+      put('more', 1, at, y);
+      stop('why', 1, at, sx, ['more']);
+      end = at + sz('more')[0];
+    } else put('more', 1, u, top + high + 0.03 * H);
+    walls[1].w = end + 0.005 * W + over(0.05 * H, 0.8 * H, left(next));
     return set;
   }
   const forYou = why();
@@ -516,6 +529,9 @@ export function setOut(measured: Measured): SetOut {
     const prs = stage.minutes.map((_, k) => key(k + 1)).filter(has);
     const more = key('more');
     const about = key('about');
+    /** With no practices the button that asks for the rest stands under what the stage is about. */
+    const lone = prs.length || !has(more) ? 0 : sz(more)[1] + 0.012 * H;
+    const aboutTall = sz(about)[1] + lone;
     /** What is said large, and the stage's name over it. With nothing written, the name is the large thing. */
     const big = key(stage.gloss ? 'gloss' : 'name');
     const over_ = stage.gloss ? key('name') : '';
@@ -541,8 +557,8 @@ export function setOut(measured: Measured): SetOut {
       spots.set(name, { wall: i, x, y });
     /** The rest of a stage is asked for right under the last thing in it. */
     const under = () => {
-      const end = prs[prs.length - 1];
-      const at = end && spots.get(end);
+      const end = prs[prs.length - 1] ?? about;
+      const at = spots.get(end);
       if (at) put(more, i, at.x, at.y + sz(end)[1] + 0.012 * H);
     };
     /** The light a photograph is in can be pressed, like the words. */
@@ -736,7 +752,7 @@ export function setOut(measured: Measured): SetOut {
     function along(): number {
       const up = wall.set === 'row';
       const sx = (up ? 0.085 : 0.1) * W;
-      const ah = sz(about)[1];
+      const ah = aboutTall;
       const pw = sz(prs[0])[0];
       const pitch = pw + 0.03 * W;
       const seat = 0.06 * W;
@@ -754,7 +770,7 @@ export function setOut(measured: Measured): SetOut {
       const set = say(W * 0.955 - sx - x, tall, 0.172 * H);
       const wide = set.f * Math.max(...set.lines.map(measured.bigWide));
       place(big, x, up ? H * 0.945 - set.h : top);
-      stop(part, i, 0, sx, [big, over_, about]);
+      stop(part, i, 0, sx, [big, over_, about, ...(lone ? [more] : [])]);
       // Then what is in it, with the next gap already in sight at the end of the wall.
       const second = Math.max(W - sx, x + wide) + seat + 0.02 * W;
       const tallest = Math.max(0, ...prs.map((p) => sz(p)[1]));
@@ -832,33 +848,73 @@ export function setOut(measured: Measured): SetOut {
       put(over_, i, x + set.f * 0.03, y - th - 0.012 * H);
       stop(part, i, 0, sx, [big, over_]);
       const u = W;
-      const all = prs.reduce((sum, p) => sum + sz(p)[1], 0);
-      const air = Math.min(
-        0.085 * H,
-        (0.74 * H - all) / Math.max(1, prs.length - 1)
-      );
-      let yy = high + 0.05 * H;
-      put('words', i, u, 0.14 * H);
-      const ah = sz(about)[1];
-      put(
-        about,
-        i,
-        u,
-        has('words')
-          ? Math.min(
-              H * 0.965 - ah,
-              Math.max(0.14 * H + sz('words')[1] + 0.05 * H, H * 0.9 - ah)
-            )
-          : yy
-      );
-      const px = u + 0.38 * W;
+      const top = high + 0.05 * H;
+      const room = 0.74 * H;
+      const least = 0.02 * H;
+      /** As many of the practices under each other as there is height for. */
+      const cols: string[][] = [[]];
+      let filled = 0;
       for (const p of prs) {
-        put(p, i, px, yy);
-        yy += sz(p)[1] + air;
+        if (filled && filled + sz(p)[1] > room) {
+          cols.push([]);
+          filled = 0;
+        }
+        cols[cols.length - 1].push(p);
+        filled += sz(p)[1] + least;
+      }
+      const wide = Math.max(0, ...prs.map((p) => sz(p)[0]));
+      const pitch = wide + 0.045 * W;
+      const px = u + 0.38 * W;
+      cols.forEach((col, c) => {
+        const all = col.reduce((sum, p) => sum + sz(p)[1], 0);
+        const air = Math.min(
+          0.085 * H,
+          (room - all) / Math.max(1, col.length - 1)
+        );
+        let yy = top;
+        for (const p of col) {
+          put(p, i, px + c * pitch, yy);
+          yy += sz(p)[1] + (cols.length > 1 ? least : air);
+        }
+      });
+      let end = px + cols.length * pitch - 0.045 * W;
+      // What the guide says and what the stage is about stand under each other, if there is height for both.
+      const says = has('words') ? 0.14 * H + sz('words')[1] + 0.05 * H : top;
+      const both = says + aboutTall <= 0.965 * H;
+      put('words', i, u, 0.14 * H);
+      if (both)
+        put(
+          about,
+          i,
+          u,
+          has('words') ? Math.max(says, 0.9 * H - aboutTall) : says
+        );
+      else {
+        end += 0.07 * W;
+        put(about, i, end, top);
       }
       under();
       shot(0.62 * H, 0.22 * H, 0.06 * W);
-      stop(part, i, u, 0.085 * W, ['words', about, ...prs, more]);
+      // What can be read from one place, and then on from the first that cannot.
+      const seat = 0.085 * W;
+      const rest = [
+        ['words', ...(both ? [about] : []), ...(lone && both ? [more] : [])],
+        ...cols.map((col) =>
+          col.at(-1) === prs.at(-1) ? [...col, more] : col
+        ),
+        ...(both ? [] : [[about, ...(lone ? [more] : [])]]),
+      ].map((keys) => keys.filter((one) => spots.has(one)));
+      let [at, keys]: [number, string[]] = [u, []];
+      for (const col of rest) {
+        if (!col.length) continue;
+        const x = spots.get(col[0])?.x ?? u;
+        if (keys.length && x + sz(col[0])[0] - at + seat > 0.985 * W) {
+          stop(part, i, at, seat, keys);
+          [at, keys] = [x, []];
+        }
+        keys.push(...col);
+      }
+      stop(part, i, at, seat, keys);
       wall.lit = {
         way: 0,
         start: u - 0.13 * W,
@@ -866,7 +922,7 @@ export function setOut(measured: Measured): SetOut {
         power: 0.12,
         at: [
           [V(H * 1.1), 0.1 * W],
-          ...prs
+          ...cols[0]
             .slice(0, 10)
             .map(
               (p, j): Two => [
@@ -878,7 +934,7 @@ export function setOut(measured: Measured): SetOut {
           [V(-0.1 * H), 0.34 * W],
         ],
       };
-      return px + sz(prs[0])[0] + 0.05 * W;
+      return (both ? end : end + sz(about)[0]) + 0.05 * W;
     }
 
     /** Where it turns: said over what you do, and what is different afterwards on the same wall. */
@@ -886,7 +942,7 @@ export function setOut(measured: Measured): SetOut {
       const sx = 0.095 * W;
       const y = 0.12 * H;
       const x = from(i, y, 0.5 * H) + 0.035 * W;
-      const ah = sz(about)[1];
+      const ah = aboutTall;
       const set = say(
         W * 0.95 - sx - x,
         Math.min(0.46 * H, 0.95 * H - ah - 0.05 * H - y - th),
@@ -900,7 +956,7 @@ export function setOut(measured: Measured): SetOut {
         x + set.f * 0.03,
         Math.min(H * 0.95 - ah, Math.max(0.66 * H, y + th + set.h + 0.06 * H))
       );
-      stop(part, i, 0, sx, [big, over_, about]);
+      stop(part, i, 0, sx, [big, over_, about, ...(lone ? [more] : [])]);
       if (wall.picture)
         spots.set(key('shot'), {
           wall: i,
@@ -1168,6 +1224,24 @@ export function setOut(measured: Measured): SetOut {
   stops.forEach((one, i) => {
     one.s = i ? starts[one.wall] + one.u + vx - one.sx : vx;
   });
+  /** What was made to fit already, by its size. */
+  const flowed = new Set([
+    'for',
+    'whole',
+    ...stages.flatMap(({ gloss }, q) => [
+      `s${q}.${gloss ? 'gloss' : 'name'}`,
+      `step.${q}`,
+    ]),
+  ]);
+  const feet = [...spots].map(([key, { wall, y, h }]) =>
+    // The first slab is seen from aside.
+    h !== undefined || !wall || !has(key) || flowed.has(key) || key === 'ways'
+      ? 0
+      : (y + sz(key)[1]) / H
+  );
+  const large = [...names, forYou, wholeSet].map((one) =>
+    one ? LEAST / one.f : 0
+  );
   return {
     f,
     title,
@@ -1185,6 +1259,7 @@ export function setOut(measured: Measured): SetOut {
     forYou,
     whole: wholeSet,
     waysOver,
+    over: Math.max(...feet, ...large),
     factsWide,
     lineWide,
   };

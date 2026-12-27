@@ -23,6 +23,48 @@ const wordsIn = (text: string): string[] => text.trim().split(/\s+/);
 const widest = (lines: readonly string[], ew: Wide): number =>
   Math.max(...lines.map(ew));
 
+/**
+ * Words in so many lines, none wider than it has to be, or than `may`: each
+ * begins as early as that allows, so a small word stands with what it belongs
+ * to. Line by line and not by trying every way: thirty words have a hundred
+ * thousand ways into six lines.
+ */
+function narrowest(
+  words: readonly string[],
+  most: number,
+  ew: Wide,
+  may = 0
+): { em: number; lines: string[] } {
+  const n = words.length;
+  const rows = Math.min(most, n);
+  if (!rows) return { em: 0, lines: [] };
+  const wide = words.map((_, i) =>
+    words.slice(i).map((_, k) => ew(said(words.slice(i, i + k + 1))))
+  );
+  const line = (from: number, to: number) => wide[from][to - from - 1];
+  /** least[row][i]: how wide the words from there on have to be, in row + 1 lines. */
+  const least = [words.map((_, i) => line(i, n))];
+  for (let row = 1; row < rows; row++)
+    least.push(
+      words.map((_, i) => {
+        let em = Number.POSITIVE_INFINITY;
+        for (let j = i + 1; j < n; j++)
+          em = Math.min(em, Math.max(line(i, j), least[row - 1][j]));
+        return em;
+      })
+    );
+  const room = Math.max(may, least[rows - 1][0]);
+  const lines: string[] = [];
+  let from = 0;
+  for (let row = rows - 1; row >= 0; row--) {
+    let to = row ? from + 1 : n;
+    while (row && Math.max(line(from, to), least[row - 1][to]) > room) to++;
+    lines.push(said(words.slice(from, to)));
+    from = to;
+  }
+  return { em: widest(lines, ew), lines };
+}
+
 /** A title over the gap: what stands on the left slab and what on the right, line by line. */
 export interface Across {
   rows: [left: string, right: string][];
@@ -102,23 +144,21 @@ function cutAt(line: string[], share: number, ew: Wide): [string, string] {
 /** A long one is read down one slab, and then down the other. */
 function inColumns(
   words: readonly string[],
-  ew: Wide,
+  width: Wide,
   { room, tall }: { room: number; tall: number }
 ): Across {
-  const side = (list: readonly string[], rows: number) => {
-    let best: { em: number; lines: string[] } | null = null;
-    for (const lines of waysTo(list, Math.min(rows, list.length))) {
-      const text = lines.map(said);
-      const em = widest(text, ew);
-      if (!best || em < best.em) best = { em, lines: text };
-    }
-    return best ?? { em: 0, lines: [] };
+  // The same few words are asked for again at every place it could be parted.
+  const known = new Map<string, number>();
+  const ew: Wide = (text) => {
+    const em = known.get(text) ?? width(text);
+    known.set(text, em);
+    return em;
   };
   let best: { f: number; rows: Across['rows'] } | null = null;
   for (let k = 2; k < words.length - 1; k++)
     for (let a = 1; a <= Math.min(5, k); a++) {
-      const left = side(words.slice(0, k), a);
-      const right = side(words.slice(k), Math.min(5, a + 1));
+      const left = narrowest(words.slice(0, k), a, ew);
+      const right = narrowest(words.slice(k), Math.min(5, a + 1), ew);
       const n = Math.max(left.lines.length, right.lines.length);
       const f =
         Math.min(room / (left.em + right.em + 0.5), tall / (n * 0.97)) *
@@ -154,12 +194,12 @@ export function inLines(
 ): SetLines {
   const words = wordsIn(title);
   let best: SetLines | null = null;
-  for (let rows = 1; rows <= Math.min(6, words.length); rows++)
-    for (const way of waysTo(words, rows)) {
-      const lines = way.map(said);
-      const f = Math.min(most, wide / widest(lines, ew), tall / (rows * lead));
-      if (!best || f > best.f * 1.001) best = { f, lines };
-    }
+  for (let rows = 1; rows <= Math.min(6, words.length); rows++) {
+    const high = Math.min(most, tall / (rows * lead));
+    const { em, lines } = narrowest(words, rows, ew, wide / high);
+    const f = Math.min(high, wide / em);
+    if (!best || f > best.f * 1.001) best = { f, lines };
+  }
   return best ?? { f: 0, lines: [title] };
 }
 
