@@ -6,6 +6,7 @@
  * for those who were in before keep it; so is a membership. What today's
  * builder kept of the old page (its sections) is left as it was.
  */
+import { practiceOnOffer, stageOnOffer } from '@codex/database';
 import {
   courseStages,
   courses,
@@ -82,16 +83,12 @@ async function writePath(
   doc: PortalDoc,
   now: Date
 ): Promise<void> {
-  const onOffer = and(
-    eq(courseStages.courseId, courseId),
-    isNull(courseStages.deletedAt),
-    isNull(courseStages.retiredAt)
-  );
+  const onOffer = and(eq(courseStages.courseId, courseId), stageOnOffer());
   const held = await tx
     .select({ content: stagePractices.contentId })
     .from(stagePractices)
     .innerJoin(courseStages, eq(courseStages.id, stagePractices.stageId))
-    .where(and(onOffer, isNull(stagePractices.retiredAt)));
+    .where(and(onOffer, practiceOnOffer()));
 
   const ids = doc.stages.map((stage) => stage.id);
   await tx

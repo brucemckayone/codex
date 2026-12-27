@@ -4,6 +4,7 @@
  * must not be in it, for the answer can be read without the page.
  */
 import type { PortalDoc, PortalPart } from '@codex/shared-types';
+import { DEFAULT_PORTAL_PAGE } from '@codex/validation/pure';
 import { describe, expect, it } from 'vitest';
 import { asSeen } from '../../portal-maker/visitor';
 import { docOf, stageOf } from '../helpers/portal-maker';
@@ -40,7 +41,8 @@ const written = (over: Partial<PortalDoc> = {}): PortalDoc =>
         priceTitle: 'aPriceTitle',
       },
       touch: { hand: key('aHand') },
-      through: { world: 'aWorld' },
+      // Whichever that is: nobody chose it.
+      [DEFAULT_PORTAL_PAGE]: { world: 'aWorld' },
     },
     cover: { ...key('aCover'), drawn: null },
     firstPicture: key('aFirst'),

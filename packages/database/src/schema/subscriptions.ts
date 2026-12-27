@@ -285,6 +285,40 @@ export const subscriptions = pgTable(
 );
 
 /**
+ * Each move of a membership from one tier to another: what somebody was on
+ * until then. Written by the database itself (`record_membership_move`), for
+ * the subscriptions have many writers, and one that forgot would go unseen.
+ *
+ * Read to say which tier somebody was on on a day: the one they left at the
+ * first move after it, else the one they are on. So no row means that they were
+ * never on another, which is also what is taken of every move from before this
+ * table: the doubt falls for the member.
+ */
+export const membershipMoves = pgTable(
+  'membership_moves',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    subscriptionId: uuid('subscription_id')
+      .notNull()
+      .references(() => subscriptions.id, { onDelete: 'cascade' }),
+    fromTierId: uuid('from_tier_id')
+      .notNull()
+      .references(() => subscriptionTiers.id, { onDelete: 'cascade' }),
+    movedAt: timestamp('moved_at', { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+  },
+  (table) => [
+    index('idx_membership_moves_subscription').on(
+      table.subscriptionId,
+      table.movedAt
+    ),
+    // For the foreign key: a tier is deleted by its space, and looked for here.
+    index('idx_membership_moves_from_tier').on(table.fromTierId),
+  ]
+);
+
+/**
  * Stripe Connect Accounts — ONE account per user (creator or org owner).
  *
  * A user has exactly one Connect account (`unique(userId)`) which receives

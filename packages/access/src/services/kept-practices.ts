@@ -22,13 +22,26 @@ import { type SQL, sql } from 'drizzle-orm';
 /**
  * The membership opens the portal, or did until a moment its members have paid
  * past: taken off it, they keep the portal until their next payment, as when a
- * creator leaves (`courses.off_sale_at`).
+ * creator leaves (`courses.off_sale_at`). Its members of that day: somebody who
+ * has moved to it since never had the portal by it.
  *
  * For a query that has joined `course_tier_access` and `subscriptions`.
  */
 export function membershipStillOpens(): SQL {
-  return sql`(${courseTierAccess.removedAt} IS NULL OR ${courseTierAccess.removedAt} >= ${subscriptions.currentPeriodStart})`;
+  return sql`(${courseTierAccess.removedAt} IS NULL OR (${courseTierAccess.removedAt} >= ${subscriptions.currentPeriodStart} AND NOT EXISTS (
+    SELECT 1 FROM membership_moves since
+    WHERE since.subscription_id = ${subscriptions.id}
+      AND since.moved_at > ${courseTierAccess.removedAt})))`;
 }
+
+/**
+ * The membership somebody was on that day: the one they left at their first
+ * move after it, else the one they are on.
+ */
+const membershipOn = (day: SQL): SQL => sql`COALESCE((
+  SELECT later.from_tier_id FROM membership_moves later
+  WHERE later.subscription_id = ${subscriptions.id} AND later.moved_at > ${day}
+  ORDER BY later.moved_at LIMIT 1), ${subscriptions.tierId})`;
 
 /**
  * The practices, by stage and piece, that were taken out and this person
@@ -40,18 +53,17 @@ export function membershipStillOpens(): SQL {
  *  - paid by the month, the day that plan began. Not its grant's own day,
  *    which starts again when a failed payment is made good;
  *  - by a membership, the later of the day they joined and the day the
- *    membership began to open this portal. A row from before anybody wrote
- *    that second day down leaves the first: the doubt falls for the member.
+ *    membership THEY WERE ON THEN began to open this portal. So whoever moves
+ *    up to one that opens it gets what it holds now, and whoever moves between
+ *    two that both open it loses nothing. A row from before anybody wrote that
+ *    second day down leaves the first: the doubt falls for the member.
  *
  * Only WHEN is asked here, of rights that have not ended. Whether the portal
  * is open to them is the entitlement's own question, and every caller asks it
  * as well: a right paused by a dispute passes here and is refused there.
  */
 function keptBy(userId: string): SQL {
-  const began = {
-    grant: sql`COALESCE(${courseSubscriptions.createdAt}, ${entitlements.grantedAt})`,
-    member: sql`GREATEST(${subscriptions.createdAt}, ${courseTierAccess.createdAt})`,
-  };
+  const began = sql`COALESCE(${courseSubscriptions.createdAt}, ${entitlements.grantedAt})`;
   const asOf = new Date();
   return sql`
     SELECT out.stage_id, out.content_id
@@ -81,7 +93,7 @@ function keptBy(userId: string): SQL {
         AND ${entitlements.courseId} = out.course_id
         AND ${entitlements.revokedAt} IS NULL
         AND (${entitlements.expiresAt} IS NULL OR ${entitlements.expiresAt} > ${asOf})
-        AND ${began.grant} <= out.on_day
+        AND ${began} <= out.on_day
     ) OR EXISTS (
       SELECT 1 FROM ${purchases}
       WHERE ${purchases.customerId} = ${userId}
@@ -99,7 +111,18 @@ function keptBy(userId: string): SQL {
         )})
         AND ${subscriptions.currentPeriodEnd} > ${asOf}
         AND ${membershipStillOpens()}
-        AND ${began.member} <= out.on_day
+        AND ${subscriptions.createdAt} <= out.on_day
+        AND EXISTS (
+          SELECT 1 FROM course_tier_access then_on
+          WHERE then_on.course_id = out.course_id
+            AND then_on.tier_id = ${membershipOn(sql`out.on_day`)}
+            AND (then_on.created_at IS NULL OR then_on.created_at <= out.on_day)
+            -- Taken off before that day, it opened nothing then. The one they
+            -- are on still is asked above, by what they have paid for.
+            AND (then_on.removed_at IS NULL
+              OR then_on.removed_at >= out.on_day
+              OR then_on.tier_id = ${subscriptions.tierId})
+        )
     ))`;
 }
 

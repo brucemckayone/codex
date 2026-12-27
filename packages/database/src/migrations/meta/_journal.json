@@ -1009,6 +1009,13 @@
       "when": 1798302198832,
       "tag": "0143_portal_maker",
       "breakpoints": true
+    },
+    {
+      "idx": 144,
+      "version": "7",
+      "when": 1798369564212,
+      "tag": "0144_membership_moves",
+      "breakpoints": true
     }
   ]
 }

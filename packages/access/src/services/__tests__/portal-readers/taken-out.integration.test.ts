@@ -15,6 +15,7 @@ import {
   courseSubscriptions,
   courseTierAccess,
   entitlements,
+  membershipMoves,
   stagePractices,
   subscriptions,
 } from '@codex/database/schema';
@@ -32,7 +33,7 @@ import {
   type PortalReadersWorld,
   portalReadersWorld,
 } from '@codex/test-utils/portal-readers-world';
-import { and, eq, inArray } from 'drizzle-orm';
+import { and, desc, eq, inArray } from 'drizzle-orm';
 import {
   afterAll,
   afterEach,
@@ -658,6 +659,132 @@ describe('a portal taken off a membership', () => {
       .set({ removedAt: day(12) })
       .where(eq(courseTierAccess.courseId, empty.id));
     expect(await courseEarnsMoney(db, world.orgId, empty)).toBe(false);
+  });
+});
+
+describe('somebody who moved from one membership to another', () => {
+  // `live` is opened by All since ever, and by Other since the 15th. What was
+  // taken out of it went on the 12th.
+  const keeps = (name: Person) =>
+    access.canView(world.person(name), world.piece('only'));
+  const enters = (name: Person) =>
+    access.canEnterCourse(world.person(name), live);
+  /** As a payment does it, and then the day it was. */
+  const moves = async (name: Person, tierId: string, on: Date) => {
+    const mine = eq(subscriptions.userId, world.person(name));
+    const { id } = takeFirst(
+      await db.select({ id: subscriptions.id }).from(subscriptions).where(mine)
+    );
+    await db.update(subscriptions).set({ tierId }).where(mine);
+    const written = await db
+      .select()
+      .from(membershipMoves)
+      .where(eq(membershipMoves.subscriptionId, id))
+      .orderBy(desc(membershipMoves.movedAt))
+      .limit(1);
+    await db
+      .update(membershipMoves)
+      .set({ movedAt: on })
+      .where(eq(membershipMoves.id, takeFirst(written).id));
+  };
+  /** Those of this world: other tests stand on the same database. */
+  const forget = () =>
+    db
+      .delete(membershipMoves)
+      .where(
+        inArray(membershipMoves.fromTierId, [world.tierAll, world.tierOther])
+      );
+  const opens = (
+    tierId: string,
+    over: { createdAt?: Date; removedAt?: Date }
+  ) =>
+    db
+      .update(courseTierAccess)
+      .set(over)
+      .where(
+        and(
+          eq(courseTierAccess.courseId, live),
+          eq(courseTierAccess.tierId, tierId)
+        )
+      );
+
+  it('to one that opens it, after that day, has what it holds now', async () => {
+    await moves('memberOfOther', world.tierAll, day(20));
+    expect(await enters('memberOfOther')).toBe(true);
+    expect(await keeps('memberOfOther')).toBe(false);
+  });
+
+  it('between two that both open it loses nothing', async () => {
+    expect(await keeps('member')).toBe(true);
+    // Other opens it only since the 15th: what counts is the one they were on.
+    await moves('member', world.tierOther, day(20));
+    expect(await enters('member')).toBe(true);
+    expect(await keeps('member')).toBe(true);
+  });
+
+  it('more than once is asked for the one they were on that day', async () => {
+    await moves('memberOfOther', world.tierAll, day(11));
+    await moves('memberOfOther', world.tierOther, day(20));
+    expect(await keeps('memberOfOther')).toBe(true);
+    await moves('member', world.tierOther, day(11));
+    await moves('member', world.tierAll, day(20));
+    expect(await keeps('member')).toBe(false);
+    // The very moment it was taken out counts for them, as everywhere.
+    await forget();
+    await moves('member', world.tierOther, TAKEN_OUT);
+    expect(await keeps('member')).toBe(false);
+    await moves('memberOfOther', world.tierAll, TAKEN_OUT);
+    expect(await keeps('memberOfOther')).toBe(true);
+  });
+
+  it('from one that no longer opened it by then keeps nothing', async () => {
+    await opens(world.tierAll, { removedAt: day(11) });
+    // While they are on it, they have the rest of what they paid for.
+    expect(await keeps('member')).toBe(true);
+    await moves('member', world.tierOther, day(20));
+    expect(await enters('member')).toBe(true);
+    expect(await keeps('member')).toBe(false);
+  });
+
+  it('to one it was taken off before they came has no part of it', async () => {
+    // Everybody's paid month began on the 10th.
+    await opens(world.tierAll, { removedAt: day(14) });
+    await opens(world.tierOther, { removedAt: day(9) });
+    await moves('memberOfOther', world.tierAll, day(13));
+    expect(await enters('memberOfOther')).toBe(true);
+    await forget();
+    await moves('member', world.tierOther, day(1));
+    await moves('member', world.tierAll, day(16));
+    expect(await enters('member')).toBe(false);
+  });
+
+  it('is written down by the database, and only when they did', async () => {
+    const mine = eq(subscriptions.userId, world.person('member'));
+    const written = async () =>
+      db
+        .select({ from: membershipMoves.fromTierId })
+        .from(membershipMoves)
+        .innerJoin(
+          subscriptions,
+          eq(subscriptions.id, membershipMoves.subscriptionId)
+        )
+        .where(mine)
+        .orderBy(membershipMoves.movedAt);
+    await db.update(subscriptions).set({ status: 'cancelling' }).where(mine);
+    await db
+      .update(subscriptions)
+      .set({ tierId: world.tierAll, status: 'active' })
+      .where(mine);
+    expect(await written()).toEqual([]);
+    await db.update(subscriptions).set({ tierId: world.tierOther }).where(mine);
+    await db.update(subscriptions).set({ tierId: world.tierAll }).where(mine);
+    expect(await written()).toEqual([
+      { from: world.tierAll },
+      { from: world.tierOther },
+    ]);
+    // It goes with the subscription, and never keeps one from going.
+    await db.delete(subscriptions).where(mine);
+    expect(await written()).toEqual([]);
   });
 });
 
