@@ -888,6 +888,14 @@ function between(root: HTMLElement, of: BetweenOf, life: Life): Drawing {
       if (page) bring();
     },
     frame,
+    go(to) {
+      const { part, k } = to.dataset;
+      const n = stopOf((stop) =>
+        k ? stop.keys.includes(k) : stop.part === part
+      );
+      if (n >= 0) go(n);
+      return n >= 0;
+    },
     release() {
       view?.destroy();
       view = null;

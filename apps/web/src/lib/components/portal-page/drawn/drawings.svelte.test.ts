@@ -14,6 +14,7 @@ import {
   mount,
   unmount,
 } from '$tests/utils/component-test-utils.svelte';
+import { askFor } from './__fixtures__/ask';
 import { bringCanvas, type Painted } from './__fixtures__/canvas';
 import { watcher } from './__fixtures__/watcher';
 import { MARROW } from './brand';
@@ -47,6 +48,8 @@ function box(this: Element): DOMRect {
   return new DOMRect(60, at + 40 + 9 * place - top, 300, 80);
 }
 beforeEach(() => {
+  // What every drawn page stands in (`SalesPage.svelte`).
+  document.body.className = 'dp';
   asked = [];
   top = 0;
   clock = 1000;
@@ -73,6 +76,23 @@ beforeEach(() => {
   vi.stubGlobal('scrollBy', (by: ScrollToOptions) => {
     top += by.top ?? 0;
   });
+  vi.stubGlobal('scrollTo', (to: ScrollToOptions) => {
+    top = to.top ?? 0;
+  });
+  // A fade is over as soon as anybody waits for it.
+  vi.spyOn(Element.prototype, 'animate').mockImplementation(
+    () =>
+      ({
+        cancel() {},
+        set onfinish(over: () => void) {
+          over();
+        },
+      }) as unknown as Animation
+  );
+  Object.defineProperty(window, 'scrollY', {
+    configurable: true,
+    get: () => top,
+  });
   Object.defineProperty(document, 'fonts', {
     configurable: true,
     value: { ready: Promise.resolve(), load: async () => [] },
@@ -84,6 +104,9 @@ beforeEach(() => {
     }
   );
   vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(300);
+  vi.spyOn(Element.prototype, 'scrollHeight', 'get').mockImplementation(
+    () => PART * parts().length
+  );
   vi.spyOn(Element.prototype, 'clientWidth', 'get').mockImplementation(
     () => width
   );
@@ -130,6 +153,8 @@ async function on(frames: number): Promise<void> {
 async function walk(seen: Painted): Promise<Painted> {
   await on(30);
   const end = PART * parts().length - innerHeight;
+  // It is a page of many parts, or nothing below is walked at all.
+  expect(end).toBeGreaterThan(5 * PART);
   for (let y = 0; y <= end; y += 420) {
     top = y;
     dispatchEvent(new Event('scroll'));
@@ -151,10 +176,24 @@ describe.each(PAGES)('%s', (_, Page, card) => {
     const seen = bringCanvas({ webgl });
     open(Page);
     await walk(seen);
-    expect(root()?.querySelector('[data-painted]')).not.toBeNull();
+    expect(document.querySelectorAll('.dp [data-painted]')).toHaveLength(1);
     expect([...new Set(seen.faults)]).toEqual([]);
     expect(seen.strokes).toBeGreaterThan(20);
     // Without the card, touch draws its tree and leaves the stages' photographs out.
     expect(seen.photographs).toBeGreaterThan(card && !webgl ? 0 : 1);
+  });
+
+  it('comes to a part the maker asks for, and leaves the keyboard where somebody types', async () => {
+    width = 1440;
+    bringCanvas({ webgl: card });
+    open(Page);
+    await on(30);
+    const at = (part: string) =>
+      parts().findIndex((el) => el.getAttribute('data-part') === part) * PART;
+    for (const part of ['guide', 'stage-1']) {
+      expect(askFor(part)).toEqual({ went: true, types: true });
+      await on(20);
+      expect(Math.abs(top - at(part))).toBeLessThan(PART / 2);
+    }
   });
 });

@@ -869,6 +869,10 @@ function light(
       if (to) go(to, true);
     },
     frame,
+    go(to) {
+      go(to);
+      return true;
+    },
     release() {
       view?.destroy();
       view = null;

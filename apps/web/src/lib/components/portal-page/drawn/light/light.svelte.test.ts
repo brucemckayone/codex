@@ -17,6 +17,7 @@ import {
   mount,
   unmount,
 } from '$tests/utils/component-test-utils.svelte';
+import { askFor } from '../__fixtures__/ask';
 import { play } from '../__fixtures__/canvas';
 import { watcher } from '../__fixtures__/watcher';
 import { MARROW } from '../brand';
@@ -86,6 +87,8 @@ function box(this: Element): DOMRect {
 vi.setConfig({ testTimeout: 60_000 });
 
 beforeEach(() => {
+  // What every drawn page stands in (`SalesPage.svelte`).
+  document.body.className = 'dp';
   asked = [];
   still = false;
   top = 0;
@@ -306,6 +309,14 @@ it('takes a link inside the page to its part, and the keyboard with it', () => {
   by('.open a[href="#price"]').click();
   rest();
   expect(document.activeElement?.id).toBe('price');
+  expect(top).toBe(topOf('#price'));
+});
+
+it('comes to a part the maker asks for, and leaves the keyboard where somebody types', () => {
+  open(PORTALS.full);
+  rest();
+  expect(askFor('price')).toEqual({ went: true, types: true });
+  rest();
   expect(top).toBe(topOf('#price'));
 });
 

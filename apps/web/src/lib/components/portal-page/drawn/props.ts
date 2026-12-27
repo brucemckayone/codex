@@ -32,3 +32,10 @@ export interface DrawnLinks {
 
 /** The checkout's own name for the way in it opens on (`checkoutUrlForPath`). */
 export const OFFER_PARAM = 'offer';
+
+/**
+ * Sent to a page's `.dp` by the portal maker: bring this part into view
+ * (`detail.part`, a `data-part`). The page that has gone there says so with
+ * `preventDefault()`. The keyboard stays where it is: somebody is typing.
+ */
+export const GO_EVENT = 'portal-go';

@@ -16,6 +16,7 @@ import {
   mount,
   unmount,
 } from '$tests/utils/component-test-utils.svelte';
+import { askFor } from '../__fixtures__/ask';
 import { play } from '../__fixtures__/canvas';
 import { watcher } from '../__fixtures__/watcher';
 import { MARROW } from '../brand';
@@ -115,6 +116,8 @@ const long = () =>
 
 vi.setConfig({ testTimeout: 60_000 });
 beforeEach(() => {
+  // What every drawn page stands in (`SalesPage.svelte`).
+  document.body.className = 'dp';
   asked = [];
   still = false;
   top = 0;
@@ -328,6 +331,21 @@ it('takes a link inside the page to its part, and the bar says where that is', (
   rest();
   expect(root()?.dataset.at).toBe('price');
   expect(inSight()).toEqual(expect.arrayContaining(['whole', 'ways']));
+});
+
+it('comes to a part the maker asks for, and leaves the keyboard where somebody types', () => {
+  open(PORTALS.full);
+  rest();
+  // A part that has no stop of its own: it stands with something else.
+  for (const [part, key] of [
+    ['price', 'ways'],
+    ['stage-2', 's1.name'],
+    ['voices', 'voice.0'],
+  ]) {
+    expect(askFor(part)).toEqual({ went: true, types: true });
+    rest();
+    expect(inSight()).toContain(key);
+  }
 });
 
 it('opens at the part its address names', () => {

@@ -13,6 +13,7 @@
  * - The graphics card can be taken away at any moment (a phone does it to a
  *   page in the background). The picture is then painted afresh.
  */
+import { GO_EVENT } from './props';
 
 /** What comes after a frame. */
 export type Next =
@@ -38,6 +39,11 @@ export interface Drawing {
   measure(resized: boolean): void;
   /** Draws. now: in milliseconds; dt: since the last frame, in seconds. */
   frame(now: number, dt: number): Next;
+  /**
+   * Brings this part of the page into view, its own way, and nothing else: the
+   * keyboard stays where it is. False when it cannot now.
+   */
+  go(to: HTMLElement): boolean;
   /** Stops what was begun in `take`. The canvas and its context go by themselves. */
   release(): void;
 }
@@ -210,6 +216,22 @@ export function run(root: HTMLElement, make: (life: Life) => Drawing): Running {
       watch.observe(root);
     },
     quiet
+  );
+  // The portal maker asks for the part that somebody writes beside the page.
+  (root.closest('.dp') ?? root).addEventListener(
+    GO_EVENT,
+    (e) => {
+      const { part } = (e as CustomEvent<{ part?: string }>).detail ?? {};
+      if (!part || !ready()) return;
+      const own = root.querySelector<HTMLElement>(
+        `[data-part="${CSS.escape(part)}"]`
+      );
+      // Of the price, the ways to pay: they are what is being set.
+      const to =
+        (part === 'price' && own?.querySelector<HTMLElement>('#ways')) || own;
+      if (to && drawing.go(to)) e.preventDefault();
+    },
+    { signal }
   );
   // Letters that were here already have been read.
   if (document.fonts.status !== 'loaded')

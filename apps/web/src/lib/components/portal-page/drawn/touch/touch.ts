@@ -358,8 +358,6 @@ function touch(
       top: restOf(to) + scrollY - where(),
       behavior: still() ? 'instant' : 'smooth',
     });
-    // The keyboard and a screen reader go there too.
-    to.focus({ preventScroll: true });
   }
 
   /* ── The button in the dark, for someone without a hand on the wall ── */
@@ -409,6 +407,8 @@ function touch(
       if (!to) return;
       e.preventDefault();
       go(to);
+      // The keyboard and a screen reader go there too.
+      to.focus({ preventScroll: true });
     },
     { signal }
   );
@@ -495,6 +495,10 @@ function touch(
         if (pic) view.get(pic, wakeUp);
     },
     frame,
+    go(to) {
+      go(to);
+      return true;
+    },
     release() {
       view?.destroy();
       view = scene = null;

@@ -453,8 +453,8 @@ function gathering(
   /* ── Going somewhere ── */
   let leaving: Animation | null = null;
   /** Near things are scrolled to. For anything far the page goes quiet for a moment, and when it comes back everything there is finished. */
-  function go(to: HTMLElement): void {
-    if (!page) return;
+  function go(to: HTMLElement): boolean {
+    if (!page) return false;
     const wait = to.matches('.return') ? page.hold : 0;
     const most = document.documentElement.scrollHeight - innerHeight;
     const top = clamp(to.getBoundingClientRect().top + scrollY + wait, 0, most);
@@ -466,8 +466,6 @@ function gathering(
     };
     leaving?.cancel();
     leaving = null;
-    // The keyboard and a screen reader go there too.
-    to.focus({ preventScroll: true });
     if (still()) land();
     else if (Math.abs(top - scrollY) < H * 1.3)
       scrollTo({ top, behavior: 'smooth' });
@@ -489,6 +487,7 @@ function gathering(
         out.cancel();
       };
     }
+    return true;
   }
   /** Opens or shuts the rest of a stage's practices. The lines make room for them in the same moment. */
   function unfold(summary: HTMLElement, more: HTMLDetailsElement): void {
@@ -531,6 +530,8 @@ function gathering(
       if (!to) return;
       e.preventDefault();
       go(to);
+      // The keyboard and a screen reader go there too.
+      to.focus({ preventScroll: true });
     },
     { signal }
   );
@@ -600,6 +601,7 @@ function gathering(
   return {
     measure,
     frame,
+    go,
     release() {
       leaving?.cancel();
       naming.hush();
