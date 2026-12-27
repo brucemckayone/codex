@@ -2,13 +2,14 @@
  * What each plan opens is read for a visitor alone, and only where the org's
  * look draws this page: it is up to six more pages of the public list. The
  * portals are read once for both, and a read of them that failed is told to it
- * as a failure, where today's rail has an empty list.
+ * and to the drawn page as a failure, where today's rail has an empty list.
  */
 import { LOOK_KEY } from '@codex/validation/pure';
 import { beforeEach, expect, it, vi } from 'vitest';
 
 const portals = vi.hoisted(() => vi.fn());
 const readGives = vi.hoisted(() => vi.fn());
+const logged = vi.hoisted(() => vi.fn());
 vi.mock('$lib/server/api', () => ({
   createServerApi: () => ({
     tiers: { list: async () => [{ id: 'soul' }] },
@@ -18,7 +19,7 @@ vi.mock('$lib/server/api', () => ({
     access: { listPublishedJourneys: portals },
   }),
 }));
-vi.mock('$lib/server/read-failure', () => ({ logReadFailure: vi.fn() }));
+vi.mock('$lib/server/read-failure', () => ({ logReadFailure: logged }));
 vi.mock('../gives.server', () => ({ readGives }));
 
 import { load } from '../+page.server';
@@ -48,6 +49,7 @@ async function read(org: object, inside: boolean) {
 beforeEach(() => {
   portals.mockReset().mockResolvedValue([{ pageId: 'p' }]);
   readGives.mockReset().mockResolvedValue(GIVES);
+  logged.mockReset();
 });
 
 it('is read for a visitor where the look draws the page', async () => {
@@ -75,4 +77,29 @@ it('is told that the portals were not read; the page has none', async () => {
   const page = await read(MARROW, false);
   expect(await page.portals).toEqual([]);
   expect(await readGives.mock.calls[0]?.[3]).toBeNull();
+});
+
+it.each([
+  ['where the look draws the page', MARROW, true],
+  ['in every other space, whose page is told nothing new', SPACE, null],
+])('logs portals that were not read %s', async (_where, org, failed) => {
+  const down = new Error('down');
+  portals.mockRejectedValue(down);
+  const page = await read(org, false);
+  expect(await page.portals).toEqual([]);
+  expect(await page.portalsFailed).toBe(failed);
+  expect(logged.mock.calls).toEqual([
+    ['Pricing portals not loaded', { orgId: 'org-1' }, down],
+  ]);
+});
+
+it.each([
+  ['none', []],
+  ['some', [{ pageId: 'p' }]],
+])('does not say so of a space that has %s', async (_which, all) => {
+  portals.mockResolvedValue(all);
+  const page = await read(MARROW, true);
+  expect(await page.portals).toEqual(all);
+  expect(await page.portalsFailed).toBe(false);
+  expect(logged).not.toHaveBeenCalled();
 });

@@ -50,9 +50,11 @@
     onplan: (next: CurrentSubscription) => void;
     /** Money moved today (into yearly): the page reads its receipts again. */
     onpaid: () => void;
+    /** A write got no answer: the page reads the plan again. */
+    reread: () => Promise<boolean>;
   }
 
-  const { plan, tiers, orgId, orgName, retryAt, boughtTitles, choose, onplan, onpaid }: Props = $props();
+  const { plan, tiers, orgId, orgName, retryAt, boughtTitles, choose, onplan, onpaid, reread }: Props = $props();
 
   const uid = $props.id();
   const held = createHeld({
@@ -62,6 +64,7 @@
     choose: () => choose,
     onplan: (next) => onplan(next),
     onpaid: () => onpaid(),
+    reread: () => reread(),
   });
   const { change, toggle, switchToYearly, cancel, keep, stay } = held;
 </script>
@@ -147,7 +150,7 @@
                             : m.membership_moving()
                           : words.button}
                       </button>
-                      <button type="button" class="mem-btn" data-v="quiet" onclick={() => change.notNow()}>{m.membership_not_now()}</button>
+                      <button type="button" class="mem-btn" data-v="quiet" disabled={change.paying} onclick={() => change.notNow()}>{m.membership_not_now()}</button>
                     </p>
                   {:else}
                     {#if change.phase === 'previewing'}

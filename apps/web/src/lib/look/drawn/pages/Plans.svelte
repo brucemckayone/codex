@@ -41,7 +41,7 @@
   import NotYet from '../plans/NotYet.svelte';
   import Others from '../plans/Others.svelte';
   import type { Till } from '../plans/props';
-  import type { PlansRead } from '../plans/read';
+  import type { PlansPortals, PlansRead } from '../plans/read';
   import Failed from '../parts/Failed.svelte';
   import Turns from '../plans/Turns.svelte';
   import { priceOf, whatItIs } from '../plans/words';
@@ -129,6 +129,13 @@
     const id = shown?.id;
     return read.gives.then((gives) => (id && gives[id]) || null).catch(() => null);
   });
+
+  // Not read is not none: the parts that stand on them say so.
+  const portals: PlansPortals = $derived(
+    Promise.all([data.portals, data.portalsFailed])
+      .then(([all, failed]) => (failed ? null : all))
+      .catch(() => null)
+  );
 
   let theirs = $state.raw<PricingFaqItem[] | null | typeof PENDING>(PENDING);
   onMount(() => {
@@ -243,7 +250,7 @@
         bind:root={heart}
       />
       {#if others.length > 0}<Others {others} {tiers} {till} piece={data.forContent} />{/if}
-      <Gives plan={shown} portals={data.portals} stats={data.stats} {given} />
+      <Gives plan={shown} {portals} stats={data.stats} {given} />
     {:else}
       <section class="pn-none dr-wrap" id="price">
         {#if data.tiersFailed}
@@ -256,7 +263,7 @@
     {/if}
     <Asks {theirs} />
     {#if !has}
-      <NotYet tier={shown} portals={data.portals} org={data.org} signedIn={data.isAuthenticated} inside={sets !== null} theirs={read.theirs} />
+      <NotYet tier={shown} {portals} org={data.org} signedIn={data.isAuthenticated} inside={sets !== null} theirs={read.theirs} />
       {#if shown}
         <div bind:this={end}>
           <Ending lines={whatItIs(tiers, data.org.name)}>

@@ -26,6 +26,7 @@ import type { ForYouRead } from '$lib/for-you/types';
 import { startPickOf } from '$lib/for-you/yours';
 import type { PieceType } from '$lib/kinds/filters';
 import { KIND_ROUTES } from '$lib/kinds/view';
+import { mayChooseLook } from '$lib/look/look';
 import { logger } from '$lib/observability';
 import {
   type ActivityPart,
@@ -63,6 +64,7 @@ import {
   readYourPortals,
 } from './for-you';
 import { readEveryPiece, readTopics } from './kind-view';
+import { logReadFailure } from './read-failure';
 
 type Api = ReturnType<typeof createServerApi>;
 
@@ -144,6 +146,29 @@ function part<T>(
         return { ok: false };
       }
     );
+}
+
+/**
+ * Whether this space's look names a portal's stages. A space that may not wear
+ * a look is not asked: it answers no, and waits for nothing. Not known is not
+ * "no": portals without their names would pass for a good read of them, and be
+ * written over the browser's copy that has them.
+ */
+async function readNamesStages(
+  org: SetsOrg,
+  ask: SetsContext['namesStages']
+): Promise<ForYouRead<boolean>> {
+  if (!ask || !mayChooseLook(org.slug)) return { ok: true, value: false };
+  try {
+    return { ok: true, value: await ask() };
+  } catch (error) {
+    logReadFailure(
+      'Org sets: whether the look names a portal’s stages was not read',
+      { orgId: org.id },
+      error
+    );
+    return { ok: false };
+  }
 }
 
 /**
@@ -272,9 +297,10 @@ export async function readCatalogue(
   }
   const portalsRead =
     want('portals') || want('portalCounts') ? context.portalsRead : undefined;
-  const namesStages = want('portals')
-    ? (context.namesStages ?? (async () => false))().catch(() => false)
-    : false;
+  // Begun beside the reads, and never a rejection.
+  const askNames = want('portals')
+    ? readNamesStages(org, context.namesStages)
+    : undefined;
   const [kinds, topics, portals, people, plans, appIcon] = await Promise.all([
     want('kinds')
       ? Promise.all(TYPES.map((type) => readKind(api, org.id, type, described)))
@@ -304,6 +330,7 @@ export async function readCatalogue(
       ? (context.appIcon ?? (async () => false))().catch(() => false)
       : undefined,
   ]);
+  const namesStages = await askNames;
   const catalogue: OrgCatalogue = {
     ...(kinds
       ? {
@@ -313,7 +340,9 @@ export async function readCatalogue(
         }
       : {}),
     ...(topics ? { topics } : {}),
-    ...(portals && want('portals') ? { portals } : {}),
+    ...(portals && namesStages
+      ? { portals: namesStages.ok ? portals : { ok: false } }
+      : {}),
     ...(portals && want('portalCounts')
       ? { portalCounts: countsOf(portals) }
       : {}),
@@ -321,7 +350,7 @@ export async function readCatalogue(
     ...(plans ? { plans } : {}),
     ...(appIcon !== undefined ? { appIcon } : {}),
   };
-  compact(catalogue, org.slug, await namesStages);
+  compact(catalogue, org.slug, !!namesStages?.ok && namesStages.value);
   if (!catalogue.kinds) return catalogue;
   // Start here rides with the kinds: picked from them, as they are read.
   const start = startPickOf(forYouNewestOf(catalogue));

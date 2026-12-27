@@ -3,7 +3,7 @@
  * (Codex-4mxee.10.7, home-you U2), for either look: change how it is paid
  * (only when the portal sells both ways), stay on the year, cancel, and keep
  * it. One part open at a time. Every write answers with the plan's new row,
- * which replaces it here; nothing is read again.
+ * which replaces it here; nothing is read again, unless a write got no answer.
  */
 import type { CoursePlanBillingPreview } from '@codex/shared-types';
 import { SvelteSet } from 'svelte/reactivity';
@@ -21,12 +21,15 @@ import * as m from '$paraglide/messages';
 import { actsOf, coursePlanChangeInput, stayYearly } from './course-plans';
 import type { Interval, SayPrice } from './plan';
 import { type MoveRefusal, PlanChange } from './plan-change.svelte';
+import { type NotDone, sayUnconfirmed, wasAnswered } from './unconfirmed';
 
 export interface PortalPlansDeps {
   plans: () => readonly UserCourseSubscription[];
   orgId: () => string;
   /** Money moved today (into yearly): the page reads its receipts again. */
   onpaid: () => void;
+  /** A write got no answer: the page reads the plans again. Says whether they were read. */
+  reread: () => Promise<boolean>;
   /** How the look says a price. */
   say?: SayPrice;
 }
@@ -110,6 +113,12 @@ export function createPortalPlans(deps: PortalPlansDeps) {
         action: { label: m.you_undo(), onPress: () => void stay(next) },
       });
     },
+    unconfirmed: async (_, preview) => {
+      await sayUnconfirmed('portal plan: change', deps.reread);
+      open = null;
+      // It may have been paid: then its receipt is there.
+      if (preview.takesEffect === 'now') deps.onpaid();
+    },
   });
 
   // A preview that says the portal is not sold both ways takes Change away.
@@ -119,6 +128,7 @@ export function createPortalPlans(deps: PortalPlansDeps) {
   });
 
   function toggle(plan: UserCourseSubscription, what: 'change' | 'cancel') {
+    if (change.paying) return;
     change.notNow();
     open =
       open?.id === plan.id && open.what === what ? null : { id: plan.id, what };
@@ -128,14 +138,26 @@ export function createPortalPlans(deps: PortalPlansDeps) {
     open = null;
   }
 
+  /** Refused, or nobody answered: each is said as what it is. */
+  async function notDone(
+    what: 'stay' | 'cancel' | 'keep',
+    failure: NotDone,
+    refused = m.membership_refused()
+  ) {
+    if (wasAnswered(failure)) toast.error(refused);
+    else if (await sayUnconfirmed(`portal plan: ${what}`, deps.reread)) {
+      // The plan as it is now: what was asked of the old one is put away.
+      change.notNow();
+      open = null;
+    }
+    busy = null;
+  }
+
   async function stay(plan: UserCourseSubscription) {
     busy = plan.id;
     const answer = await stayYearly(plan, deps.orgId(), keepCoursePlanBilling);
+    if (answer.ok !== true) return notDone('stay', answer);
     busy = null;
-    if (!answer.ok) {
-      toast.error(m.membership_refused());
-      return;
-    }
     replace(answer.plan);
     toast.success(m.membership_pp_stayed({ name: plan.course.title }));
   }
@@ -144,12 +166,9 @@ export function createPortalPlans(deps: PortalPlansDeps) {
     busy = plan.id;
     const answer = await cancelCourseSubscription({
       courseSubscriptionId: plan.id,
-    }).catch(() => ({ success: false as const }));
+    }).catch(() => ({ success: false as const, code: undefined }));
+    if (answer.success !== true) return notDone('cancel', answer);
     busy = null;
-    if (!answer.success) {
-      toast.error(m.membership_refused());
-      return;
-    }
     replace(answer.data);
     open = null;
     toast.add({
@@ -166,16 +185,21 @@ export function createPortalPlans(deps: PortalPlansDeps) {
     busy = plan.id;
     const answer = await reactivateCourseSubscription({
       courseSubscriptionId: plan.id,
-    }).catch(() => ({ success: false as const, detailsCode: undefined }));
-    busy = null;
-    if (!answer.success) {
-      toast.error(
-        'detailsCode' in answer && answer.detailsCode === 'COURSE_NOT_ON_SALE'
+    }).catch(() => ({
+      success: false as const,
+      code: undefined,
+      detailsCode: undefined,
+    }));
+    if (answer.success !== true) {
+      return notDone(
+        'keep',
+        answer,
+        answer.detailsCode === 'COURSE_NOT_ON_SALE'
           ? m.membership_pp_off_sale()
-          : m.membership_refused()
+          : undefined
       );
-      return;
     }
+    busy = null;
     replace(answer.data);
     toast.success(
       m.membership_pp_kept({

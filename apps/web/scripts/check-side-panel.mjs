@@ -26,7 +26,9 @@
  * so a page that claims it without the layout puts the two out of step.
  *
  * WHAT IT SKIPS. SidePanelPage itself, and the studio and the page builder,
- * whose editors draw their own full-height chrome.
+ * whose editors draw their own full-height chrome. And a portal's drawn sales
+ * pages: each is a scene as wide as the window that stands still while the
+ * page is scrolled, with nothing beside it, so it is no side panel.
  *
  * The fail-first proof: 807a97b46's library page and KindView each fail it
  * twice, once for the column and once for the panel.
@@ -45,11 +47,12 @@ const SRC = fileURLToPath(new URL('../src', import.meta.url));
 export const LAYOUT = 'lib/components/layout/SidePanelPage/';
 /** Where pages lay themselves out, relative to `src/`. */
 export const SCOPES = ['routes/_org/', 'lib/components/'];
-/** Inside a scope but not a page's: the layout and the editors. */
+/** Inside a scope, and no side panel: the layout, the editors, the drawn scenes. */
 export const SKIPPED = [
   LAYOUT,
   'lib/components/studio/',
   'lib/components/page-builder/',
+  'lib/components/portal-page/drawn/',
   'routes/_org/[slug]/studio/',
 ];
 

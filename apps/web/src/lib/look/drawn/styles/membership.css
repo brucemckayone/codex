@@ -11,7 +11,7 @@
 .mb__due{margin-top:var(--gap-5);max-width:40rem}
 .mb__due p{font-size:var(--text-lg);line-height:1.5}
 .mb__due .dr-btn,.mb__keep{margin-top:var(--gap-5)}
-.mb .dr-btn[aria-disabled='true'],.mb .dr-btn:disabled{opacity:.6;cursor:progress}
+.mb :is(.dr-btn,.mb__q)[aria-disabled='true'],.mb .dr-btn:disabled{opacity:.6;cursor:progress}
 .mb .dr-quiet{margin-top:var(--gap-5)}
 
 /* ── What it opens ── */

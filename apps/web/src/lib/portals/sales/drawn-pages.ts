@@ -12,12 +12,16 @@ import {
   type PortalPageId,
 } from '@codex/validation/pure';
 
-export const DRAWN_PAGES = ['touch'] as const satisfies readonly PortalPageId[];
+export const DRAWN_PAGES = [
+  // The first is the default, and draws a portal whose own page is not in the app yet.
+  'through',
+  'gathering',
+  'light',
+  'touch',
+  'around',
+] as const satisfies readonly PortalPageId[];
 
 export type DrawnPageId = (typeof DRAWN_PAGES)[number];
-
-/** What stands in for a page that is not in the app yet. */
-const STAND_IN: DrawnPageId = 'touch';
 
 /** The page a portal's design names: anything unset or unknown is the default. */
 export function pageIdOf(design: unknown): PortalPageId {
@@ -28,8 +32,8 @@ export function pageIdOf(design: unknown): PortalPageId {
   return isPortalPageId(chosen) ? chosen : DEFAULT_PORTAL_PAGE;
 }
 
-/** The page that draws a portal: the one its design names, or the one standing in for it. */
+/** The page that draws a portal: the one its design names, or the default while that one is not in the app. */
 export function drawnPageOf(design: unknown): DrawnPageId {
   const named = pageIdOf(design);
-  return DRAWN_PAGES.find((page) => page === named) ?? STAND_IN;
+  return DRAWN_PAGES.find((page) => page === named) ?? DRAWN_PAGES[0];
 }

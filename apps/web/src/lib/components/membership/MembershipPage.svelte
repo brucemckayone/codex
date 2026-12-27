@@ -91,6 +91,7 @@
               choose={data.choose}
               onplan={opened.take}
               onpaid={opened.paid}
+              reread={opened.reread}
             />
           {:else}
             <section class="mem-part" aria-labelledby="{uid}-offer">
@@ -136,6 +137,7 @@
             {orgId}
             onchangecard={changeCard}
             onpaid={opened.paid}
+            reread={opened.rereadPlans}
             cardOpening={opened.cardOpening}
           />
         {/if}

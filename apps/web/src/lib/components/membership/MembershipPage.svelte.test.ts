@@ -15,6 +15,7 @@ import {
 } from '$tests/utils/component-test-utils.svelte';
 
 const subscription = vi.hoisted(() => ({
+  getCurrentSubscription: vi.fn(),
   getMembershipCards: vi.fn(),
   listMembershipInvoices: vi.fn(),
   listOrgCoursePlans: vi.fn(),
@@ -151,6 +152,22 @@ afterEach(() => {
   if (component) unmount(component);
   component = null;
   document.body.innerHTML = '';
+});
+
+test('a cancel that got no answer and was done all the same is read again, and shown', async () => {
+  subscription.cancelSubscription.mockRejectedValue(new Error('down'));
+  subscription.getCurrentSubscription.mockResolvedValue(
+    current({ cancelAtPeriodEnd: true })
+  );
+  await show(current());
+  expect(document.body.querySelector('[data-standing="ends"]')).toBeNull();
+  await press(/^Cancel$/);
+  await press(/^Cancel on /);
+  expect(subscription.getCurrentSubscription).toHaveBeenCalledWith('org-1');
+  expect(toasts.error).toHaveBeenCalledExactlyOnceWith(
+    "We couldn't confirm the change. We've refreshed the page to show your current plan."
+  );
+  expect(document.body.querySelector('[data-standing="ends"]')).not.toBeNull();
 });
 
 describe('what is read once the page is drawn', () => {

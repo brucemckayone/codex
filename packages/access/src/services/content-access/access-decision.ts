@@ -685,7 +685,11 @@ async function disputeHold(
     }
   }
 
-  return tierGated || paid || followersOnly || free
+  // A follow opens one for followers while it is on offer, whatever became of
+  // the portal, so that is what they are told. Taken down, only the portal does.
+  const onlyPortalOpens =
+    followersOnly && policy.status !== CONTENT_STATUS.PUBLISHED;
+  return tierGated || paid || onlyPortalOpens || free
     ? courseDisputeHold(db, userId, contentId)
     : null;
 }
