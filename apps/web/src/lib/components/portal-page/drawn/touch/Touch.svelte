@@ -165,6 +165,7 @@
 <div
   bind:this={root}
   class={['dp-touch', !doc.stages.length && 'bare']}
+  data-here={here || 'start'}
   style:--wall={hex(colours.wall(0))}
   style:--left={brand.ink}
   style:--words={brand.words}
@@ -267,8 +268,8 @@
   {#if doc.after.length}
     <section id="after" class="after" data-part="after" aria-label="What will be different" tabindex="-1">
       {#if late === 'after'}{@render lifting()}{/if}
-      <ul class:much={doc.after.join('').length > 170}>
-        {#each doc.after as line, i (i)}<li data-word="after.{i}">{line}</li>{/each}
+      <ul class:much={doc.after.map(({ text }) => text).join('').length > 170}>
+        {#each doc.after as { text, at }, i (i)}<li data-word="after.{at}">{text}</li>{/each}
       </ul>
     </section>
   {/if}
@@ -361,8 +362,8 @@
     <section id="voices" class="voices" data-part="voices" aria-label="What people said" tabindex="-1">
       {#each doc.voices as voice, i (i)}
         <figure>
-          <blockquote data-word="voices.{i}.text">{voice.text}</blockquote>
-          {#if voice.by}<figcaption data-word="voices.{i}.by">{voice.by}</figcaption>{/if}
+          <blockquote data-word="voices.{voice.at}.text">{voice.text}</blockquote>
+          {#if voice.by}<figcaption data-word="voices.{voice.at}.by">{voice.by}</figcaption>{/if}
         </figure>
       {/each}
     </section>
@@ -373,8 +374,8 @@
       <h2 id="ft">Questions</h2>
       {#each doc.faq as asked, i (i)}
         <div>
-          <h3 data-word="faq.{i}.question">{asked.q}</h3>
-          <p data-word="faq.{i}.answer">{asked.a}</p>
+          <h3 data-word="faq.{asked.at}.question">{asked.q}</h3>
+          <p data-word="faq.{asked.at}.answer">{asked.a}</p>
         </div>
       {/each}
     </section>

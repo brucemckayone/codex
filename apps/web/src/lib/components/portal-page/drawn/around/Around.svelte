@@ -133,6 +133,7 @@
 <div
   bind:this={root}
   class={['dp-around', !n && 'bare']}
+  data-here={here || 'start'}
   style:--ink={brand.ink}
   style:--words={brand.words}
   style:--paper={brand.paper}
@@ -259,7 +260,7 @@
       >
         <div class="in">
           <h2 id="at" class="small">Afterwards</h2>
-          {#each doc.after as line, i (i)}<p class="say" data-word="after.{i}">{line}</p>{/each}
+          {#each doc.after as { text, at }, i (i)}<p class="say" data-word="after.{at}">{text}</p>{/each}
         </div>
       </section>
     {/if}
@@ -299,8 +300,8 @@
           <h2 id="vt" class="small">What people said</h2>
           {#each doc.voices as voice, i (i)}
             <figure>
-              <blockquote class="say" data-word="voices.{i}.text">{voice.text}</blockquote>
-              {#if voice.by}<figcaption data-word="voices.{i}.by">{voice.by}</figcaption>{/if}
+              <blockquote class="say" data-word="voices.{voice.at}.text">{voice.text}</blockquote>
+              {#if voice.by}<figcaption data-word="voices.{voice.at}.by">{voice.by}</figcaption>{/if}
             </figure>
           {/each}
         </div>
@@ -414,8 +415,8 @@
           <div class="rows">
             {#each doc.faq as asked, i (i)}
               <div class="row">
-                <h3 data-word="faq.{i}.question">{asked.q}</h3>
-                <p data-word="faq.{i}.answer">{asked.a}</p>
+                <h3 data-word="faq.{asked.at}.question">{asked.q}</h3>
+                <p data-word="faq.{asked.at}.answer">{asked.a}</p>
               </div>
             {/each}
           </div>

@@ -131,6 +131,24 @@ describe.each(PAGES)('%s', (name, Page) => {
     expect(chosen()).toEqual(theirs);
   });
 
+  it('says which part the reader is in, for the maker beside it', () => {
+    open('full');
+    // However a page hands it over, there is one thing its drawing tells it.
+    const tell = picture.start.mock.calls[0]
+      .flatMap((given) =>
+        typeof given === 'object' && given && 'at' in given
+          ? [given.at]
+          : [given]
+      )
+      .find((given) => typeof given === 'function');
+    tell('guide');
+    flushSync();
+    expect(document.querySelector('[data-here]')).toHaveProperty(
+      'dataset.here',
+      'guide'
+    );
+  });
+
   it('lets go when the page is left', () => {
     open('full');
     if (page) unmount(page);

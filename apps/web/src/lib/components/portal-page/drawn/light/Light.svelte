@@ -230,6 +230,7 @@
 <div
   bind:this={root}
   class={['dp-light', !n && 'bare', n > MANY && 'lots']}
+  data-here={here || 'start'}
   style:--ink={brand.ink}
   style:--words={brand.words}
   style:--paper={brand.paper}
@@ -333,8 +334,8 @@
 
   {#if doc.after.length}
     <section id="after" class="came" data-part="after" aria-label="What will be different" tabindex="-1">
-      {#each doc.after as line, i (i)}
-        <p class="big lit all" data-own={i ? undefined : 'all'}><Lines set={linesOf(line, track, i ? ROOMS.next : ROOMS.came)} word="after.{i}" /></p>
+      {#each doc.after as { text, at }, i (i)}
+        <p class="big lit all" data-own={i ? undefined : 'all'}><Lines set={linesOf(text, track, i ? ROOMS.next : ROOMS.came)} word="after.{at}" /></p>
       {/each}
     </section>
   {/if}
@@ -436,8 +437,8 @@
       >
         {#each doc.voices as voice, i (i)}
           <figure>
-            <blockquote data-word="voices.{i}.text">{voice.text}</blockquote>
-            {#if voice.by}<figcaption data-word="voices.{i}.by">{voice.by}</figcaption>{/if}
+            <blockquote data-word="voices.{voice.at}.text">{voice.text}</blockquote>
+            {#if voice.by}<figcaption data-word="voices.{voice.at}.by">{voice.by}</figcaption>{/if}
           </figure>
         {/each}
       </section>
@@ -449,8 +450,8 @@
         <div>
           {#each doc.faq as asked, i (i)}
             <details open={!i}>
-              <summary><span data-word="faq.{i}.question">{asked.q}</span></summary>
-              <p data-word="faq.{i}.answer">{asked.a}</p>
+              <summary><span data-word="faq.{asked.at}.question">{asked.q}</span></summary>
+              <p data-word="faq.{asked.at}.answer">{asked.a}</p>
             </details>
           {/each}
         </div>

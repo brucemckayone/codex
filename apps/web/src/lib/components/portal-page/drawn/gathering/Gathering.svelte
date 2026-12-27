@@ -176,7 +176,7 @@
 {#snippet changed()}
   {#if doc.after.length}
     <ul class="after">
-      {#each doc.after as line, i (i)}<li data-word="after.{i}">{line}</li>{/each}
+      {#each doc.after as { text, at }, i (i)}<li data-word="after.{at}">{text}</li>{/each}
     </ul>
   {/if}
 {/snippet}
@@ -260,6 +260,7 @@
 <div
   bind:this={root}
   class={['dp-gathering', !n && 'bare']}
+  data-here={here || 'start'}
   style:--ink={brand.ink}
   style:--words={brand.words}
   style:--paper={brand.paper}
@@ -411,8 +412,8 @@
       <h2 id="vt">What people said</h2>
       {#each doc.voices as voice, i (i)}
         <figure>
-          <blockquote data-word="voices.{i}.text">{voice.text}</blockquote>
-          {#if voice.by}<figcaption data-word="voices.{i}.by">{voice.by}</figcaption>{/if}
+          <blockquote data-word="voices.{voice.at}.text">{voice.text}</blockquote>
+          {#if voice.by}<figcaption data-word="voices.{voice.at}.by">{voice.by}</figcaption>{/if}
         </figure>
       {/each}
     </section>
@@ -496,8 +497,8 @@
       {/if}
       {#each doc.faq as asked, i (i)}
         <div>
-          <h3 data-word="faq.{i}.question">{asked.q}</h3>
-          <p data-word="faq.{i}.answer">{asked.a}</p>
+          <h3 data-word="faq.{asked.at}.question">{asked.q}</h3>
+          <p data-word="faq.{asked.at}.answer">{asked.a}</p>
         </div>
       {/each}
     </section>

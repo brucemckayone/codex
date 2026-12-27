@@ -171,18 +171,21 @@ describe.each(Object.keys(PAGES))('%s', (name) => {
         ['line', doc.line],
         ['forYou', forYou?.say],
         ['forYou', forYou?.more],
-        ...doc.after.map((line, i): [string, string] => [`after.${i}`, line]),
+        ...doc.after.map(({ text, at }): [string, string] => [
+          `after.${at}`,
+          text,
+        ]),
         ['needs', doc.needs],
         ['guide.name', guide?.name],
         ['guide.role', guide?.role],
         ['guide.words', guide?.words],
-        ...doc.voices.flatMap(({ text, by }, i): [string, string][] => [
-          [`voices.${i}.text`, text],
-          [`voices.${i}.by`, by],
+        ...doc.voices.flatMap(({ text, by, at }): [string, string][] => [
+          [`voices.${at}.text`, text],
+          [`voices.${at}.by`, by],
         ]),
-        ...doc.faq.flatMap(({ q, a }, i): [string, string][] => [
-          [`faq.${i}.question`, q],
-          [`faq.${i}.answer`, a],
+        ...doc.faq.flatMap(({ q, a, at }): [string, string][] => [
+          [`faq.${at}.question`, q],
+          [`faq.${at}.answer`, a],
         ]),
         ...doc.stages.flatMap((stage, i): [string, string | null][] => [
           [`stages.${i}.name`, stage.name],
@@ -204,6 +207,41 @@ describe.each(Object.keys(PAGES))('%s', (name) => {
         []
       );
     });
+  });
+
+  it('numbers a mark by what was given, so that what is typed lands in it', () => {
+    const says = Object.fromEntries(
+      page(PORTALS.writing)
+        .all('[data-word]')
+        .map((el) => [
+          el.getAttribute('data-word') ?? '',
+          el.textContent?.replace(/\s+/g, ' ').trim(),
+        ])
+    );
+    // The first and the third of each are empty: they are not shown, and they count.
+    expect(says).toMatchObject({
+      'after.1': 'You will know how to go down.',
+      'after.3': 'And come back.',
+      'voices.1.text': 'I was not afraid of it.',
+      'voices.3.by': 'Walker 3',
+      // The section's own come after the course's four.
+      'voices.5.text': 'It is slower than you want it to be.',
+      'voices.7.by': 'Another',
+      'faq.1.question': 'Do I need to have done this before?',
+      'faq.3.answer': 'Yes, and then it is not.',
+      'stages.1.name': 'The dark',
+      'stages.2.gloss': 'Come back up, changed.',
+    });
+    expect(
+      Object.keys(says).filter((key) =>
+        /^(after|faq)\.[02]\b|^voices\.[0246]\b/.test(key)
+      )
+    ).toEqual([]);
+  });
+
+  it('says where the reader is, from the first moment', () => {
+    expect(page(PORTALS.full).all('[data-here]')).toHaveLength(1);
+    expect(page(PORTALS.full).all('.dp > [data-here="start"]')).toHaveLength(1);
   });
 
   describe('what to have ready', () => {

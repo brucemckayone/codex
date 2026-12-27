@@ -160,6 +160,7 @@
 <div
   bind:this={root}
   class={['dp-between', !n && 'bare', n > 6 && 'lots']}
+  data-here={here || 'start'}
   style:--ink={brand.ink}
   style:--words={brand.words}
   style:--paper={brand.paper}
@@ -233,10 +234,10 @@
 
   {#if doc.after.length}
     <section id="after" data-part="after" aria-label="What will be different" tabindex="-1">
-      <div class="on after" data-k="after" data-long={longOf(doc.after.join(''), 170, 230)}>
+      <div class="on after" data-k="after" data-long={longOf(doc.after.map(({ text }) => text).join(''), 170, 230)}>
         <h2>Afterwards</h2>
         <ul>
-          {#each doc.after as line, i (i)}<li data-word="after.{i}">{line}</li>{/each}
+          {#each doc.after as { text, at }, i (i)}<li data-word="after.{at}">{text}</li>{/each}
         </ul>
       </div>
     </section>
@@ -267,8 +268,8 @@
           data-part={i ? undefined : 'voices'}
           data-long={longOf(voice.text, 120, 300)}
         >
-          <p data-word="voices.{i}.text">{voice.text}</p>
-          {#if voice.by}<footer data-word="voices.{i}.by">{voice.by}</footer>{/if}
+          <p data-word="voices.{voice.at}.text">{voice.text}</p>
+          {#if voice.by}<footer data-word="voices.{voice.at}.by">{voice.by}</footer>{/if}
         </blockquote>
       {/each}
     </section>
@@ -358,8 +359,8 @@
         {#if !k}<h2>Questions</h2>{/if}
         {#each column as i (i)}
           <details name="faq" open={!i} style:--rift={riftOf(i + 1)}>
-            <summary><span data-word="faq.{i}.question">{doc.faq[i].q}</span></summary>
-            <p data-word="faq.{i}.answer">{doc.faq[i].a}</p>
+            <summary><span data-word="faq.{doc.faq[i].at}.question">{doc.faq[i].q}</span></summary>
+            <p data-word="faq.{doc.faq[i].at}.answer">{doc.faq[i].a}</p>
           </details>
         {/each}
       </div>

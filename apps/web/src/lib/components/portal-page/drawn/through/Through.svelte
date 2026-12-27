@@ -103,6 +103,7 @@
 <div
   bind:this={root}
   class={['dp-through', n > LONG && 'lots']}
+  data-here={here || 'start'}
   style:--ink={brand.paper}
   style:--wall={hex(first.wall[0])}
   style:--day-ink={brand.ink}
@@ -178,7 +179,7 @@
               <div class="after">
                 <h2>Afterwards</h2>
                 <ul>
-                  {#each doc.after as line, i (i)}<li data-word="after.{i}">{line}</li>{/each}
+                  {#each doc.after as { text, at }, i (i)}<li data-word="after.{at}">{text}</li>{/each}
                 </ul>
               </div>
             {/if}
@@ -274,8 +275,8 @@
       <section id="voices" class="voices" data-part="voices" aria-label="What people said" tabindex="-1">
         {#each doc.voices as voice, i (i)}
           <figure>
-            <blockquote data-word="voices.{i}.text">{voice.text}</blockquote>
-            {#if voice.by}<figcaption data-word="voices.{i}.by">{voice.by}</figcaption>{/if}
+            <blockquote data-word="voices.{voice.at}.text">{voice.text}</blockquote>
+            {#if voice.by}<figcaption data-word="voices.{voice.at}.by">{voice.by}</figcaption>{/if}
           </figure>
         {/each}
       </section>
@@ -351,8 +352,8 @@
         <h2 id="ft">Questions</h2>
         {#each doc.faq as asked, i (i)}
           <details open={!i}>
-            <summary><span data-word="faq.{i}.question">{asked.q}</span></summary>
-            <p data-word="faq.{i}.answer">{asked.a}</p>
+            <summary><span data-word="faq.{asked.at}.question">{asked.q}</span></summary>
+            <p data-word="faq.{asked.at}.answer">{asked.a}</p>
           </details>
         {/each}
       </section>
