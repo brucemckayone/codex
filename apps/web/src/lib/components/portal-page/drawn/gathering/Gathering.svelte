@@ -23,7 +23,7 @@
     holds,
     kindOf,
     lasts,
-    PACE,
+    pace,
     plural,
     standing,
     STRIPE,
@@ -375,7 +375,7 @@
           <li>
             <a class="band" href="#stage-{i + 1}">
               <b>{stage.name}</b>
-              {#if stage.practices.length}<span class="num">{holds(stage)}</span>{/if}
+              {#if holds(stage)}<span class="num">{holds(stage)}</span>{/if}
               {#if stage.gloss && stage.gloss.length <= SHORT}<em>{stage.gloss}</em>{/if}
             </a>
           </li>
@@ -471,7 +471,7 @@
       {#if doc.cover}
         <Cover cover={doc.cover} title={doc.title} sizes="(max-width: 759px) 92vw, 32vw" />
       {/if}
-      {#if total}<p class="num">{total}. {PACE}</p>{/if}
+      {#if total}<p class="num">{total}. {pace(doc)}</p>{/if}
     </div>
     {#if ways && way}
       <div class="told">

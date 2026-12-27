@@ -21,7 +21,7 @@
     afterPaying,
     holds,
     kindOf,
-    PACE,
+    pace,
     standing,
     STRIPE,
     sum,
@@ -301,6 +301,7 @@
         {#each doc.stages as stage, i (i)}
           {@const says = wordsOf(stage.gloss ?? stage.name)}
           {@const { x, z } = rowOf(says.join(' '), i, deepest, n)}
+          {@const held = holds(stage)}
           <li
             class={[i === deepest && 'deep', i > deepest && 'up']}
             style:--x={x.toFixed(3)}
@@ -310,9 +311,11 @@
               <span class={['do', i === deepest && 'lit']} data-own={i === deepest ? '' : undefined}>
                 {says.slice(0, -1).join(' ')} <span class="own">{says[says.length - 1]}</span>
               </span>
-              <span class="count num">
-                {#if stage.gloss}<b>{stage.name}</b>, {holds(stage).toLowerCase()}{:else}{holds(stage)}{/if}
-              </span>
+              {#if stage.gloss || held}
+                <span class="count num">
+                  {#if stage.gloss}<b>{stage.name}</b>{held ? `, ${held.toLowerCase()}` : ''}{:else}{held}{/if}
+                </span>
+              {/if}
             </a>
           </li>
         {/each}
@@ -350,7 +353,7 @@
     >
       <div class="cost">
         {#if ways && way}
-          <h2 id="pt" class={total ? 'num' : 'vh'}>{total ? `${total}. ${PACE}` : 'The price'}</h2>
+          <h2 id="pt" class={total ? 'num' : 'vh'}>{total ? `${total}. ${pace(doc)}` : 'The price'}</h2>
           <form method="get" action={links.checkout}>
             <div>
               <p

@@ -71,13 +71,14 @@ export interface PortalPageCard {
   readonly questions: readonly PortalPageQuestion[];
 }
 
-/** Everything but `needs`: what to have ready reaches no page yet. */
-const ALL_BUT_NEEDS = [
+/** Everything there is to write. */
+const ALL = [
   'line',
   'cover',
   'film',
   'forYou',
   'after',
+  'needs',
   'guide',
   'guidePicture',
   'voices',
@@ -88,7 +89,7 @@ const ALL_BUT_NEEDS = [
 
 const drawn = {
   offered: 'drawn',
-  shows: ALL_BUT_NEEDS,
+  shows: ALL,
   needs: [],
   limits: {},
 } as const;

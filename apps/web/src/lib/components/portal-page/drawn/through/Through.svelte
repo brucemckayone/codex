@@ -24,7 +24,7 @@
     holds,
     kindOf,
     lasts,
-    PACE,
+    pace,
     plural,
     standing,
     STRIPE,
@@ -220,7 +220,7 @@
           </h2>
           {#if stage.gloss}<p class="gloss" data-word="stages.{i}.gloss">{stage.gloss}</p>{/if}
           {#if stage.about}<p class="about" data-word="stages.{i}.about">{stage.about}</p>{/if}
-          <p class="count num">{holds(stage)}</p>
+          {#if holds(stage)}<p class="count num">{holds(stage)}</p>{/if}
           {#if stage.practices.length}
             <ol class="prs">
               {#each stage.practices.slice(0, shown) as one, k (k)}{@render practice(one)}{/each}
@@ -286,7 +286,7 @@
       <div>
         {#if ways && way}
           <h2 id="pt" class={total ? 'num' : 'vh'}>{total ? `${total}.` : 'The price'}</h2>
-          {#if total}<p class="lead">{PACE}</p>{/if}
+          {#if total}<p class="lead">{pace(doc)}</p>{/if}
           <form method="get" action={links.checkout}>
             {#if ways.length > 1}
               <fieldset>
@@ -393,7 +393,9 @@
             <li>
               <a href="#stage-{i + 1}" aria-current={i === at ? 'step' : undefined}>
                 <span>{stage.name}</span>
-                <span class="num">{stage.min ? lasts(stage.min) : plural(stage.practices.length, 'practice')}</span>
+                {#if holds(stage)}
+                  <span class="num">{stage.min ? lasts(stage.min) : plural(stage.practices.length, 'practice')}</span>
+                {/if}
               </a>
             </li>
           {/each}
