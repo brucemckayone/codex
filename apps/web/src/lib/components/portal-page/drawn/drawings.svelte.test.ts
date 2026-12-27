@@ -15,6 +15,7 @@ import {
   unmount,
 } from '$tests/utils/component-test-utils.svelte';
 import { bringCanvas, type Painted } from './__fixtures__/canvas';
+import { watcher } from './__fixtures__/watcher';
 import { MARROW } from './brand';
 import Gathering from './gathering/Gathering.svelte';
 import type { DrawnPageProps } from './props';
@@ -61,13 +62,7 @@ beforeEach(() => {
     matches: /max-width/.test(query) && width < 700,
     addEventListener() {},
   }));
-  vi.stubGlobal(
-    'ResizeObserver',
-    class {
-      observe() {}
-      disconnect() {}
-    }
-  );
+  vi.stubGlobal('ResizeObserver', watcher());
   vi.stubGlobal('innerHeight', 844);
   // jsdom says nothing for a size that no sheet has set.
   vi.stubGlobal('getComputedStyle', () => ({

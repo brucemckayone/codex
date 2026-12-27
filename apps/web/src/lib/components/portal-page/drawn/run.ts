@@ -202,7 +202,15 @@ export function run(root: HTMLElement, make: (life: Life) => Drawing): Running {
   });
   watch.observe(root);
   // Looked at again in its own turn, after the page is laid out and before it is painted.
-  addEventListener('resize', () => watch.observe(root), quiet);
+  // Let go first: what is watched already is not told of again, and a page can be as long as it was in a lower window.
+  addEventListener(
+    'resize',
+    () => {
+      watch.unobserve(root);
+      watch.observe(root);
+    },
+    quiet
+  );
   // Letters that were here already have been read.
   if (document.fonts.status !== 'loaded')
     document.fonts.ready.then(() => again());

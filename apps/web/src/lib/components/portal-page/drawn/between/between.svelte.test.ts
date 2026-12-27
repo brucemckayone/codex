@@ -17,6 +17,7 @@ import {
   unmount,
 } from '$tests/utils/component-test-utils.svelte';
 import { play } from '../__fixtures__/canvas';
+import { watcher } from '../__fixtures__/watcher';
 import { MARROW } from '../brand';
 import type { DrawnPageProps } from '../props';
 import Between from './Between.svelte';
@@ -62,8 +63,8 @@ let still = false;
 let top = 0;
 let [width, high]: readonly [number, number] = WINDOWS[0];
 let clock = 0;
-/** How tall the ways to pay are: as they are, and at each step closer. */
-let waysHigh: readonly number[] = [];
+/** How tall the ways to pay are: as they are, and at each step closer. Or by how much smaller they are set. */
+let waysHigh: readonly number[] | ((size: number) => number) = [];
 /** How tall what somebody said is: as it is, and at each step smaller. */
 let voiceHigh: readonly number[] = [];
 /** How many times the ways to pay were measured: once or more each time the page is read. */
@@ -92,7 +93,12 @@ function sizeOf(el: Element): readonly [number, number] {
   if (el.matches('.facts, .all')) return [tall ? 200 : 0.18 * width, 52];
   if (el.matches('.ways')) {
     read++;
-    return share(0.43, waysHigh[Number(root()?.dataset.tight ?? 0)]);
+    const size = Number(root()?.style.getPropertyValue('--tight') || 1);
+    const step = Number(root()?.dataset.tight ?? 0);
+    return share(
+      0.43,
+      typeof waysHigh === 'function' ? waysHigh(size) : waysHigh[step]
+    );
   }
   if (el.matches('.voice')) {
     const fit = root()?.style.getPropertyValue('--fit') ?? '';
@@ -142,13 +148,7 @@ beforeEach(() => {
   }));
   vi.stubGlobal(
     'ResizeObserver',
-    class {
-      constructor(private readonly tell: () => void) {}
-      observe() {
-        this.tell();
-      }
-      disconnect() {}
-    }
+    watcher((tell) => tell())
   );
   vi.stubGlobal('scrollBy', (by: ScrollToOptions) => {
     top += by.top ?? 0;
@@ -553,6 +553,15 @@ it('sets the words smaller where they do not fit', () => {
   rest();
   expect(root()?.style.getPropertyValue('--fit')).toBe('0.8');
   expect(root()?.hasAttribute('data-run')).toBe(true);
+});
+
+it('goes on until the ways to pay fit, for not all of them gets smaller', () => {
+  // The button and the words under it keep their size.
+  waysHigh = (size) => 250 + 420 * size;
+  open(PORTALS.full);
+  rest();
+  expect(root()?.hasAttribute('data-run')).toBe(true);
+  expect(Number(root()?.style.getPropertyValue('--tight'))).toBeLessThan(0.95);
 });
 
 it.each([

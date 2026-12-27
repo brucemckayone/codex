@@ -19,6 +19,7 @@ import {
   unmount,
 } from '$tests/utils/component-test-utils.svelte';
 import { play } from '../__fixtures__/canvas';
+import { watcher } from '../__fixtures__/watcher';
 import { MARROW } from '../brand';
 import type { DrawnPageProps } from '../props';
 import Through from './Through.svelte';
@@ -97,13 +98,7 @@ beforeEach(() => {
     matches: query.includes('reduced-motion') && still,
     addEventListener() {},
   }));
-  vi.stubGlobal(
-    'ResizeObserver',
-    class {
-      observe() {}
-      disconnect() {}
-    }
-  );
+  vi.stubGlobal('ResizeObserver', watcher());
   vi.stubGlobal('fetch', () => Promise.reject(new Error('Nothing to fetch')));
   vi.stubGlobal('scrollBy', (by: ScrollToOptions) => {
     top += by.top ?? 0;

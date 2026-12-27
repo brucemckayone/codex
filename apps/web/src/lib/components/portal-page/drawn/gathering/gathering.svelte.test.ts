@@ -16,6 +16,7 @@ import {
   mount,
   unmount,
 } from '$tests/utils/component-test-utils.svelte';
+import { watcher } from '../__fixtures__/watcher';
 import { MARROW } from '../brand';
 import type { DrawnPageProps } from '../props';
 import Gathering from './Gathering.svelte';
@@ -59,13 +60,7 @@ beforeEach(() => {
     matches: query.includes('reduced-motion') ? still : width < 760,
     addEventListener() {},
   }));
-  vi.stubGlobal(
-    'ResizeObserver',
-    class {
-      observe() {}
-      disconnect() {}
-    }
-  );
+  vi.stubGlobal('ResizeObserver', watcher());
   vi.stubGlobal('scrollBy', vi.fn());
   Object.defineProperty(document, 'fonts', {
     configurable: true,

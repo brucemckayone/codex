@@ -11,6 +11,7 @@ import {
   mount,
   unmount,
 } from '$tests/utils/component-test-utils.svelte';
+import { watcher } from '../__fixtures__/watcher';
 import { MARROW } from '../brand';
 import { depthAt, measure } from './measure';
 import Touch from './Touch.svelte';
@@ -23,13 +24,7 @@ let page: ReturnType<typeof mount> | null = null;
 
 beforeEach(() => {
   vi.stubGlobal('matchMedia', () => ({ matches: true, addEventListener() {} }));
-  vi.stubGlobal(
-    'ResizeObserver',
-    class {
-      observe() {}
-      disconnect() {}
-    }
-  );
+  vi.stubGlobal('ResizeObserver', watcher());
   Object.defineProperty(document, 'fonts', {
     configurable: true,
     value: { status: 'loaded', ready: Promise.resolve() },
