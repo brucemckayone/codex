@@ -3,6 +3,7 @@
  * waits, and what it wants next; and what each brought in.
  */
 import {
+  courseSubscriptions,
   courses,
   landingPages,
   mediaItems,
@@ -239,6 +240,21 @@ it('adds up what each brought in, and who pays by the month', async () => {
   });
   const week = await maker.earnings(world.orgId, '7d');
   expect(week.every(({ pence }) => pence === 0)).toBe(true);
+});
+
+it.each([
+  ['is ending', { cancelAtPeriodEnd: true }, 1],
+  ['is paused', { status: 'paused' }, 1],
+  ['is late', { status: 'past_due' }, 2],
+] as const)('counts who pays by the month: one who %s', async (_, over, monthly) => {
+  await db
+    .update(courseSubscriptions)
+    .set(over)
+    .where(eq(courseSubscriptions.id, world.id('monthly monthly live')));
+  const all = await maker.earnings(world.orgId, 'all');
+  expect(all.find(({ id }) => id === world.portal('live'))).toMatchObject({
+    monthly,
+  });
 });
 
 it('says what people paid before any fee, less what went back', async () => {

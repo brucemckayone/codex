@@ -139,13 +139,10 @@ export async function saveDraft(
       .set(values)
       .where(eq(portalDrafts.courseId, portal.id));
   } else {
-    // Two first saves at once: the second waits here, and finds the row.
-    const made = await tx
+    // Nobody else is making it: every save holds the portal's page first.
+    await tx
       .insert(portalDrafts)
-      .values({ courseId: portal.id, organizationId, ...values })
-      .onConflictDoNothing()
-      .returning();
-    if (made.length === 0) await newest(tx, portal.id, save.rev);
+      .values({ courseId: portal.id, organizationId, ...values });
   }
   return {
     saved: { rev: values.rev, savedAt: now.toISOString() },
