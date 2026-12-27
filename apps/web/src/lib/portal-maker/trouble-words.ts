@@ -14,6 +14,10 @@ export function troubleWords(trouble: Trouble, state: PortalState): string {
         : m.portal_maker_out_trouble_unknown();
     case 'moved':
       return m.portal_maker_out_trouble_moved();
+    case 'taken-off':
+      return m.portal_maker_out_trouble_taken_off();
+    case 'put-back':
+      return m.portal_maker_out_trouble_put_back();
     case 'checkout':
       return m.portal_maker_out_trouble_checkout();
     case 'needs':

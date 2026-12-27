@@ -4,6 +4,7 @@
  * portals; what the words are, on the ones that matter.
  */
 import type { PortalDoc } from '@codex/shared-types';
+import { DEFAULT_PORTAL_PAGE } from '@codex/validation/pure';
 import { describe, expect, it } from 'vitest';
 import { busyPortals } from '../__fixtures__/busy-portal';
 import { blankPortal } from '../blank';
@@ -11,7 +12,7 @@ import { type Known, sayChange } from '../change-words';
 import { changesOf } from '../changes';
 import { freshStage, movePiece, takePieceOut, takeStageOut } from '../path';
 
-const page = (doc: PortalDoc) => doc.page ?? 'through';
+const page = (doc: PortalDoc) => doc.page ?? DEFAULT_PORTAL_PAGE;
 const piece = (title: string) => ({
   title,
   kind: 'audio' as const,

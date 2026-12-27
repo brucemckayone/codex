@@ -175,6 +175,19 @@ describe('publishing', () => {
     expect(work.trouble).toBeNull();
   });
 
+  it.each([
+    ['live', 'off', 'taken-off'],
+    ['off', 'live', 'put-back'],
+  ] as const)('over one that was %s and is %s by now says that', async (was, is, why) => {
+    const { work, learn } = setUp(
+      { publish: async () => ({ ok: false, reopened: open({ state: is }) }) },
+      { state: was }
+    );
+    expect(await work.publish()).toBe(false);
+    expect(work.trouble).toEqual({ act: 'publish', why });
+    expect(learn).toHaveBeenCalledTimes(1);
+  });
+
   it('writes down first what only this screen knows, and sends it', async () => {
     const seen: string[] = [];
     const { work, send } = setUp(
@@ -298,13 +311,18 @@ describe('sale, the landing page, and deleting', () => {
         ok: true,
         state: on ? 'live' : 'off',
         pageUp: true,
+        liveRev: 'live 2',
       }),
       show: async (onFront) => ({ ok: true, onFront }),
       remove: async () => ({ ok: true }),
     });
     type('Eleven nights');
     expect(await work.sell(false)).toBe(true);
-    expect(learn).toHaveBeenLastCalledWith({ state: 'off', pageUp: true });
+    expect(learn).toHaveBeenLastCalledWith({
+      state: 'off',
+      pageUp: true,
+      liveRev: 'live 2',
+    });
     expect(await work.show(true)).toBe(true);
     expect(learn).toHaveBeenLastCalledWith({ onFront: true });
     expect(await work.remove()).toBe(true);

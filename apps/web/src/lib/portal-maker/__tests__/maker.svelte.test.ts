@@ -1,7 +1,7 @@
 /** One portal being worked on: what it starts from, what it sends, and what it says it still wants. */
 
 import type { OpenPortal, PortalDoc } from '@codex/shared-types';
-import { LOOK_KEY } from '@codex/validation/pure';
+import { DEFAULT_PORTAL_PAGE, LOOK_KEY } from '@codex/validation/pure';
 import { flushSync } from 'svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { blankPortal } from '../blank';
@@ -246,7 +246,10 @@ describe('beside the draft', () => {
     expect(portal.drawn?.paper).toContain('ink1-547c8414');
     expect(portal.inside).toBe(10);
     expect(portal.onFront).toBe(true);
-    expect([portal.draws, portal.shown.page]).toEqual([true, 'through']);
+    expect([portal.draws, portal.shown.page]).toEqual([
+      true,
+      DEFAULT_PORTAL_PAGE,
+    ]);
     const plain = start({}, { ...ORG, slug: 'studio-alpha' }).portal;
     expect([plain.draws, plain.shown.page]).toEqual([false, 'today']);
   });
@@ -282,7 +285,7 @@ describe('publishing', () => {
     await portal.whole.publish();
     expect(server.save.mock.lastCall?.[0]).toMatchObject({
       changes: 0,
-      doc: { page: 'through' },
+      doc: { page: DEFAULT_PORTAL_PAGE },
     });
     expect(publish).toHaveBeenCalledWith(4, 'l1');
     expect(portal.changes).toBe(0);
@@ -296,7 +299,7 @@ describe('publishing', () => {
     });
     portal.desk.undo();
     await portal.whole.publish();
-    expect(portal.desk.doc.page).toBe('through');
+    expect(portal.desk.doc.page).toBe(DEFAULT_PORTAL_PAGE);
     portal.desk.redo();
     expect(portal.desk.doc.page).toBe('touch');
   });

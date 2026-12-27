@@ -4,7 +4,7 @@
  * the page looks, where it is chosen.
  */
 import type { OpenPortal, PortalDoc } from '@codex/shared-types';
-import { LOOK_KEY } from '@codex/validation/pure';
+import { DEFAULT_PORTAL_PAGE, LOOK_KEY } from '@codex/validation/pure';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   flushSync,
@@ -519,16 +519,18 @@ describe('how the page looks', () => {
 
   it('is the space’s first until another is chosen, and one undo takes it back', async () => {
     const desk = look();
-    expect(said()).toContain('Through');
+    expect(said()).toContain('The gathering');
     await press(button('Choose another'));
     expect(pages()).toEqual([
-      'through *',
-      'gathering',
+      'gathering *',
+      'through',
       'light',
       'touch',
       'around',
     ]);
-    expect((document.activeElement as HTMLInputElement).value).toBe('through');
+    expect((document.activeElement as HTMLInputElement).value).toBe(
+      DEFAULT_PORTAL_PAGE
+    );
     await press(document.querySelector<HTMLElement>('input[value=light]'));
     expect(desk.doc.page).toBe('light');
     expect(pages()).toContain('light *');
@@ -537,11 +539,11 @@ describe('how the page looks', () => {
     expect(document.activeElement).toBe(button('Choose another'));
     desk.undo();
     flushSync();
-    expect(said()).toContain('Every stage is a doorway');
+    expect(said()).toContain('Every practice is a line');
   });
 
   it('says what a page suits before it is chosen', async () => {
-    look({ needs: 'A candle', stages: stages(1) });
+    look({ needs: 'A candle', stages: stages(1), page: 'through' });
     expect(said()).toContain('This page suits 2 to 12 stages. Yours has 1.');
     await press(button('Choose another'));
     const light = document
@@ -553,7 +555,7 @@ describe('how the page looks', () => {
   });
 
   it('asks what only that page asks', async () => {
-    const desk = look();
+    const desk = look({ page: 'through' });
     const worlds = () =>
       [...document.querySelectorAll<HTMLInputElement>('fieldset input')].map(
         (i) => `${text(i.closest('label'))}${i.checked ? ' *' : ''}`

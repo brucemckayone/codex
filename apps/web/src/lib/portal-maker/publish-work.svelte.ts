@@ -18,6 +18,7 @@ import type {
   PortalDoc,
   PortalInUse,
   PortalNeed,
+  PortalSale,
   PortalState,
   PublishedPortal,
 } from '@codex/shared-types';
@@ -43,9 +44,7 @@ export interface PublishServer {
   discard(
     rev: number
   ): Promise<{ ok: true; portal: OpenPortal } | Refused | Late>;
-  sell(
-    on: boolean
-  ): Promise<{ ok: true; state: PortalState; pageUp: boolean } | Refused>;
+  sell(on: boolean): Promise<({ ok: true } & PortalSale) | Refused>;
   show(on: boolean): Promise<{ ok: true; onFront: boolean } | Refused>;
   remove(): Promise<
     { ok: true } | { ok: false; message?: string; inUse?: PortalInUse }
@@ -60,8 +59,8 @@ export type Trouble = { act: Act } & (
   /** Nobody knows whether it was done. */
   | { why: 'unknown' }
   | { why: 'needs'; needs: PortalNeed[] }
-  /** What visitors have was changed meanwhile. */
-  | { why: 'moved' }
+  /** What visitors have was changed meanwhile, or whether it is on sale. */
+  | { why: 'moved' | 'taken-off' | 'put-back' }
   /** Somebody is at the checkout with it. */
   | { why: 'checkout' }
   | { why: 'refused'; message: string }
@@ -138,8 +137,13 @@ export function createPublish(options: PublishOptions) {
       if (answer.ok === false) {
         if ('stale' in answer) return { stale: answer.stale };
         if ('reopened' in answer) {
+          const { state } = answer.reopened;
+          const sold = state !== options.state();
           learn(answer.reopened);
-          because({ act, why: 'moved' });
+          because({
+            act,
+            why: !sold ? 'moved' : state === 'off' ? 'taken-off' : 'put-back',
+          });
         } else refuse(act, answer);
         return null;
       }
@@ -209,7 +213,9 @@ export function createPublish(options: PublishOptions) {
       doing(on ? 'on' : 'off', async () => {
         const answer = await server.sell(on);
         if (answer.ok === false) return refuse(on ? 'on' : 'off', answer);
-        learn({ state: answer.state, pageUp: answer.pageUp });
+        // The next publish is over the portal as it is with this.
+        const { state, pageUp, liveRev } = answer;
+        learn({ state, pageUp, liveRev });
         return true;
       }),
 

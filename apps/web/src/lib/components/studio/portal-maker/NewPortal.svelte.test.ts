@@ -1,5 +1,5 @@
 /** A new portal: one thing asked, made once, and a name that is never lost. */
-import { LOOK_KEY } from '@codex/validation/pure';
+import { DEFAULT_PORTAL_PAGE, LOOK_KEY } from '@codex/validation/pure';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ShownPortal } from '$lib/portal-maker/page-talk';
 import {
@@ -81,7 +81,7 @@ describe('a new portal', () => {
   it('asks for its name on the space’s first page, and nothing else', () => {
     start();
     expect(shown()).toMatchObject({
-      page: 'through',
+      page: DEFAULT_PORTAL_PAGE,
       asks: 'What is it called?',
     });
     expect(shown().input.course.title).toBe('');

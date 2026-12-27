@@ -1,6 +1,10 @@
 /** What the page a portal uses shows of it, what it asks, and the list of its parts. */
 import type { PortalDoc } from '@codex/shared-types';
-import { PORTAL_PAGES, TODAY_PAGE } from '@codex/validation/pure';
+import {
+  DEFAULT_PORTAL_PAGE,
+  PORTAL_PAGES,
+  TODAY_PAGE,
+} from '@codex/validation/pure';
 import { describe, expect, it } from 'vitest';
 import { DRAWN_PAGES } from '$lib/portals/sales/drawn-pages';
 import { blankPortal } from '../blank';
@@ -46,7 +50,7 @@ describe('the pages', () => {
   it('are drawn by the one in their place while they are not made', () => {
     expect(cardOf('touch').id).toBe('touch');
     for (const id of ['letters', 'nonsense', ''])
-      expect(cardOf(id).id).toBe('through');
+      expect(cardOf(id).id).toBe(DEFAULT_PORTAL_PAGE);
   });
 
   it('each have words, and so has everything they ask', () => {

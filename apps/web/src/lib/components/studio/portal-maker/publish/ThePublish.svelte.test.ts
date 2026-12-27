@@ -373,7 +373,12 @@ describe('a publish that doesn’t end well', () => {
       {
         publish: vi.fn(async (rev: number) => ({
           ok: false as const,
-          reopened: { live: now, liveRev: 'l2', rev } as OpenPortal,
+          reopened: {
+            state: 'live',
+            live: now,
+            liveRev: 'l2',
+            rev,
+          } as OpenPortal,
         })),
       }
     );
@@ -387,6 +392,25 @@ describe('a publish that doesn’t end well', () => {
     // What was written over there would go with this publish: it is said.
     expect(text(head())).toBe('2 changes are waiting.');
     expect(said()).toContain('Was: You are tired.');
+  });
+
+  it('of one that a colleague took off sale says what the press would do now', async () => {
+    show(
+      {},
+      {
+        publish: async (rev) => ({
+          ok: false,
+          reopened: { state: 'off', live: LIVE, liveRev: 'l2', rev } as never,
+        }),
+      }
+    );
+    change();
+    await press('Publish it');
+    expect(text(document.querySelector('[role=alert]'))).toBe(
+      'It was taken off sale somewhere else since you opened it, so nothing was published. If you publish now, it is on sale again.'
+    );
+    expect(text(head())).toBe('It’s off sale.');
+    expect(button('Publish, and put it back on sale')).toBeTruthy();
   });
 
   it('that the server finds something missing in leads to it', async () => {
@@ -492,6 +516,7 @@ describe('off sale', () => {
     ok: true as const,
     state: on ? ('live' as const) : ('off' as const),
     pageUp: true,
+    liveRev: 'l2',
   });
 
   it('says who keeps it and who goes on being charged, before the press', async () => {

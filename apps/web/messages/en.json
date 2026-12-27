@@ -6476,6 +6476,8 @@
   "portal_maker_out_trouble_publish_first": "Nothing was published. Everything you wrote is kept.",
   "portal_maker_out_trouble": "That could not be done just now. Nothing has changed.",
   "portal_maker_out_trouble_moved": "What visitors have was changed somewhere else, so nothing was published. The changes above are from how it is now.",
+  "portal_maker_out_trouble_taken_off": "It was taken off sale somewhere else since you opened it, so nothing was published. If you publish now, it is on sale again.",
+  "portal_maker_out_trouble_put_back": "It was put back on sale somewhere else since you opened it, so nothing was published.",
   "portal_maker_out_trouble_checkout": "Somebody is at the checkout with it, so it can’t be deleted now. Try again in an hour.",
   "portal_maker_out_trouble_needs": "Nothing was done. It needs this first:",
   "portal_maker_out_again": "Try again",

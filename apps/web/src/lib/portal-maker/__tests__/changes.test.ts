@@ -1,10 +1,11 @@
 /** What counts as a change since a portal was last published, and what doesn't. */
 import type { PortalDoc } from '@codex/shared-types';
+import { DEFAULT_PORTAL_PAGE } from '@codex/validation/pure';
 import { describe, expect, it } from 'vitest';
 import { blankPortal } from '../blank';
 import { changesOf } from '../changes';
 
-const page = (doc: PortalDoc) => doc.page ?? 'through';
+const page = (doc: PortalDoc) => doc.page ?? DEFAULT_PORTAL_PAGE;
 const stage = (id: string, ...pieces: string[]) => ({
   id,
   name: id,
@@ -17,7 +18,7 @@ const LIVE: PortalDoc = {
   ...blankPortal('Quiet water'),
   stages: [stage('s1', 'a', 'b'), stage('s2', 'c')],
   price: { once: 4900, monthly: null, yearly: null, memberships: ['t1', 't2'] },
-  choices: { through: { mood: 'dusk' }, touch: { wall: true } },
+  choices: { [DEFAULT_PORTAL_PAGE]: { mood: 'dusk' }, touch: { wall: true } },
 };
 /** What each edit of a copy of it is told as. */
 const told = (change: (doc: PortalDoc) => void) => {
@@ -106,7 +107,7 @@ describe('a change', () => {
       told((d) => {
         d.title = 'Still water';
         d.cover = { key: 'k', w: 1, h: 1, drawn: null };
-        d.choices.through = { mood: 'dawn', hush: true };
+        d.choices[DEFAULT_PORTAL_PAGE] = { mood: 'dawn', hush: true };
         d.guide.name = 'Ana';
         d.guide.role = 'Guide';
         d.off = ['faq'];
@@ -130,7 +131,9 @@ describe('a change', () => {
       'about page',
     ]);
     // Naming the space's first page changes nothing.
-    expect(told((d) => void Object.assign(d, { page: 'through' }))).toEqual([]);
+    expect(
+      told((d) => void Object.assign(d, { page: DEFAULT_PORTAL_PAGE }))
+    ).toEqual([]);
   });
 
   it('is one price by the month, for its two', () => {

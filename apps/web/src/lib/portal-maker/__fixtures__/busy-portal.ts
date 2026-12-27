@@ -3,6 +3,7 @@
  * at random and the same on every run. For what has to hold whatever was done.
  */
 import type { PortalDoc } from '@codex/shared-types';
+import { DEFAULT_PORTAL_PAGE } from '@codex/validation/pure';
 import { blankPortal } from '../blank';
 import { changesOf } from '../changes';
 import {
@@ -14,7 +15,7 @@ import {
   takeStageOut,
 } from '../path';
 
-export const page = (doc: PortalDoc) => doc.page ?? 'through';
+export const page = (doc: PortalDoc) => doc.page ?? DEFAULT_PORTAL_PAGE;
 export const stage = (id: string, ...pieces: string[]) => ({
   ...freshStage(id),
   id,
@@ -41,6 +42,8 @@ export function livePortal(): PortalDoc {
       best: 'purchase',
       note: '',
     },
+    // A weather is Through's own question.
+    page: 'through',
     choices: { through: { world: 'mist' } },
   };
 }
