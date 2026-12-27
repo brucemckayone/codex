@@ -34,6 +34,7 @@
     caretAt,
     chosenIn,
     indexNear,
+    inkAt,
     listed,
     type Pieces,
   } from '$lib/portal-maker/title-ink';
@@ -79,7 +80,7 @@
    * as its line may ever need, which beside large words is far too tall.
    */
   function dressed(spot: Caret): Caret & { colour: string } {
-    const { color, fontSize } = getComputedStyle(spot.ink ?? document.body);
+    const { color, fontSize } = getComputedStyle(inkAt(spot) ?? document.body);
     const clear = /^rgba\(.*,\s*0\)$|\/\s*0\)$/.test(color);
     const height = Math.min(spot.height, Number.parseFloat(fontSize) * TALL || spot.height);
     return {

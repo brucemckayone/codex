@@ -82,10 +82,7 @@ describe('a press on a text', () => {
     expect(box().value).toBe('A line');
     expect(box().getAttribute('aria-label')).toBe('The A line');
     expect(event.defaultPrevented).toBe(true);
-    expect(props.onwriting).toHaveBeenLastCalledWith(
-      'line',
-      document.querySelector('[data-word="line"]')
-    );
+    expect(props.onwriting).toHaveBeenLastCalledWith('line');
   });
 
   it('is told of that text at each letter, and of the next one after another press', () => {
@@ -111,7 +108,7 @@ describe('a press on a text', () => {
     expect(press('#ours').defaultPrevented).toBe(false);
     expect(press('h1', { button: 2 }).defaultPrevented).toBe(false);
     expect(document.activeElement).not.toBe(box());
-    expect(props.onwriting.mock.calls).toEqual([[null, null]]);
+    expect(props.onwriting.mock.calls).toEqual([[null]]);
   });
 });
 
@@ -140,7 +137,7 @@ describe('while it is written', () => {
     press('[data-word="line"]');
     expect(key('Enter').defaultPrevented).toBe(true);
     expect(document.activeElement).not.toBe(box());
-    expect(props.onwriting).toHaveBeenLastCalledWith(null, null);
+    expect(props.onwriting).toHaveBeenLastCalledWith(null);
   });
 
   it('a window that comes to the front takes the cursor from nobody', () => {
@@ -172,7 +169,7 @@ describe('with no text pressed', () => {
 
   it('says so as it starts, and marks the page while it is there', () => {
     const props = open();
-    expect(props.onwriting).toHaveBeenCalledWith(null, null);
+    expect(props.onwriting).toHaveBeenCalledWith(null);
     expect(document.documentElement.hasAttribute('data-writes')).toBe(true);
     if (component) unmount(component);
     component = null;

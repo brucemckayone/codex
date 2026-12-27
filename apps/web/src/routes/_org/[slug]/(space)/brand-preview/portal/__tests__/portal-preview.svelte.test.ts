@@ -284,7 +284,6 @@ describe('its words, written on it', () => {
     expect(maker.tell).toHaveBeenLastCalledWith({
       say: 'writing',
       key: 'title',
-      part: 'start',
     });
     expect(press('h1').defaultPrevented).toBe(true);
     expect(maker.tell).toHaveBeenCalledTimes(1);

@@ -297,7 +297,7 @@ describe('writing on the page', () => {
 
   it('goes into the draft at its own place, and the page has it back', () => {
     start('page');
-    say({ say: 'writing', key: 'faq.3.question', part: 'faq' });
+    say({ say: 'writing', key: 'faq.3.question' });
     say({ say: 'wrote', key: 'faq.3.question', text: 'With others?' });
     expect(maker.desk.doc.faq.map(({ question }) => question)).toEqual([
       '',
@@ -325,7 +325,7 @@ describe('writing on the page', () => {
     for (const wide of [false, true]) {
       media(wide);
       start('page');
-      say({ say: 'writing', key: 'faq.1.question', part: 'faq' });
+      say({ say: 'writing', key: 'faq.1.question' });
       expect(open()?.includes('Questions') ?? false).toBe(wide);
       expect(document.activeElement).toBe(document.body);
       if (component) unmount(component);
@@ -338,10 +338,10 @@ describe('writing on the page', () => {
     start('page');
     const onPage = () => JSON.stringify(given().input);
     const asked = given().words.line.ask;
-    say({ say: 'writing', key: 'line', part: 'start' });
+    say({ say: 'writing', key: 'line' });
     expect(onPage()).toContain(asked);
     expect(maker.desk.doc.line).toBe('');
-    say({ say: 'writing', key: null, part: null });
+    say({ say: 'writing', key: null });
     expect(onPage()).not.toContain(asked);
   });
 });

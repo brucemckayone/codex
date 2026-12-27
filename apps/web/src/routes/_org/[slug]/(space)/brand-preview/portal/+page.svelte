@@ -167,7 +167,7 @@
 {:else if there && shown?.words}
   <WriteWords
     words={shown.words}
-    onwriting={(key, on) => maker?.tell({ say: 'writing', key, part: on && partOf(on) })}
+    onwriting={(key) => maker?.tell({ say: 'writing', key })}
     onwrote={(key, text) => maker?.tell({ say: 'wrote', key, text })}
   />
 {/if}

@@ -94,6 +94,18 @@ export function caretAt(
   };
 }
 
+/**
+ * The letters whose colour the cursor takes. "Where you touch" writes a text
+ * twice in one place, in two inks, each cut along the wall's edge: the first
+ * is read, and either may be the one that is seen here.
+ */
+export function inkAt({ x, y, height, ink }: Caret): Element | null {
+  const both = ink?.closest('.two');
+  const seen = both?.ownerDocument.elementFromPoint(x, y + height / 2);
+  const second = seen === both ? both?.lastElementChild : null;
+  return second ?? ink;
+}
+
 /** The boxes round what is chosen, a box for each row it is on. */
 export function chosenIn(
   pieces: Pieces,

@@ -9,6 +9,7 @@ import { blankPortal } from '../blank';
 import { LIMIT } from '../limits';
 import {
   asking,
+  partOfWord,
   piecesOf,
   wordsOn,
   wordUnder,
@@ -94,6 +95,26 @@ describe('a mark', () => {
   });
 });
 
+it('each is written in one part, wherever a page says it', () => {
+  const parts = Object.keys(wordsOn(full())).map((key) => [
+    key.replace(/\.\d.*/, ''),
+    partOfWord(key),
+  ]);
+  expect(Object.fromEntries(parts)).toEqual({
+    title: 'start',
+    line: 'start',
+    forYou: 'why',
+    needs: 'why',
+    'guide.name': 'guide',
+    'guide.role': 'guide',
+    'guide.words': 'guide',
+    after: 'after',
+    voices: 'voices',
+    faq: 'faq',
+    stages: 'stage-2',
+  });
+});
+
 describe('what the page is told', () => {
   it('is each text with its name, its question, its room, and whether it has lines', () => {
     const words = wordsOn(full());
@@ -154,8 +175,9 @@ describe('on the page', () => {
 
   it('a press on the second of its two inks is on the text', () => {
     document.body.innerHTML = `<p class="two"><span data-word="line">A line</span><i id="ink" aria-hidden="true">A line</i></p>
-      <p class="two"><i id="bare">Ours</i></p><p data-word="faq.-1.answer" id="lost">x</p>`;
+      <div class="two"><h1>Ash</h1><i id="name-ink">Ash</i></div><p class="two"><i id="bare">Ours</i></p><p data-word="faq.-1.answer" id="lost">x</p>`;
     expect(under('#ink')).toBe('line');
+    expect(under('#name-ink')).toBe('title');
     expect(under('#bare')).toBeNull();
     expect(under('#lost')).toBeNull();
   });

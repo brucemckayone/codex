@@ -62,6 +62,32 @@ describe('a part of the page', () => {
   });
 });
 
+describe('a part that is said inside another', () => {
+  const AROUND = `<div class="dp"><section id="start" data-part="start"></section>
+    <section id="whole" data-part="whole"><p data-word="forYou" id="say">x</p></section>
+    <section id="after" data-part="after"></section></div>`;
+
+  it('is where its words are, by its own name', () => {
+    on(AROUND);
+    expect(findPart(document, 'why')?.id).toBe('whole');
+    expect(partOf(document.getElementById('say') as Element)).toBe('why');
+    const here = document.querySelector<HTMLElement>('.dp');
+    if (here) here.dataset.here = 'whole';
+    expect(partInView(document)).toBe('why');
+  });
+
+  it('is not every list of the stages: without those words it is nobody’s', () => {
+    on(AROUND.replace('data-word="forYou"', ''));
+    expect(findPart(document, 'why')).toBeNull();
+    expect(partOf(document.getElementById('say') as Element)).toBe('whole');
+  });
+
+  it('is its own part where the page has one', () => {
+    on(`${AROUND}<section id="why" data-part="why"></section>`);
+    expect(findPart(document, 'why')?.id).toBe('why');
+  });
+});
+
 describe('going to one', () => {
   it('moves the page itself, and says when it has no such part', () => {
     on(DRAWN);

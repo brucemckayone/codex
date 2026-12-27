@@ -53,8 +53,8 @@ export type ToMaker =
   | { say: 'pressed'; part: PagePart }
   /** This part is in view now. */
   | { say: 'at'; part: PagePart }
-  /** The cursor is in this text, which stands in this part; or in none. */
-  | { say: 'writing'; key: string | null; part: PagePart | null }
+  /** The cursor is in this text; or in none. */
+  | { say: 'writing'; key: string | null }
   /** A text, as it stands after a letter. */
   | { say: 'wrote'; key: string; text: string }
   /** The name, as it stands after a letter. */

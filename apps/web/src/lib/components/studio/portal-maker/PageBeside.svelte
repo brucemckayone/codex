@@ -46,7 +46,7 @@
     kept?: boolean;
     onat?: (part: PagePart) => void;
     onpressed?: (part: PagePart) => void;
-    onwriting?: (key: string | null, part: PagePart | null) => void;
+    onwriting?: (key: string | null) => void;
     onwrote?: (key: string, text: string) => void;
     ontyped?: (title: string) => void;
     ondone?: () => void;
@@ -127,7 +127,7 @@
         }
         if (message.say === 'at') onat?.(message.part);
         if (message.say === 'pressed') onpressed?.(message.part);
-        if (message.say === 'writing') onwriting?.(message.key, message.part);
+        if (message.say === 'writing') onwriting?.(message.key);
         if (message.say === 'wrote') onwrote?.(message.key, message.text);
         if (message.say === 'typed') ontyped?.(message.title);
         if (message.say === 'done') ondone?.();

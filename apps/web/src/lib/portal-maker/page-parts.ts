@@ -18,6 +18,10 @@ const CHAPTER: Record<string, PagePart> = {
   faq: 'faq',
   pricing: 'price',
 };
+/** Some pages say it inside another part. It is where its words are. */
+const SAID: Record<string, string> = {
+  why: '[data-word="forYou"], [data-word="needs"]',
+};
 /** Said together on some pages: the one stands where the other is asked for. */
 const BESIDE: Record<string, PagePart> = { why: 'after', after: 'why' };
 
@@ -26,6 +30,16 @@ const chapterOf = (part: PagePart) =>
 
 /** Where a part stands on the page; null when this page has none. */
 export function findPart(root: ParentNode, part: PagePart): HTMLElement | null {
+  return (
+    standing(root, part) ??
+    (SAID[part]
+      ? (root
+          .querySelector(SAID[part])
+          ?.closest<HTMLElement>('[data-part], .pp-ch') ?? null)
+      : null)
+  );
+}
+function standing(root: ParentNode, part: PagePart): HTMLElement | null {
   // A page may name a part again where only a piece of it stands.
   const named = `[data-part="${CSS.escape(part)}"]`;
   const own =
@@ -46,10 +60,17 @@ export function findPart(root: ParentNode, part: PagePart): HTMLElement | null {
     : null;
 }
 
+/**
+ * "It grows around you" says who it is for over the list of all its stages, a
+ * part nobody writes in. It goes by what is written there.
+ */
+const nameOf = (el: Element | null, part: PagePart): PagePart =>
+  part === 'whole' && el?.querySelector('[data-word="forYou"]') ? 'why' : part;
+
 /** The part something on the page belongs to. */
 export function partOf(on: Element): PagePart | null {
-  const own = on.closest<HTMLElement>('[data-part]')?.dataset.part;
-  if (own) return own;
+  const own = on.closest<HTMLElement>('[data-part]');
+  if (own?.dataset.part) return nameOf(own, own.dataset.part);
   const chapter = on.closest<HTMLElement>('.pp-ch');
   if (!chapter) return null;
   const stage =
@@ -70,7 +91,7 @@ export function partOf(on: Element): PagePart | null {
 export function partInView(doc: Document): PagePart | null {
   // A drawn page knows where it is, also where nothing scrolls.
   const here = doc.querySelector<HTMLElement>('[data-here]')?.dataset.here;
-  if (here) return here;
+  if (here) return nameOf(standing(doc, here), here);
   const at = (doc.defaultView?.innerHeight ?? 0) / 4;
   let found: PagePart | null = null;
   for (const el of doc.querySelectorAll('[data-part], .pp-ch')) {

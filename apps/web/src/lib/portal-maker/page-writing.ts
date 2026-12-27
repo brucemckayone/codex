@@ -11,6 +11,7 @@ import type { PortalDoc } from '@codex/shared-types';
 import { romanOf } from '$lib/for-you/portal-path';
 import * as m from '$paraglide/messages';
 import { LIMIT } from './limits';
+import type { PagePart } from './page-talk';
 
 /** What the page is told of a text it may take letters for. */
 export interface PageWord {
@@ -131,6 +132,19 @@ function slotOf(
   return field ? { on: held as Record<string, unknown>, as: field } : null;
 }
 
+const PART: Record<string, PagePart> = {
+  title: 'start',
+  line: 'start',
+  forYou: 'why',
+  needs: 'why',
+};
+/** The part it is written in. A page may say it somewhere else. */
+export function partOfWord(key: string): PagePart {
+  const [first = ''] = key.split('.');
+  const { n } = read(key);
+  return first === 'stages' ? `stage-${(n ?? 0) + 1}` : (PART[first] ?? first);
+}
+
 export function writeWord(doc: PortalDoc, key: string, text: string): void {
   const slot = slotOf(doc, key);
   if (slot) slot.on[slot.as] = text;
@@ -202,18 +216,13 @@ export function piecesOf(root: ParentNode, key: string): Element[] {
 
 /** The text under a press, when it is one that may be written. */
 export function wordUnder(on: Element, words: PageWords): string | null {
-  const key =
-    (
-      on.closest<HTMLElement>('[data-word]') ??
-      // "Where you touch" writes a text twice in one place, in two inks, and
-      // marks the first. A press can be on the second.
-      on
-        .closest('.two')
-        ?.querySelector<HTMLElement>('[data-word]')
-    )?.dataset.word ??
-    (on.closest('h1') === on.ownerDocument.querySelector('h1') &&
-    on.closest('h1')
-      ? 'title'
-      : null);
+  const name = on.ownerDocument.querySelector('h1');
+  const SAID = '[data-word], h1';
+  // "Where you touch" writes a text twice in one place, in two inks, and names
+  // the first. A press can be on the second.
+  const said =
+    on.closest<HTMLElement>(SAID) ??
+    on.closest('.two')?.querySelector<HTMLElement>(SAID);
+  const key = said?.dataset.word ?? (said && said === name ? 'title' : null);
   return key && key in words ? key : null;
 }

@@ -21,7 +21,7 @@
   import { type Maker, stepOfPart } from '$lib/portal-maker/maker.svelte';
   import { cardOf } from '$lib/portal-maker/page-cards';
   import { placeAt, placesOf } from '$lib/portal-maker/page-list';
-  import { asking, wordsOn, writeWord } from '$lib/portal-maker/page-writing';
+  import { asking, partOfWord, wordsOn, writeWord } from '$lib/portal-maker/page-writing';
   import type { PagePart } from '$lib/portal-maker/page-talk';
   import { stageAt } from '$lib/portal-maker/path';
   import { type MakerStep, portalHref } from '$lib/portal-maker/row-words';
@@ -126,10 +126,10 @@
       words: wordsOn(doc),
     };
   });
-  function onwriting(key: string | null, part: PagePart | null): void {
+  function onwriting(key: string | null): void {
     writing = key;
     // Its boxes beside the page say the same. A phone has no room for them there.
-    if (part && wide.current) thePage?.reveal(part);
+    if (key !== null && wide.current) thePage?.reveal(partOfWord(key));
   }
 
   function onpressed(part: PagePart): void {

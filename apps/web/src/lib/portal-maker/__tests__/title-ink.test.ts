@@ -5,7 +5,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { hushAround } from '../hush';
-import { caretAt, chosenIn, indexNear } from '../title-ink';
+import { caretAt, chosenIn, indexNear, inkAt } from '../title-ink';
 
 const TALL = 20;
 const WIDE = 10;
@@ -81,6 +81,56 @@ describe('the cursor', () => {
 
   it('is nowhere while nothing is drawn', () => {
     expect(caretAt(name(''), '', 0)).toBeNull();
+  });
+});
+
+describe('its colour', () => {
+  afterEach(() => {
+    document.elementFromPoint = (() => null) as never;
+  });
+  const inks = (html: string) => {
+    document.body.innerHTML = html;
+    const ink = document.querySelector('b');
+    return { x: 10, y: 0, height: 20, ink };
+  };
+  const under = (on: string) => {
+    document.elementFromPoint = vi.fn(() => document.querySelector(on));
+  };
+
+  it('is the ink that is seen there, of a text that stands in two', () => {
+    const spot = inks(
+      `<p class="two"><span id="first"><b>A line</b></span><i>A line</i></p><p id="over">x</p>`
+    );
+    under('#first');
+    expect(inkAt(spot)?.tagName).toBe('B');
+    // Cut away here, the first is not what a press would find.
+    under('.two');
+    expect(inkAt(spot)?.tagName).toBe('I');
+    expect(document.elementFromPoint).toHaveBeenCalledWith(10, 10);
+    under('#over');
+    expect(inkAt(spot)?.tagName).toBe('B');
+  });
+
+  it('is the letters’ own everywhere else', () => {
+    const spot = inks('<p><b>A line</b><i>x</i></p>');
+    under('p');
+    expect(inkAt(spot)?.tagName).toBe('B');
+    expect(inkAt({ ...spot, ink: null })).toBeNull();
+  });
+});
+
+describe('a text in pieces', () => {
+  it('is one text, read from the first to the last', () => {
+    const el = name('<span>The long</span><span>exhale</span>');
+    const pieces = [...el.children];
+    for (const at of [0, 5, 9, 15])
+      expect(caretAt(pieces, 'The long exhale', at)).toMatchObject({
+        x: caretAt(el, 'The long exhale', at)?.x,
+        y: caretAt(el, 'The long exhale', at)?.y,
+      });
+    expect(chosenIn(pieces, 'The long exhale', 4, 11)).toEqual(
+      chosenIn(el, 'The long exhale', 4, 11)
+    );
   });
 });
 

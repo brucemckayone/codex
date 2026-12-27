@@ -19,7 +19,7 @@
 
   interface Props {
     words: PageWords;
-    onwriting: (key: string | null, on: Element | null) => void;
+    onwriting: (key: string | null) => void;
     onwrote: (key: string, text: string) => void;
   }
   const { words, onwriting, onwrote }: Props = $props();
@@ -39,7 +39,7 @@
       if (key !== null) ink?.leave();
       key = next;
       flushSync();
-      onwriting(next, event.target);
+      onwriting(next);
     }
     ink?.press(event);
   }
@@ -50,12 +50,12 @@
   function left(): void {
     if (key === null) return;
     key = null;
-    onwriting(null, null);
+    onwriting(null);
   }
 
   onMount(() => {
     // Another page started here: what was written on the one before is done.
-    onwriting(null, null);
+    onwriting(null);
     const html = document.documentElement;
     html.setAttribute('data-writes', '');
     return () => html.removeAttribute('data-writes');
