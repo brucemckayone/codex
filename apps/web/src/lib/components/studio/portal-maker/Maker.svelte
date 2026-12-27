@@ -19,6 +19,8 @@
   import { page } from '$app/state';
   import { toast } from '$lib/components/ui/Toast/toast-store';
   import { type Maker, stepOfPart } from '$lib/portal-maker/maker.svelte';
+  import { cardOf } from '$lib/portal-maker/page-cards';
+  import { placeAt, placesOf } from '$lib/portal-maker/page-list';
   import type { PagePart } from '$lib/portal-maker/page-talk';
   import { stageAt } from '$lib/portal-maker/path';
   import { type MakerStep, portalHref } from '$lib/portal-maker/row-words';
@@ -76,6 +78,14 @@
    * stage there may stand elsewhere in the draft by now, or not at all.
    */
   const isLive = $derived(step === 'people');
+
+  /** The part of the page that is in view, as the page says. */
+  let at = $state<PagePart>('start');
+  const place = $derived.by(() => {
+    const doc = (isLive && maker.live) || maker.desk.doc;
+    const { page: uses } = isLive ? maker.shownLive : maker.shown;
+    return placeAt(placesOf(doc, cardOf(uses)), at);
+  });
   function toStage(id: string | undefined): void {
     const at = id ? stageAt(maker.desk.doc, id) : -1;
     if (at >= 0) void pressed(`stage-${at + 1}`);
@@ -152,6 +162,7 @@
       before="{page.url.host}/journeys/"
       draws={maker.draws}
       page={maker.shown.page}
+      first={maker.addressOf(maker.desk.doc.firstPicture)}
       changeAddress={maker.changeAddress}
       copyAddress={copy}
     />
@@ -161,7 +172,9 @@
     <ThePage
       bind:this={thePage}
       {maker}
+      at={place?.id ?? null}
       onsee={(part) => visitors?.go(part)}
+      onshow={() => visitors?.show()}
       onwrite={(part) => void pressed(part)}
       onlook={() => void toLook()}
     />
@@ -180,6 +193,8 @@
     <PageBeside
       bind:this={visitors}
       portal={isLive ? maker.shownLive : maker.shown}
+      place={place?.name}
+      onat={(part) => (at = part)}
       {onpressed}
     />
   {/snippet}

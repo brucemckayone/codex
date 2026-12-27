@@ -253,3 +253,8 @@ describe('the filter', () => {
     expect(document.querySelector('.portals__filter')).toBeNull();
   });
 });
+
+it('offers no filter that would show the same list twice', () => {
+  show({ rows: [LIVE, row({ id: 'p4' }), row({ id: 'p5' })] });
+  expect(document.querySelector('.portals__filter')).toBeNull();
+});

@@ -62,6 +62,46 @@ export function partOf(on: Element): PagePart | null {
   return CHAPTER[chapter.dataset.kind ?? ''] ?? null;
 }
 
+/** The part somebody is reading: the one that lies a little above the middle. */
+export function partInView(doc: Document): PagePart | null {
+  const at = (doc.defaultView?.innerHeight ?? 0) * 0.4;
+  let found: PagePart | null = null;
+  for (const el of doc.querySelectorAll('[data-part], .pp-ch')) {
+    const { top, bottom } = el.getBoundingClientRect();
+    if (top <= at && bottom > at) found = partOf(el) ?? found;
+  }
+  return found;
+}
+
+/** Tells the part in view, once for each. Gives back what stops it. */
+export function watchParts(
+  doc: Document,
+  tell: (part: PagePart) => void
+): () => void {
+  const view = doc.defaultView;
+  if (!view) return () => {};
+  let due = 0;
+  let last: PagePart | null = null;
+  const look = () => {
+    due = 0;
+    const part = partInView(doc);
+    if (part && part !== last) tell(part);
+    last = part ?? last;
+  };
+  const soon = () => {
+    due ||= view.requestAnimationFrame(look);
+  };
+  // Caught on its way down: today's page scrolls in a box of its own.
+  doc.addEventListener('scroll', soon, { capture: true, passive: true });
+  view.addEventListener('resize', soon);
+  soon();
+  return () => {
+    view.cancelAnimationFrame(due);
+    doc.removeEventListener('scroll', soon, { capture: true });
+    view.removeEventListener('resize', soon);
+  };
+}
+
 /**
  * Asked of a drawn page (on its `.dp`) before it is scrolled from here. A page
  * whose parts do not lie one under another moves itself and says so with

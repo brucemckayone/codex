@@ -189,6 +189,12 @@
     opacity: 1;
   }
 
+  /* Over what comes next, which would cover the ring's lower edge. */
+  textarea:focus-visible {
+    position: relative;
+    z-index: 1;
+  }
+
   textarea:focus-visible,
   button:focus-visible {
     outline: var(--border-width-thick) solid var(--color-focus);

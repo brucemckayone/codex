@@ -121,6 +121,16 @@ describe('the page', () => {
     vi.unstubAllGlobals();
   });
 
+  it('says what the part in view is called, and tells when it is another', () => {
+    const onat = vi.fn();
+    show({ place: 'The opening', onat });
+    expect(document.querySelector('.beside__top p')?.textContent).toBe(
+      'The opening'
+    );
+    says({ say: 'at', part: 'stage-2' });
+    expect(onat).toHaveBeenCalledWith('stage-2');
+  });
+
   it('passes on what is pressed and written there', () => {
     const on = show();
     says({ say: 'pressed', part: 'price' });

@@ -59,6 +59,11 @@ export interface Desk<D> {
   readonly doc: D;
   readonly rev: number;
   readonly saving: AutosaveController;
+  /**
+   * Something here isn't on the server. A save that failed stays "failed" until
+   * the next one, also when the other version was taken and nothing waits.
+   */
+  readonly unsent: boolean;
   readonly stale: PortalChangedElsewhere | null;
   readonly canUndo: boolean;
   readonly canRedo: boolean;
@@ -130,8 +135,8 @@ export function createDesk<D extends object>(options: DeskOptions<D>): Desk<D> {
   const past: D[] = [];
   const future: D[] = [];
   /** Changes made, and how many of them the server has. */
-  let made = mine ? 1 : 0;
-  let sent = 0;
+  let made = $state(mine ? 1 : 0);
+  let sent = $state(0);
   let box: { name: string; at: number } | null = null;
 
   const copy = (): D => $state.snapshot(desk.doc) as D;
@@ -228,6 +233,9 @@ export function createDesk<D extends object>(options: DeskOptions<D>): Desk<D> {
     },
     recovered: mine !== null,
     saving,
+    get unsent() {
+      return made !== sent;
+    },
     edit,
     learn,
     undo: () => step(past, future),

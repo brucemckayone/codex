@@ -174,6 +174,15 @@ describe('what it still wants', () => {
     });
     expect(other.wants).toEqual([]);
   });
+
+  it('is the film it opens with, when that was deleted', () => {
+    const film = (gone: boolean) => ({
+      films: { f1: { title: 'Sea', minutes: 2, gone } },
+      draft: { ...start().portal.desk.doc, film: 'f1' },
+    });
+    expect(start(film(false)).portal.wants).toEqual([]);
+    expect(start(film(true)).portal.wants).toEqual(['about']);
+  });
 });
 
 it('says that its page is down when it is, off sale or not', () => {

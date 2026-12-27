@@ -211,3 +211,39 @@ describe('a drawing', () => {
     expect(desk.doc.cover?.drawn).toBe('ink1-aa');
   });
 });
+
+describe('an old page’s first picture', () => {
+  const FIRST = { key: 'old', w: 1200, h: 800 };
+  const COVER = { key: 'k0', w: 10, h: 10, drawn: 'ink1-00' };
+
+  it('becomes the portal’s, with drawings of its own, in one step', async () => {
+    const { cover, desk, server, draw, addresses } = start(
+      {},
+      { cover: COVER, firstPicture: FIRST }
+    );
+    addresses.old = '/cdn/old/md.webp';
+    await cover.takeFirst();
+    expect(desk.doc.cover).toEqual({ ...FIRST, drawn: 'ink1-aa' });
+    expect(desk.doc.firstPicture).toBeNull();
+    expect(draw).toHaveBeenCalledTimes(1);
+    expect(server.keepDrawings).toHaveBeenCalledWith(
+      expect.objectContaining({ key: 'old' })
+    );
+    desk.undo();
+    expect(desk.doc.cover).toEqual(COVER);
+    expect(desk.doc.firstPicture).toEqual(FIRST);
+  });
+
+  it('is not drawn where no page shows drawings, and nothing happens without one', async () => {
+    const { cover, desk, draw, addresses } = start(
+      { draws: false },
+      { firstPicture: FIRST }
+    );
+    addresses.old = '/cdn/old/md.webp';
+    await cover.takeFirst();
+    expect(desk.doc.cover).toEqual({ ...FIRST, drawn: null });
+    expect(draw).not.toHaveBeenCalled();
+    await cover.takeFirst();
+    expect(desk.doc.cover?.key).toBe('old');
+  });
+});

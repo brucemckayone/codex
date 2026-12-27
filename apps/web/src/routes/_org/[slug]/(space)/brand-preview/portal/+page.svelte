@@ -17,7 +17,7 @@
   import PortalSalesPage from '$lib/components/portal-page/PortalSalesPage.svelte';
   import WriteName from '$lib/components/studio/portal-maker/page/WriteName.svelte';
   import { resolveWorld } from '$lib/components/ui/PortalWorld';
-  import { goToPart, partOf } from '$lib/portal-maker/page-parts';
+  import { goToPart, partOf, watchParts } from '$lib/portal-maker/page-parts';
   import { type MakerLine, type ShownPortal, talkToMaker } from '$lib/portal-maker/page-talk';
   import { type SalesInput, salesPageOf } from '$lib/portals/sales/chapters';
   import type { PageData } from './$types';
@@ -50,6 +50,11 @@
     await tick();
     run();
   }
+
+  // While a name is asked for there is nothing else to look at.
+  $effect(() => {
+    if (there && !shown?.asks) return watchParts(document, (part) => maker?.tell({ say: 'at', part }));
+  });
 
   onMount(() => {
     maker = talkToMaker((message) => {

@@ -1,6 +1,13 @@
 /** The parts of a page by one set of names: a drawn page's own, and today's chapters. */
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { findPart, GO_EVENT, goToPart, partOf } from '../page-parts';
+import {
+  findPart,
+  GO_EVENT,
+  goToPart,
+  partInView,
+  partOf,
+  watchParts,
+} from '../page-parts';
 
 const DRAWN = `
   <section id="start" data-part="start"><h1>A</h1></section>
@@ -109,5 +116,49 @@ describe('going to one', () => {
     expect(goToPart(document, 'price')).toBe(true);
     expect(inside).toHaveBeenCalledTimes(1);
     expect(outside).not.toHaveBeenCalled();
+  });
+});
+
+describe('the part in view', () => {
+  /** Each lies so far down the window, one screen high. */
+  const lie = (tops: Record<string, number>) => {
+    for (const [id, top] of Object.entries(tops)) {
+      const el = document.getElementById(id) as HTMLElement;
+      el.getBoundingClientRect = () =>
+        ({ top, bottom: top + innerHeight }) as DOMRect;
+    }
+  };
+
+  it('is the one a little above the middle, on either kind of page', () => {
+    on(DRAWN);
+    lie({ start: -700, 'stage-1': 68, after: 836, price: 1604 });
+    expect(partInView(document)).toBe('stage-1');
+    lie({ start: -200, 'stage-1': 568 });
+    expect(partInView(document)).toBe('start');
+    on(TODAY);
+    lie({ hero: -900, problem: -100, fold1: 668 });
+    expect(partInView(document)).toBe('why');
+  });
+
+  it('is told once for each, also when the page scrolls in a box of its own', async () => {
+    on(TODAY);
+    lie({ hero: 0, problem: 768 });
+    const heard: string[] = [];
+    const stop = watchParts(document, (part) => heard.push(part));
+    const frame = () => new Promise((r) => requestAnimationFrame(r));
+    const scroll = async () => {
+      document.querySelector('.pp-scroll')?.dispatchEvent(new Event('scroll'));
+      await frame();
+    };
+    await frame();
+    await scroll();
+    lie({ hero: -768, problem: 0 });
+    await scroll();
+    await scroll();
+    expect(heard).toEqual(['start', 'why']);
+    stop();
+    lie({ hero: 0, problem: 768 });
+    await scroll();
+    expect(heard).toHaveLength(2);
   });
 });

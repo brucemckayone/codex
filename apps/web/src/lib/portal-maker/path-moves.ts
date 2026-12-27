@@ -36,6 +36,8 @@ import {
 export interface MovesOptions {
   desk: Pick<Desk<PortalDoc>, 'doc' | 'edit'>;
   titleOf(content: string): string;
+  /** Nobody outside a portal can open it. */
+  isClosed(content: string): boolean;
   /** Do this, and draw what moved as moving. */
   around(change: () => void): void;
   /** For somebody who does not see it. */
@@ -54,7 +56,7 @@ export type StageWords = 'name' | 'gloss' | 'about';
 export type PathMoves = ReturnType<typeof createMoves>;
 
 export function createMoves(options: MovesOptions) {
-  const { desk, titleOf, around, say, offer, warn } = options;
+  const { desk, titleOf, isClosed, around, say, offer, warn } = options;
   const stages = () => desk.doc.stages;
   const nameOf = (id: string) => {
     const i = stageAt(desk.doc, id);
@@ -183,8 +185,12 @@ export function createMoves(options: MovesOptions) {
       });
       if (!taken) return;
       const back = taken;
-      offer(m.portal_maker_path_piece_taken({ title, name }), () =>
-        change((doc) => putPieceBack(doc, back))
+      const words = m.portal_maker_path_piece_taken({ title, name });
+      offer(
+        isClosed(spot.content)
+          ? `${words} ${m.portal_maker_path_piece_closed()}`
+          : words,
+        () => change((doc) => putPieceBack(doc, back))
       );
     },
     swapPiece(spot: Spot, next: string): void {

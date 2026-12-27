@@ -273,3 +273,19 @@ describe('when there is nobody', () => {
     expect(press('Copy its link')).toBe(false);
   });
 });
+
+it('never leaves a period blank: it is being read, or could not be', async () => {
+  const { answer, come } = show();
+  const time = () =>
+    document.querySelector('section [role=status]')?.textContent?.trim();
+  expect(time()).toBe('Reading…');
+  await answer({ ok: false });
+  expect(time()).toBe('This could not be read either.');
+  [...document.querySelectorAll('button')]
+    .find((b) => b.textContent?.includes('Try again'))
+    ?.click();
+  flushSync();
+  expect(time()).toBe('Reading…');
+  await come();
+  expect(time()).toContain('People paid');
+});

@@ -70,6 +70,8 @@ export interface CoverWork {
   choose(file: File): Promise<void>;
   /** Draw the cover that is there. */
   draw(): Promise<void>;
+  /** The old page's first picture becomes the cover. */
+  takeFirst(): Promise<void>;
   takeOff(): void;
   dispose(): void;
 }
@@ -168,6 +170,24 @@ export function createCover(options: CoverOptions): CoverWork {
       if (!draws || !cover || !address || step) return;
       const mine = begin();
       await drawIt(mine, cover.key, getThumbnailUrl(address, 'xl') ?? address);
+    },
+    async takeFirst() {
+      const { firstPicture: picture } = desk.doc;
+      if (!picture) return;
+      const mine = begin();
+      step = null;
+      letGo();
+      desk.edit((doc) => {
+        doc.cover = { ...picture, drawn: null };
+        doc.firstPicture = null;
+      });
+      const address = addressOf(picture.key);
+      if (draws && address)
+        await drawIt(
+          mine,
+          picture.key,
+          getThumbnailUrl(address, 'xl') ?? address
+        );
     },
     takeOff() {
       begin();

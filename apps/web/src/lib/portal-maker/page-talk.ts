@@ -48,6 +48,8 @@ export type ToMaker =
   | { say: 'ready' }
   /** Somebody pressed this part of it. */
   | { say: 'pressed'; part: PagePart }
+  /** This part is in view now. */
+  | { say: 'at'; part: PagePart }
   /** The name, as it stands after a letter. */
   | { say: 'typed'; title: string }
   /** Enter, in the name. */
@@ -61,6 +63,7 @@ const TO_PAGE: ReadonlySet<string> = new Set<ToPage['say']>([
 const TO_MAKER: ReadonlySet<string> = new Set<ToMaker['say']>([
   'ready',
   'pressed',
+  'at',
   'typed',
   'done',
 ]);

@@ -676,6 +676,22 @@ describe('the menus', () => {
     expect(path()).toBe('A:c :ba');
   });
 
+  it('take one out that only portals open, and say that nobody else can', async () => {
+    show(two(), {
+      pieces: {
+        a: named({ title: 'The long exhale', portalsOnly: true }),
+        c: named({ title: 'Salt', portalsOnly: true, published: false }),
+      },
+    });
+    await (await menuOf('The long exhale')).press('Take it out of A');
+    expect(offer()?.title).toBe(
+      '“The long exhale” is out of A. Only portals open it, until you choose who else can.'
+    );
+    // One that isn't published is closed to everybody already.
+    await (await menuOf('Salt')).press('Take it out of A');
+    expect(offer()?.title).toBe('“Salt” is out of A.');
+  });
+
   it('take it out, with the way back, and people inside keep it', async () => {
     const { path } = show(two(), {
       inside: { bought: 2, given: 0, monthly: 0, members: 0 },

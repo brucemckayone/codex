@@ -8,7 +8,9 @@
   On a phone the parts are a row over the page, and the open one stands between.
 
   @prop maker    The portal being worked on
+  @prop at       The part of the page that is in view
   @prop onsee    Bring the page to a part
+  @prop onshow   Bring the page itself into view: on a phone it is below
   @prop onwrite  Open the step a part's words are written on, at that part
   @prop onlook   Open where the page's look is chosen
 -->
@@ -26,11 +28,13 @@
 
   interface Props {
     maker: Maker;
+    at?: PagePart | null;
     onsee: (part: PagePart) => void;
+    onshow: () => void;
     onwrite: (part: PagePart) => void;
     onlook: () => void;
   }
-  const { maker, onsee, onwrite, onlook }: Props = $props();
+  const { maker, at = null, onsee, onshow, onwrite, onlook }: Props = $props();
 
   const id = $props.id();
   const beside = new MediaQuery('(min-width: 64rem)');
@@ -41,6 +45,14 @@
   let openId = $state<string | null>(null);
   const opened = $derived(places.find((place) => place.id === openId) ?? null);
   let root: HTMLElement | undefined = $state();
+
+  // On a phone the names are a row: the one in view is brought into the row.
+  $effect(() => {
+    const name = at && root?.querySelector<HTMLElement>('.page__parts [data-at]');
+    const row = name && name.parentElement;
+    if (!row || row.scrollWidth <= row.clientWidth) return;
+    row.scrollTo({ left: name.offsetLeft - row.offsetLeft - 16, behavior: 'smooth' });
+  });
 
   function press(place: PagePlace): void {
     openId = openId === place.id ? null : place.id;
@@ -100,6 +112,15 @@
       </div>
     {/if}
     <PartWords {maker} {card} {place} ongo={() => onwrite(place.id)} />
+    {#if !beside.current && place.on !== false}
+      <button
+        type="button"
+        class="part__see"
+        onclick={() => {
+          onsee(place.id);
+          onshow();
+        }}>{m.portal_maker_page_see_it()}</button>
+    {/if}
   </div>
 {/snippet}
 
@@ -111,10 +132,14 @@
 
   <ol class="page__parts" aria-label={m.portal_maker_page_parts()}>
     {#each places as place (place.id)}
-      <li data-open={openId === place.id ? '' : undefined} data-off={place.on === false ? '' : undefined}>
+      <li
+        data-open={openId === place.id ? '' : undefined}
+        data-at={at === place.id ? '' : undefined}
+        data-off={place.on === false ? '' : undefined}>
         <div class="part">
           <button
             type="button"
+            aria-current={at === place.id ? 'true' : undefined}
             aria-expanded={openId === place.id}
             aria-controls={openId === place.id ? `${id}-words` : undefined}
             onclick={() => press(place)}
@@ -204,10 +229,13 @@
     display: none;
   }
 
-  [data-open] .part button {
-    border-color: var(--color-text);
+  :is([data-open], [data-at]) .part button {
     color: var(--color-text);
     font-weight: var(--font-medium);
+  }
+
+  [data-at] .part button {
+    border-color: var(--color-text);
   }
 
   [data-off] .part button {
@@ -245,13 +273,18 @@
     gap: var(--space-2) var(--space-4);
   }
 
+  .part__see {
+    justify-self: start;
+  }
+
   .page__look b {
     display: block;
     font-weight: var(--font-medium);
     color: var(--color-text);
   }
 
-  .page__look button {
+  .page__look button,
+  .part__see {
     min-height: var(--space-11);
     padding-inline: var(--space-4);
     border: var(--border-width) var(--border-style) var(--color-border-strong);

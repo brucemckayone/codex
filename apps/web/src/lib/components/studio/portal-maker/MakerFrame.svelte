@@ -36,13 +36,14 @@
   import * as DropdownMenu from '$lib/components/ui/DropdownMenu';
   import RowActionsMenu from '$lib/components/studio/list-toolbar/RowActionsMenu.svelte';
   import type { Desk } from '$lib/portal-maker/desk.svelte';
-  import { type MakerStep, portalHref, stateWord } from '$lib/portal-maker/row-words';
+  import { type MakerStep, portalHref, stateWord, whenOf } from '$lib/portal-maker/row-words';
   import * as m from '$paraglide/messages';
 
   interface Props {
     desk: Pick<
       Desk<object>,
       | 'saving'
+      | 'unsent'
       | 'stale'
       | 'leftBehind'
       | 'canUndo'
@@ -155,7 +156,7 @@
         return '';
     }
   });
-  const failed = $derived(!desk.stale && desk.saving.status === 'error');
+  const failed = $derived(!desk.stale && desk.unsent && desk.saving.status === 'error');
 
   /** How tall the bar is, for what stands still under it. */
   let top = $state(0);
@@ -311,8 +312,8 @@
       <p>
         <b>
           {desk.stale.by
-            ? m.portal_maker_stale_by({ name: desk.stale.by })
-            : m.portal_maker_stale()}
+            ? m.portal_maker_stale_by({ name: desk.stale.by, when: whenOf(desk.stale.at) })
+            : m.portal_maker_stale({ when: whenOf(desk.stale.at) })}
         </b>
         {m.portal_maker_stale_body()}
       </p>

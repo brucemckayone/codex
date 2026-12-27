@@ -138,9 +138,11 @@
       {/each}
     </div>
     <p role="status" aria-busy={!now && trouble === null}>
-      {#if now}{timeOf(now)}{:else if trouble === null}<span class="sr-only">
-          {m.portal_maker_people_reading()}
-        </span>{/if}
+      {#if now}
+        {timeOf(now)}
+      {:else}
+        {trouble === null ? m.portal_maker_people_reading() : m.portal_maker_people_time_failed()}
+      {/if}
     </p>
   </section>
 </div>

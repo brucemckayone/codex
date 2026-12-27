@@ -21,6 +21,7 @@ afterEach(() => {
 
 const deskOf = (over: Record<string, unknown> = {}) => ({
   saving: { status: 'idle', errorMessage: undefined, retry: vi.fn() },
+  unsent: true,
   stale: null,
   leftBehind: null,
   canUndo: true,
@@ -189,6 +190,18 @@ describe('what it says about saving', () => {
     press('Try again');
     expect(desk.saving.retry).toHaveBeenCalledOnce();
   });
+
+  it('forgets a save that failed once nothing waits, for the other version was taken', () => {
+    const failed = { status: 'error', errorMessage: 'x', retry: vi.fn() };
+    const { onaside } = show(
+      {},
+      {},
+      deskOf({ saving: failed, unsent: false, leftBehind: {} })
+    );
+    expect(document.querySelector('[role="alert"]')).toBeNull();
+    press('Bring them back');
+    expect(onaside).toHaveBeenCalledOnce();
+  });
 });
 
 describe('changed somewhere else', () => {
@@ -211,7 +224,7 @@ describe('changed somewhere else', () => {
   it('has words for an account that is gone', () => {
     show({}, {}, deskOf({ stale: { ...stale, by: null } }));
     expect(text('[role="alert"]')).toContain(
-      'This portal was changed somewhere else.'
+      'This portal was changed somewhere else on 26 December at '
     );
   });
 

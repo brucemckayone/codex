@@ -90,6 +90,10 @@ const SIZED_AT_DECLARATION: Record<
       },
     ],
   },
+  // An old page's first picture, while its creator chooses between the two.
+  'lib/components/studio/portal-maker/about/FirstPicture.svelte': {
+    picture: [/const picture = \$derived\(getThumbnailUrl\(address, 'sm'\)\)/],
+  },
   // The same stills, where the portal maker offers the pages.
   'lib/components/studio/portal-maker/page/HowItLooks.svelte': {
     'stillOf(card.id)': [/const STILLS = import\.meta\.glob<string>\(/],

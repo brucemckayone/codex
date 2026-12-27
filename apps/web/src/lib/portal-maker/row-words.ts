@@ -23,6 +23,23 @@ export interface Want {
   step: MakerStep;
 }
 
+/** "at 14:05", and with its day when that isn't today. */
+export function whenOf(iso: string, now = new Date()): string {
+  const then = new Date(iso);
+  if (Number.isNaN(then.getTime())) return '';
+  const time = then.toLocaleTimeString('en-GB', {
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+  if (then.toDateString() === now.toDateString())
+    return m.portal_maker_when_time({ time });
+  const day = then.toLocaleDateString('en-GB', {
+    day: 'numeric',
+    month: 'long',
+  });
+  return m.portal_maker_when_day({ day, time });
+}
+
 export const portalHref = (id: string, step: MakerStep = 'path') =>
   `/studio/portals/${id}/${step}`;
 

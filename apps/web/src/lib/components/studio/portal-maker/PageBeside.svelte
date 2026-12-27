@@ -15,7 +15,9 @@
   @prop portal     What to draw: the draft as it is now
   @prop start      The size it opens at
   @prop whole      It fills the screen it is on, and says no sizes
+  @prop place      What the part in view is called, said above the page
   @prop kept       What is written here is saved, so that may be said
+  @prop onat       Another part came into view
   @prop onpressed  A part of the page was pressed
   @prop ontyped    The name, after a letter written on the page
   @prop ondone     Enter, in the name
@@ -38,7 +40,9 @@
     portal: ShownPortal;
     start?: Size;
     whole?: boolean;
+    place?: string;
     kept?: boolean;
+    onat?: (part: PagePart) => void;
     onpressed?: (part: PagePart) => void;
     ontyped?: (title: string) => void;
     ondone?: () => void;
@@ -50,7 +54,9 @@
     portal,
     start = 'phone',
     whole = false,
+    place = '',
     kept = true,
+    onat,
     onpressed,
     ontyped,
     ondone,
@@ -69,6 +75,7 @@
 
   // svelte-ignore state_referenced_locally
   let size = $state<Size>(start);
+  let root: HTMLElement | undefined = $state();
   let frame: HTMLIFrameElement | undefined = $state();
   let room = $state({ w: 0, h: 0 });
   let there = $state(false);
@@ -112,6 +119,7 @@
           there = true;
           lost = false;
         }
+        if (message.say === 'at') onat?.(message.part);
         if (message.say === 'pressed') onpressed?.(message.part);
         if (message.say === 'typed') ontyped?.(message.title);
         if (message.say === 'done') ondone?.();
@@ -136,13 +144,20 @@
   export function go(part: PagePart): void {
     line?.go(part);
   }
+  /** Bring the page itself into view, where it stands under what is written. */
+  export function show(): void {
+    root?.scrollIntoView({ block: 'start', behavior: 'smooth' });
+  }
   export function write(): void {
     line?.write();
   }
 </script>
 
-<section class="beside" class:whole aria-label={m.portal_maker_beside()}>
-  {#if !own}
+<section class="beside" class:whole bind:this={root} aria-label={m.portal_maker_beside()}>
+  {#if !whole}
+    <div class="beside__top">
+      <p>{place}</p>
+      {#if !own}
     <div class="beside__sizes" role="group" aria-label={m.portal_maker_beside_as()}>
       <button type="button" aria-pressed={size === 'phone'} onclick={() => (size = 'phone')}>
         <SmartphoneIcon size={16} />{m.portal_maker_beside_phone()}
@@ -150,6 +165,8 @@
       <button type="button" aria-pressed={size === 'desktop'} onclick={() => (size = 'desktop')}>
         <DesktopIcon size={16} />{m.portal_maker_beside_desktop()}
       </button>
+    </div>
+      {/if}
     </div>
   {/if}
   <div
@@ -199,9 +216,27 @@
     height: 100%;
   }
 
+  .beside__top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-3);
+    min-height: var(--space-6);
+  }
+
+  .beside__top p {
+    min-width: 0;
+    margin: 0;
+    overflow: hidden;
+    font-size: var(--text-sm);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: var(--color-text-secondary);
+  }
+
   .beside__sizes {
     display: inline-flex;
-    justify-self: end;
+    flex: none;
     padding: var(--space-0-5);
     border: var(--border-width) var(--border-style) var(--color-border);
     border-radius: var(--radius-md);
@@ -255,7 +290,11 @@
 
   @media (--below-md) {
     .beside {
-      grid-template-rows: minmax(0, 1fr);
+      scroll-margin-top: calc(var(--maker-top, 0px) + var(--space-2));
+    }
+
+    .beside__top {
+      padding-inline: var(--space-3);
     }
 
     iframe {

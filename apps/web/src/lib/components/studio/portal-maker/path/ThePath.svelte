@@ -87,6 +87,10 @@
   const moves = createMoves({
     desk,
     titleOf: (content) => pieces.named[content]?.title ?? m.portal_maker_path_piece_lost(),
+    isClosed(content) {
+      const piece = pieces.named[content];
+      return !!piece?.published && piece.portalsOnly;
+    },
     around,
     say: (words) => {
       said = words;

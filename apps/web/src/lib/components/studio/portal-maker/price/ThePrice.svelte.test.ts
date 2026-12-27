@@ -437,3 +437,77 @@ describe('a membership', () => {
     expect(words()).toContain('Worth knowing. Marrow circle opens this');
   });
 });
+
+describe('a creator’s own words for a way to pay', () => {
+  const own = (title: string) =>
+    [...document.querySelectorAll('details')].find((d) =>
+      d.querySelector('summary')?.textContent?.startsWith(title)
+    );
+  const areaIn = (title: string, label: string) => {
+    const root = own(title);
+    const named = [...(root?.querySelectorAll('label') ?? [])].find(
+      (l) => l.textContent?.trim() === label
+    );
+    return document.getElementById(
+      named?.htmlFor ?? ''
+    ) as unknown as HTMLTextAreaElement;
+  };
+  const write = (area: HTMLTextAreaElement, text: string) => {
+    area.value = text;
+    area.dispatchEvent(new Event('input', { bubbles: true }));
+    flushSync();
+  };
+
+  it('stand beside its price; an empty box shows what we say', () => {
+    const { desk } = show({ once: 4900, monthly: 900, yearly: 9000 });
+    const name = areaIn('Your own words for it', 'What it is called');
+    expect(name.placeholder).toBe('Own Ash');
+    expect(own('Your own words for a month')?.textContent).toContain(
+      'We say: This course only, Cancel anytime.'
+    );
+    write(name, 'Walk with me');
+    write(areaIn('Your own words for a year', 'A line about it'), 'All year');
+    expect(desk.doc.payWords.ways).toEqual({
+      purchase: { name: 'Walk with me', line: '', points: [] },
+      'subscription-annual': { name: '', line: 'All year', points: [] },
+    });
+    // Emptied, it is ours again, and no way of theirs is left.
+    write(areaIn('Your own words for it', 'What it is called'), '');
+    expect(Object.keys(desk.doc.payWords.ways)).toEqual([
+      'subscription-annual',
+    ]);
+  });
+
+  it('are there for each membership that is ticked, by its name', () => {
+    show({ memberships: ['c'] });
+    expect(own('Your own words for Marrow circle')).toBeDefined();
+    expect(own('Your own words for Marrow member')).toBeUndefined();
+  });
+
+  it('recommend one, or leave it to us and say which that is', () => {
+    const { desk } = show({ once: 4900, memberships: ['m'] });
+    const choices = () =>
+      [...document.querySelectorAll<HTMLInputElement>('fieldset label')].map(
+        (l) =>
+          `${l.textContent?.replace(/\s+/g, ' ').trim()}${l.querySelector('input')?.checked ? ' *' : ''}`
+      );
+    expect(choices()).toEqual([
+      'Leave it to us. Now it is Marrow member *',
+      'Own Ash £49 one-off',
+      'Marrow member £4.99 per month',
+    ]);
+    document.querySelectorAll<HTMLInputElement>('fieldset input')[1]?.click();
+    flushSync();
+    expect(desk.doc.payWords.best).toBe('purchase');
+    turn(ONCE);
+    // One way is left: nothing to choose between, and the choice is kept.
+    expect(document.querySelector('fieldset')).toBeNull();
+    expect(desk.doc.payWords.best).toBe('purchase');
+  });
+
+  it('are not asked for while there is no way to pay', () => {
+    show();
+    expect(words()).not.toContain('Where people pay');
+    expect(document.querySelector('details')).toBeNull();
+  });
+});

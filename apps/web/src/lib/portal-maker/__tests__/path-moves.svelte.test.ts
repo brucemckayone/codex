@@ -29,6 +29,7 @@ function open(...stages: PortalDoc['stages']) {
   const moves = createMoves({
     desk,
     titleOf: (content) => content.toUpperCase(),
+    isClosed: (content) => content === 'b',
     around,
     say: (words) => heard.push(words),
     offer: (words, putBack) => offers.push({ words, putBack }),
@@ -161,6 +162,11 @@ describe('practices', () => {
     expect(offers[0]?.words).toBe('“A” is out of A.');
     offers[0]?.putBack();
     expect(path()).toBe('A:ab B:c');
+    // Nobody could open it then, and nothing else says so.
+    moves.takePieceOut({ stage: '1', content: 'b' });
+    expect(offers[1]?.words).toBe(
+      '“B” is out of A. Only portals open it, until you choose who else can.'
+    );
   });
 
   it('are chosen in, moved here from another stage, and pressed out again', () => {

@@ -21,12 +21,16 @@ export const LIMIT = {
   voiceBy: 80,
   question: 160,
   answer: 800,
+  payName: 60,
+  payLine: 140,
+  payPoint: 120,
+  payNote: 140,
   /** One line in a list that only one page asks for, unless that page says. */
   listed: 160,
 };
 
 /** As many as today's builder takes. No page has room for fewer. */
-export const ROWS = { after: 6, voices: 9, faq: 12 };
+export const ROWS = { after: 6, voices: 9, faq: 12, payPoints: 6 };
 
 /**
  * How many of a thing the server takes (`portalDocSchema`). A path that went

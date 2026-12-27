@@ -105,9 +105,9 @@ describe('what a page leaves out', () => {
 
   it('is said in words', () => {
     expect(leftOutWords([])).toBe('');
-    expect(leftOutWords(['needs'])).toBe('Doesn’t show what to have ready.');
+    expect(leftOutWords(['needs'])).toBe('Doesn’t show “What to have ready”.');
     expect(leftOutWords(['needs', 'guidePicture', 'stageAbout'])).toBe(
-      'Doesn’t show what to have ready, the guide’s photograph or the longer words about each stage.'
+      'Doesn’t show “What to have ready”, the guide’s photograph or the longer words about each stage.'
     );
   });
 

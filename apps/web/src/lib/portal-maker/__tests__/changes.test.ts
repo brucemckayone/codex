@@ -177,3 +177,48 @@ describe('on the path', () => {
     expect(says(tried, without)).toEqual(['stage:s1:practices']);
   });
 });
+
+describe('the words for the ways to pay', () => {
+  const way = (name: string, points: string[] = []) => ({
+    name,
+    line: '',
+    points,
+  });
+
+  it('are one change, in what is sold before and after', () => {
+    expect(
+      told((d) => {
+        d.payWords.ways.purchase = way('Walk with me');
+        d.payWords.best = 'tier:t1';
+        d.payWords.note = 'Begin tonight';
+      })
+    ).toEqual(['price payWords']);
+  });
+
+  it('are none for a way nobody is offered, or a line only begun', () => {
+    expect(
+      told((d) => {
+        d.payWords.ways['subscription-monthly'] = way('A month');
+        d.payWords.ways.purchase = way(' ', ['']);
+        d.payWords.best = 'subscription-annual';
+      })
+    ).toEqual([]);
+    // Turned on with words it had: that it is sold is the one change.
+    expect(
+      told((d) => {
+        d.price.monthly = 900;
+        d.price.yearly = 9000;
+        d.payWords.ways['subscription-monthly'] = way('A month');
+      })
+    ).toEqual(['price monthly']);
+  });
+});
+
+it('an old page’s first picture that became the cover is one change', () => {
+  const FIRST = { key: 'old', w: 3, h: 2 };
+  const draft = structuredClone(LIVE);
+  draft.cover = { ...FIRST, drawn: null };
+  expect(
+    changesOf({ ...LIVE, firstPicture: FIRST }, draft, page).map((c) => c.what)
+  ).toEqual(['cover']);
+});

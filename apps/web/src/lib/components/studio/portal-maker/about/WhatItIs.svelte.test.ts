@@ -309,3 +309,41 @@ describe('in a search', () => {
     expect(details.open).toBe(true);
   });
 });
+
+describe('an old page’s first picture', () => {
+  const FIRST = { key: 'old', w: 1200, h: 800 };
+  const COVER = { key: 'k', w: 10, h: 10, drawn: null };
+  const ask = () => document.querySelector('.first');
+  const say = () => ask()?.textContent?.replace(/\s+/g, ' ').trim() ?? '';
+  const pick = (words: string) => {
+    [...(ask()?.querySelectorAll('button') ?? [])]
+      .find((b) => b.textContent?.trim() === words)
+      ?.click();
+    flushSync();
+  };
+  const over = { page: 'today', first: '/cdn/old/md.webp' };
+
+  it('is asked about only while there is one', () => {
+    show({}, over);
+    expect(ask()).toBeNull();
+  });
+
+  it('or the one above: a press chooses, and one undo asks again', () => {
+    const { desk } = show({ firstPicture: FIRST, cover: COVER }, over);
+    expect(say()).toContain('and not with the one above');
+    pick('Use the one above');
+    expect([desk.doc.firstPicture, desk.doc.cover]).toEqual([null, COVER]);
+    expect(ask()).toBeNull();
+    desk.undo();
+    flushSync();
+    expect(ask()).not.toBeNull();
+  });
+
+  it('is said to be from before where the page doesn’t show it', () => {
+    const takeFirst = vi.fn();
+    show({ firstPicture: FIRST }, { ...over, page: 'through' }, { takeFirst });
+    expect(say()).toContain('The page it has now doesn’t show it');
+    pick('Use this one');
+    expect(takeFirst).toHaveBeenCalledTimes(1);
+  });
+});

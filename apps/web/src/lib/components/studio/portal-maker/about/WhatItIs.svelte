@@ -17,7 +17,7 @@
 -->
 <script lang="ts">
   import type { PortalDoc } from '@codex/shared-types';
-  import { coverEngravingAt } from '@codex/validation/pure';
+  import { coverEngravingAt, TODAY_PAGE } from '@codex/validation/pure';
   import MediaPickerDialog from '$lib/components/studio/media-library/MediaPickerDialog.svelte';
   import type { CoverWork } from '$lib/portal-maker/cover.svelte';
   import type { Desk } from '$lib/portal-maker/desk.svelte';
@@ -28,6 +28,7 @@
   import AddressBox from './AddressBox.svelte';
   import HowItLooks from '../page/HowItLooks.svelte';
   import CoverBox from './CoverBox.svelte';
+  import FirstPicture from './FirstPicture.svelte';
 
   interface Props {
     desk: Pick<Desk<PortalDoc>, 'doc' | 'edit'>;
@@ -38,10 +39,12 @@
     draws: boolean;
     /** The page that draws it, by its id. */
     page: string;
+    /** The address of an old page's first picture, while that waits. */
+    first?: string | null;
     changeAddress: (slug: string) => Promise<{ ok: true } | { ok: false; message?: string }>;
     copyAddress: () => Promise<boolean>;
   }
-  const { desk, cover, portal, address, before, draws, page, changeAddress, copyAddress }: Props =
+  const { desk, cover, portal, address, before, draws, page, first = null, changeAddress, copyAddress }: Props =
     $props();
 
   const doc = $derived(desk.doc);
@@ -114,6 +117,18 @@
       {#if draws}{m.portal_maker_about_cover_drawn()}{/if}
     </p>
     <CoverBox work={cover} {address} {drawn} {draws} />
+    {#if doc.firstPicture && first}
+      <FirstPicture
+        address={first}
+        shown={page === TODAY_PAGE}
+        cover={!!doc.cover}
+        onuse={() => void cover.takeFirst()}
+        onleave={() =>
+          desk.edit((d) => {
+            d.firstPicture = null;
+          })}
+      />
+    {/if}
   </section>
 
   <section>

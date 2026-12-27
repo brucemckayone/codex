@@ -261,3 +261,27 @@ describe('a step', () => {
     expect(document.querySelector('.maker h1')?.textContent).toBe('Salt');
   });
 });
+
+describe('the name over the page', () => {
+  const over = () => document.querySelector('.beside__top p')?.textContent;
+  const at = (part: string) => {
+    wire.hear({ say: 'at', part });
+    flushSync();
+  };
+
+  it('goes with the page as it is read, and with a stage’s new name', () => {
+    show({
+      draft: { ...blankPortal('Ash'), stages: [freshStage('The gate')] },
+    });
+    expect(over()).toBe('The opening');
+    at('stage-1');
+    expect(over()).toBe('Stage I, The gate');
+    maker.desk.edit((doc) => {
+      doc.stages[0].name = 'The door';
+    });
+    flushSync();
+    expect(over()).toBe('Stage I, The door');
+    at('price');
+    expect(over()).toBe('The way in');
+  });
+});

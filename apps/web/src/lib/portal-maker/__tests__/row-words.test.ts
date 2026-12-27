@@ -8,6 +8,7 @@ import {
   sizeLine,
   sumLine,
   wantOf,
+  whenOf,
 } from '../row-words';
 
 const row = (over: Partial<PortalRow> = {}): PortalRow => ({
@@ -174,4 +175,13 @@ it('puts live ones first, then drafts, then those off sale, the newest first', (
     'off',
   ]);
   expect(rows[0].id).toBe('off');
+});
+
+it('when somebody else changed it: the time, and the day when it isn’t today', () => {
+  const now = new Date(2026, 11, 27, 15, 0);
+  const at = (...when: [number, number, number, number, number]) =>
+    whenOf(new Date(...when).toISOString(), now);
+  expect(at(2026, 11, 27, 9, 5)).toBe('at 09:05');
+  expect(at(2026, 11, 26, 23, 50)).toBe('on 26 December at 23:50');
+  expect(whenOf('')).toBe('');
 });

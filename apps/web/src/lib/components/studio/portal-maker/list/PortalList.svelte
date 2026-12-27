@@ -136,7 +136,8 @@
       </a>
     </div>
   {:else}
-    {#if all.length > 2 && filters.length > 1}
+    <!-- "All" and one other are the same list twice. -->
+    {#if all.length > 2 && filters.length > 2}
       <div class="portals__filter" role="group" aria-label={m.portal_maker_list_filter()}>
         {#each filters as id (id)}
           <button

@@ -76,6 +76,32 @@ function stageChanges(live: PortalDoc, draft: PortalDoc): PortalChange[] {
   return out;
 }
 
+/** The ways that both sell, by the checkout's ids. */
+function sharedWays(a: PortalDoc, b: PortalDoc): string[] {
+  const sold = ({ price }: PortalDoc) => [
+    ...(price.once === null ? [] : ['purchase']),
+    ...(price.monthly === null ? [] : ['subscription-monthly']),
+    ...(price.yearly === null ? [] : ['subscription-annual']),
+    ...price.memberships.map((id) => `tier:${id}`),
+  ];
+  const there = new Set(sold(b));
+  return sold(a).filter((id) => there.has(id));
+}
+
+/** What is said of the ways to pay. Words for one that isn't sold show nobody. */
+function payWordsDiffer(live: PortalDoc, draft: PortalDoc): boolean {
+  const ways = sharedWays(live, draft);
+  const said = ({ payWords }: PortalDoc) => ({
+    best: ways.find((id) => id === payWords.best) ?? null,
+    note: payWords.note.trim(),
+    ways: ways.map((id) => {
+      const { name = '', line = '', points = [] } = payWords.ways[id] ?? {};
+      return [name.trim(), line.trim(), written(points)];
+    }),
+  });
+  return !same(said(live), said(draft));
+}
+
 /** None for a portal that was never live: all of it is new. */
 export function changesOf(
   live: PortalDoc | null,
@@ -89,8 +115,14 @@ export function changesOf(
     if (!same(written(live[name]), written(draft[name])))
       out.push({ step, what: name });
   };
-  for (const name of ['title', 'line', 'cover', 'film', 'searchWords'] as const)
+  for (const name of ['title', 'line', 'film', 'searchWords'] as const)
     field('about', name);
+  // An old page's first picture is one question with the cover: which of them.
+  if (
+    !same(live.cover, draft.cover) ||
+    !same(live.firstPicture, draft.firstPicture)
+  )
+    out.push({ step: 'about', what: 'cover' });
   const uses = page(draft);
   if (page(live) !== uses) out.push({ step: 'about', what: 'page' });
   else {
@@ -133,5 +165,7 @@ export function changesOf(
     out.push({ step: 'price', what: 'monthly' });
   if (!same(sorted(live.price.memberships), sorted(draft.price.memberships)))
     out.push({ step: 'price', what: 'memberships' });
+  if (payWordsDiffer(live, draft))
+    out.push({ step: 'price', what: 'payWords' });
   return out;
 }

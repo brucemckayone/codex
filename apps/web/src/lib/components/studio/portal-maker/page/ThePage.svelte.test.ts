@@ -94,13 +94,16 @@ function make(doc: Partial<PortalDoc>, org: object, server: object = {}) {
 }
 function show(doc: Partial<PortalDoc> = {}, org: object = DRAWN, server = {}) {
   const made = make(doc, org, server);
-  const on = { onsee: vi.fn(), onwrite: vi.fn(), onlook: vi.fn() };
-  component = mount(ThePage, {
-    target: document.body,
-    props: { maker: made, ...on },
-  }) as never;
+  const on = {
+    onsee: vi.fn(),
+    onshow: vi.fn(),
+    onwrite: vi.fn(),
+    onlook: vi.fn(),
+  };
+  const props = $state({ maker: made, at: 'start', ...on });
+  component = mount(ThePage, { target: document.body, props }) as never;
   flushSync();
-  return { ...on, desk: made.desk, doc: () => made.desk.doc };
+  return { ...on, props, desk: made.desk, doc: () => made.desk.doc };
 }
 
 const settle = async () => {
@@ -180,6 +183,20 @@ describe('the parts of the page', () => {
     await press(part('Why someone'));
     expect(labels()).toEqual([]);
     expect(onsee.mock.calls).toEqual([['guide'], ['why']]);
+  });
+
+  it('the one in view is marked, and the mark goes with the page', async () => {
+    const { props } = show();
+    const marked = () =>
+      [...document.querySelectorAll('.part [aria-current]')].map(text);
+    const seen = () =>
+      text(document.querySelector('.page__parts [data-at] button'));
+    expect(marked()).toEqual(['The opening']);
+    expect(seen()).toBe('The opening');
+    props.at = 'guide';
+    flushSync();
+    expect(marked()).toEqual(['Who leads it Not written, so not shown']);
+    expect(seen()).toContain('Who leads it');
   });
 
   it('are left off and put back, with their words kept', async () => {
@@ -392,6 +409,19 @@ describe('on a phone', () => {
     expect(doc().off).toEqual(['guide']);
   });
 
+  it('the page is a press away from the boxes over it', async () => {
+    wide = false;
+    const { onsee, onshow } = show();
+    await press(part('Who leads it'));
+    onsee.mockClear();
+    await press(button('See it on the page'));
+    expect(onsee).toHaveBeenCalledWith('guide');
+    expect(onshow).toHaveBeenCalledTimes(1);
+    // Left off, it is nowhere to be seen.
+    await press(switchOf('Who leads it'));
+    expect(button('See it on the page')).toBeUndefined();
+  });
+
   it('what is kept for another page is folded, so the page comes next', () => {
     wide = false;
     show({ needs: 'A candle' });
@@ -449,7 +479,7 @@ describe('how the page looks', () => {
   it('says what a page leaves out and suits before it is chosen', async () => {
     look({ needs: 'A candle', stages: stages(1) });
     expect(said()).toContain(
-      'Doesn’t show what to have ready. You keep it all.'
+      'Doesn’t show “What to have ready”. You keep it all.'
     );
     expect(said()).toContain('This page suits 2 to 12 stages. Yours has 1.');
     await press(button('Choose another'));
@@ -459,9 +489,9 @@ describe('how the page looks', () => {
     expect(text(light)).not.toContain('suits');
     // What none of them shows is said once, and tells no page apart.
     expect(text(light)).not.toContain('Doesn’t show');
-    expect(said().split('what to have ready')).toHaveLength(2);
+    expect(said().split('What to have ready')).toHaveLength(2);
     expect(said()).toContain(
-      'None of them shows what to have ready yet. You keep it all.'
+      'None of these pages shows “What to have ready” yet. What you wrote is kept.'
     );
   });
 

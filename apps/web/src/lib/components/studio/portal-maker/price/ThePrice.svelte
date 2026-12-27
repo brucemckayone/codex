@@ -31,10 +31,13 @@
     worthKnowing,
     yearOf,
   } from '$lib/portal-maker/price';
+  import { tierPathId } from '$lib/page-builder/offer-paths';
   import { payoutSetupHref } from '$lib/utils/connect-readiness';
   import * as m from '$paraglide/messages';
   import MoneyBox from './MoneyBox.svelte';
+  import OwnWords from './OwnWords.svelte';
   import WayIn from './WayIn.svelte';
+  import WherePeoplePay from './WherePeoplePay.svelte';
 
   interface Props {
     maker: Maker;
@@ -181,6 +184,7 @@
           : m.portal_maker_price_bought({ count: bought })}
       </p>
     {/if}
+    <OwnWords {maker} id="purchase" />
   </WayIn>
 
   <WayIn
@@ -215,6 +219,8 @@
     {#if ten}<p class="price__say">{m.portal_maker_price_yearly_ten()}</p>{/if}
     {#if monthlyComes}<p class="price__say">{monthlyComes}</p>{/if}
     {@render payers()}
+    <OwnWords {maker} id="subscription-monthly" title={m.portal_maker_pay_own_month()} />
+    <OwnWords {maker} id="subscription-annual" title={m.portal_maker_pay_own_year()} />
   </WayIn>
   <!-- Turned off, those who pay are still there: it is said where it was turned off. -->
   {#if price.monthly === null && price.yearly === null}{@render payers()}{/if}
@@ -255,6 +261,13 @@
           {m.portal_maker_price_gap_body({ dearer: gap.dearer.name })}
         </PlanGuidanceNote>
       {/each}
+      {#each tiers.filter(({ id }) => ticked.includes(id)) as tier (tier.id)}
+        <OwnWords
+          {maker}
+          id={tierPathId(tier.id)}
+          title={m.portal_maker_pay_own_for({ name: tier.name })}
+        />
+      {/each}
     {:else}
       <p class="price__say">
         {m.portal_maker_price_members_none()}
@@ -273,6 +286,8 @@
   {#if worth}
     <p class="price__worth"><b>{m.portal_maker_price_worth()}</b> {worth}</p>
   {/if}
+
+  <WherePeoplePay {maker} />
 </div>
 
 <style>

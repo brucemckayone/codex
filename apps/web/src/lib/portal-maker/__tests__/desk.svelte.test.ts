@@ -233,6 +233,8 @@ describe('changed somewhere else', () => {
     expect(kept()).toBeNull();
     expect(aside()?.title).toBe('Mine');
     expect(desk.leftBehind?.title).toBe('Mine');
+    // The save that was refused stays "failed", and nothing waits to be sent.
+    expect([desk.saving.status, desk.unsent]).toEqual(['error', false]);
     await vi.advanceTimersByTimeAsync(WAIT * 2);
     expect(send).toHaveBeenCalledTimes(1);
   });
