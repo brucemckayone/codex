@@ -66,6 +66,8 @@ const NAMES: Record<string, () => string> = {
   price: m.portal_maker_page_part_price,
   faq: m.portal_maker_page_part_faq,
 };
+/** A part by its name, for one that has no stage in it. */
+export const partName = (id: string): string => NAMES[id]?.() ?? '';
 const FIELDS: Record<string, PortalPageField[]> = {
   why: ['forYou', 'after', 'needs'],
   guide: ['guide', 'guidePicture'],
