@@ -299,7 +299,12 @@
     </nav>
     <h1
       id="title"
-      class={[title.one && 'one', title.many && 'many', title.roomy && 'roomy']}
+      class={[
+        title.one && 'one',
+        title.many && 'many',
+        title.roomy && 'roomy',
+        title.hangs && 'hangs',
+      ]}
       style:--wide={title.wide.toFixed(1)}
       style:--phone={title.phone.toFixed(1)}
     >

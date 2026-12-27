@@ -5,7 +5,9 @@
   here (`words.ts`), so nothing moves when the page starts, and in both inks
   (see `TwoInk`). `--em-d` and `--em-p` are how wide its widest row and its
   widest word are, in letters' own heights: the page measures them again once
-  its letters have arrived.
+  its letters have arrived. A name with a letter that hangs over the next line
+  has its lines further apart: `.hangs`, and on a phone, where each word can be
+  a line, `.hangs-tall`.
 
   @prop {string} id - What it is called: headings point at it
   @prop {string} text
@@ -14,7 +16,7 @@
   @prop {boolean} [alone] - A short name may stand on one row
 -->
 <script lang="ts">
-  import { letterWidth } from '../letters';
+  import { hangs, letterWidth } from '../letters';
   import { fitOf, lengthOf, nameRows, sentenceRows } from './words';
 
   interface Props {
@@ -41,6 +43,8 @@
 <div
   class={['two', 'big', sentence && 'say', sentence && lengthOf(text)]}
   class:many={rows.flat().length > 4}
+  class:hangs={!sentence && hangs(rows.map((row) => row.join(' ')))}
+  class:hangs-tall={!sentence && hangs(rows.flat())}
   style:--em-d={fit.wide.toFixed(3)}
   style:--em-p={fit.phone.toFixed(3)}
   style:--r={rows.length}

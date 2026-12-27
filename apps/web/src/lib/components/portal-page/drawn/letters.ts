@@ -109,6 +109,13 @@ export const priceWidth = (
   share = PER
 ): number => letterWidth(price, track) + share * letterWidth(` ${per}`, track);
 
+/** Letters that reach under their line, and so can touch a tall one in the next where large lines are set close. */
+const HANGS = /[gjpqyQ,;]/;
+/** Lines this far apart, in letters' own heights, never touch. The stylesheets say it too. */
+export const APART = 1.1;
+export const hangs = (lines: readonly string[]): boolean =>
+  lines.slice(0, -1).some((line) => HANGS.test(line));
+
 /** A text in lines. */
 export interface Broken {
   /** After how many words each line ends. */

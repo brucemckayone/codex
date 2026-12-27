@@ -237,6 +237,10 @@
   .many {
     line-height: 1.02;
   }
+  /* A letter hangs over the next line. */
+  .many.hangs {
+    line-height: 1.1;
+  }
   .many .r1 {
     top: calc(138 * var(--u));
   }
@@ -1123,6 +1127,9 @@
       height: calc(400 * var(--u));
       font-size: calc(var(--phone) * var(--u) * var(--big));
       line-height: 0.914;
+    }
+    .hangs {
+      line-height: 1.1;
     }
     .wl {
       display: contents;

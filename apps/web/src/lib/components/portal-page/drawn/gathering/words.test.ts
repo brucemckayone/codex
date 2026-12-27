@@ -103,6 +103,42 @@ describe('the title', () => {
   });
 });
 
+describe('a title with a letter that hangs over the next line', () => {
+  const TRACK = -0.035;
+  const long =
+    'A Slow Winter of Tending Everything Your Grandmothers Could Not Say Aloud';
+
+  // The second is as large as its two short lines let it be tall.
+  it.each([
+    long,
+    'Deeply Slowly Gently Home',
+  ])('has its lines further apart, and still fits its places: %s', (title) => {
+    const { hangs, places, phone, wide } = titleOf(title, TRACK);
+    expect(hangs).toBe(true);
+    for (const place of places) {
+      expect(place.flat().length * 1.1 * phone).toBeLessThanOrEqual(131.1);
+      if (place.length > 1)
+        expect(place.length * 1.1 * wide).toBeLessThanOrEqual(176.1);
+    }
+  });
+
+  it('is left as it was drawn when nothing hangs, or what hangs has no line under it', () => {
+    for (const title of [
+      'The Decent Into Madness',
+      'Tending the Grief',
+      'Bone Deep',
+      'Ancestral Threads',
+      'Return to the Shoreline',
+      'Stillness',
+    ])
+      expect(titleOf(title, TRACK).hangs, title).toBe(false);
+    // As large as it was before there was such a rule.
+    const drawn = titleOf('The Decent Into Madness', TRACK);
+    expect(drawn.wide).toBeCloseTo(139.73, 2);
+    expect(drawn.phone).toBe(70);
+  });
+});
+
 describe('sizes', () => {
   it('sets a long text smaller, and never too small to read', () => {
     expect(smaller('Short', 38)).toBe(1);
