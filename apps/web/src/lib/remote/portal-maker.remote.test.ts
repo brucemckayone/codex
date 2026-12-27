@@ -77,6 +77,7 @@ const doc: PortalDoc = {
     },
   ],
   price: { once: 900, monthly: null, yearly: null, memberships: [] },
+  payWords: { ways: {}, best: null, note: '' },
   ours: [],
   oldWords: [],
 };

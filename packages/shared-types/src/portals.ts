@@ -81,6 +81,23 @@ export interface PortalOldWords {
 }
 
 /**
+ * A creator's own words for the ways to pay, on the page and at the checkout.
+ * An empty one, or a way that isn't here, means that ours is said. One that is
+ * switched off, or a membership that is gone, keeps its words and shows nobody.
+ */
+export interface PortalPayWords {
+  /**
+   * By the checkout's own id for a way: `purchase`, `subscription-monthly`,
+   * `subscription-annual`, or `tier:` and a membership's id.
+   */
+  ways: Record<string, { name: string; line: string; points: string[] }>;
+  /** The one marked as the best, by the same id. Null leaves it to us. */
+  best: string | null;
+  /** Beside the price, at the checkout. */
+  note: string;
+}
+
+/**
  * One portal, whole. The draft holds it, and what is live is given in the same
  * shape, so the maker compares the two without knowing how either is stored.
  */
@@ -124,6 +141,7 @@ export interface PortalDoc {
   searchWords: { title: string; line: string };
   stages: PortalDocStage[];
   price: PortalDocPrice;
+  payWords: PortalPayWords;
   /**
    * Our own starter sentences that the creator never replaced, as they stand.
    * A box is ours only while it says exactly one of them, so the mark goes at
@@ -139,7 +157,15 @@ export interface PortalDoc {
 export interface PortalWords
   extends Pick<
     PortalDoc,
-    'line' | 'forYou' | 'after' | 'needs' | 'voices' | 'faq' | 'off' | 'ours'
+    | 'line'
+    | 'forYou'
+    | 'after'
+    | 'needs'
+    | 'voices'
+    | 'faq'
+    | 'off'
+    | 'payWords'
+    | 'ours'
   > {
   guide: Omit<PortalDoc['guide'], 'picture'>;
 }

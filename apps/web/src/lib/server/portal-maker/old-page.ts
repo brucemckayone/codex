@@ -9,7 +9,7 @@
  * Every word is in one of two places. What the maker has a box for is there,
  * with its part left off where the creator had hidden it. All else of theirs is
  * in `oldWords`: titles of their own, parts no page shows, a second section of
- * a kind, half a question, their names for the ways to pay. Left behind are the
+ * a kind, half a question. Left behind are the
  * words on buttons and the notes beside them, which no page has shown since the
  * sales page changed, and our own starter sentences where no box holds them.
  */
@@ -50,6 +50,7 @@ import type {
 import { upgradePage } from '$lib/page-builder/kit/model/upgrade';
 import { type Chapter, salesPageOf } from '$lib/portals/sales/chapters';
 import { ROOM, said } from '$lib/portals/sales/document';
+import { payWordsOf } from './pay-words';
 
 /** A single line up to this long is said large by the maker (`saidOf`). */
 const LARGE = 140;
@@ -229,11 +230,12 @@ export function documentOfOldPage(
     today.reel = old.reel;
     if (!preview.shown) today.reelOn = false;
   }
-  const pricing = read(pricingDefinition, 'heading', 'body');
+  const pricing = read(pricingDefinition, 'heading', 'body', 'offers');
+  const { payWords, left } = payWordsOf(old);
   if (pricing.shown) {
     choose('priceTitle', text(pricing.all.heading));
     choose('priceText', text(pricing.all.body));
-  } else giveUp(pricing, 'heading', 'body');
+  } else giveUp(pricing, 'heading', 'body', 'offers');
   choose('world', design.world ?? null);
   choose('lettered', design.lettered === true);
 
@@ -320,6 +322,7 @@ export function documentOfOldPage(
     },
     stages: old.stages,
     price: old.price,
+    payWords,
     ours: [],
     oldWords: [],
   };
@@ -327,9 +330,15 @@ export function documentOfOldPage(
   doc.ours = [...new Set(maybeOurs)].filter((sentence) =>
     inBoxes.has(sentence)
   );
-  doc.oldWords = sections.flatMap((section) =>
-    oldWordsOf(section, placed.get(section) ?? [], old.title)
-  );
+  doc.oldWords = sections
+    .flatMap((section) => [
+      ...oldWordsOf(section, placed.get(section) ?? [], old.title),
+      ...(section === pricing.section
+        ? left.map((text) => ({ part: 'pricing', title: false, text }))
+        : []),
+    ])
+    // Said beside the price still, so it is no old word.
+    .filter(({ part, text }) => part !== 'pricing' || text !== payWords.note);
   // What the course says for itself, where its page says something else.
   const known = new Set(doc.oldWords.map(({ text }) => text));
   known.add(old.title.trim());
@@ -402,7 +411,7 @@ function starterSentences(
 
 /** Every text a box holds. "Who it is for" holds two. */
 function sentencesIn(doc: PortalDoc): ReadonlySet<string> {
-  const { line, forYou, after, guide, voices, faq, choices } = doc;
+  const { line, forYou, after, guide, voices, faq, choices, payWords } = doc;
   const found = new Set<string>();
   const walk = (value: unknown): void => {
     if (typeof value === 'string') found.add(value.trim());
@@ -411,7 +420,7 @@ function sentencesIn(doc: PortalDoc): ReadonlySet<string> {
   };
   const at = forYou.indexOf('\n');
   const said = at < 0 ? [forYou] : [forYou.slice(0, at), forYou.slice(at + 1)];
-  walk([line, said, after, guide, voices, faq, choices]);
+  walk([line, said, after, guide, voices, faq, choices, payWords]);
   return found;
 }
 
@@ -438,6 +447,8 @@ function oldWordsOf(
     const { key } = field;
     if (isOnButtons(section.type, key)) continue;
     const hasBox = placed.includes(key);
+    // Read from the page as it was stored, which says what became of each.
+    if (hasBox && key === 'offers') continue;
     const value = onPage[key];
     if (isWords(field)) {
       if (!hasBox && typeof value === 'string') keep(key, value);

@@ -60,6 +60,7 @@ const doc: PortalDoc = {
   searchWords: { title: '', line: '' },
   stages: [],
   price: { once: null, monthly: null, yearly: null, memberships: [] },
+  payWords: { ways: {}, best: null, note: '' },
   ours: [],
   oldWords: [],
 };

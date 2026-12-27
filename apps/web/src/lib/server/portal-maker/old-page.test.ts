@@ -146,6 +146,7 @@ describe('the words of an old page', () => {
       searchWords: { title: 'Bone', line: 'For search' },
       stages: written.stages,
       price: written.price,
+      payWords: { ways: {}, best: null, note: '' },
       ours: [],
       // In the page's order, the creator's own titles marked as such.
       oldWords: [
@@ -260,22 +261,14 @@ describe('words with no box of their own', () => {
     ['a drawn one', drawn],
   ] as const;
 
-  it.each(both)('are the names of the ways to pay, from %s', (_, read) => {
+  it.each(
+    both
+  )('are what is included, and a note nobody sees, from %s', (_, read) => {
     const doc = read(
       page([
         section('pricing', {
           note: 'Begin whenever you like',
           ctaLabel: 'Join',
-          offers: [
-            {
-              id: 'purchase',
-              name: 'Walk it with me',
-              blurb: 'All of it',
-              bullets: ['A letter', 'A map'],
-              best: true,
-            },
-            { id: 'subscription-monthly', best: false },
-          ],
           included: [
             { fact: 'stages' },
             { fact: 'length', text: 'Ten slow nights' },
@@ -285,13 +278,11 @@ describe('words with no box of their own', () => {
       ])
     );
     expect(doc.oldWords).toEqual(
-      [
-        'Begin whenever you like',
-        'Walk it with me\nAll of it\nA letter\nA map',
-        'Ten slow nights',
-        'Printable workbook',
-      ].map((text) => ({ part: 'pricing', title: false, text }))
+      ['Begin whenever you like', 'Ten slow nights', 'Printable workbook'].map(
+        (text) => ({ part: 'pricing', title: false, text })
+      )
     );
+    expect(doc.payWords.note).toBe('');
   });
 
   it.each(both)('are those of an unfinished item, from %s', (_, read) => {
@@ -351,6 +342,140 @@ describe('words with no box of their own', () => {
     ]);
     // Where the page has none they are in the boxes, and only there.
     expect(read(page([], course)).oldWords).toEqual([]);
+  });
+});
+
+describe('the words for the ways to pay', () => {
+  const TIER = '66666666-6666-4666-8666-666666666666';
+  const priced = {
+    price: { once: 4900, monthly: 900, yearly: 9000, memberships: [TIER] },
+  };
+  const old = (doc: PortalDoc) => doc.oldWords.map(({ text }) => text);
+  const own = {
+    id: 'purchase',
+    name: 'Walk it with me',
+    blurb: 'All of it',
+    bullets: ['A letter', ' ', 'A map'],
+  };
+
+  it.each([
+    ['today’s page', today, 'pricing'],
+    ['a drawn one', drawn, 'pricing'],
+    ['an older page', today, 'invite'],
+  ] as const)('come across from %s, and are no old words then', (_, read, type) => {
+    const doc = read(
+      page([section(type, { offers: [own, { id: `tier:${TIER}` }] })], priced)
+    );
+    expect(doc.payWords).toEqual({
+      ways: {
+        purchase: {
+          name: 'Walk it with me',
+          line: 'All of it',
+          points: ['A letter', 'A map'],
+        },
+      },
+      best: null,
+      note: '',
+    });
+    expect(doc.oldWords).toEqual([]);
+  });
+
+  it('are the first of two for one way, and none for a way there can’t be', () => {
+    const offers = [
+      { id: 'purchase', name: 'The first' },
+      { id: 'purchase', name: 'The second', bullets: ['And its point'] },
+      { id: 'gift', name: 'No such way' },
+      { name: 'Of no way at all' },
+    ];
+    const doc = today(page([section('pricing', { offers })], priced));
+    expect(Object.values(doc.payWords.ways)).toMatchObject([
+      { name: 'The first' },
+    ]);
+    expect(old(doc)).toEqual([
+      'The second\nAnd its point',
+      'No such way',
+      'Of no way at all',
+    ]);
+  });
+
+  it('mark as best what the checkout marks: the first it lists', () => {
+    const best = (ids: string[], price = priced.price) =>
+      today(
+        page(
+          [
+            section('pricing', {
+              offers: ids.map((id) => ({ id, best: true })),
+            }),
+          ],
+          { price }
+        )
+      ).payWords.best;
+    expect(best([`tier:${TIER}`, 'subscription-annual'])).toBe(
+      'subscription-annual'
+    );
+    // One that isn't sold is marked for nobody, and only kept.
+    const once = { ...priced.price, monthly: null, yearly: null };
+    expect(best(['subscription-annual', `tier:${TIER}`], once)).toBe(
+      `tier:${TIER}`
+    );
+    expect(best(['subscription-annual'], once)).toBe('subscription-annual');
+    expect(best([])).toBeNull();
+  });
+
+  it('have an older page’s note, and what it said above a price', () => {
+    // With what stood above it, and its full stop, one letter too many.
+    const long = 'x'.repeat(140 - 'For long. '.length + 1);
+    const doc = today(
+      page(
+        [
+          section('invite', {
+            priceNote: 'Leave whenever you like',
+            offers: [
+              { ...own, who: 'For the tired' },
+              { id: 'subscription-monthly', who: 'Unsure?' },
+              { id: 'subscription-annual', who: 'For long', blurb: long },
+            ],
+          }),
+        ],
+        priced
+      )
+    );
+    expect(doc.payWords).toMatchObject({
+      note: 'Leave whenever you like',
+      ways: {
+        purchase: { line: 'For the tired. All of it' },
+        'subscription-monthly': { line: 'Unsure?' },
+        'subscription-annual': { line: long },
+      },
+    });
+    expect(old(doc)).toEqual(['For long']);
+    // By its older name the checkout never says it.
+    const risk = today(
+      page([section('invite', { risk: 'Leave whenever' })], priced)
+    );
+    expect(risk.payWords.note).toBe('');
+    expect(old(risk)).toEqual(['Leave whenever']);
+  });
+
+  it('stay hidden where their part was', () => {
+    const offers = [{ ...own, who: 'For the tired', best: true }];
+    const doc = today(
+      page(
+        [section('invite', { offers, priceNote: 'Leave whenever' }, false)],
+        priced
+      )
+    );
+    expect(doc.payWords).toEqual({ ways: {}, best: null, note: '' });
+    expect(old(doc).join('\n').split('\n').sort()).toEqual(
+      [
+        'A letter',
+        'A map',
+        'All of it',
+        'For the tired',
+        'Leave whenever',
+        'Walk it with me',
+      ].sort()
+    );
   });
 });
 

@@ -160,6 +160,7 @@ export type {
   PortalNeed,
   PortalOldWords,
   PortalPart,
+  PortalPayWords,
   PortalPeople,
   PortalPicture,
   PortalPictureKept,

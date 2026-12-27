@@ -61,6 +61,18 @@ const full = (): PortalDoc => ({
   searchWords: { title: '', line: '' },
   stages: [stage(), stage(OTHER, [])],
   price: { once: 3, monthly: null, yearly: 0, memberships: [ID] },
+  payWords: {
+    ways: {
+      purchase: {
+        name: 'Walk it with me',
+        line: 'All of it',
+        points: ['A map'],
+      },
+      [`tier:${OTHER}`]: { name: '', line: '', points: [] },
+    },
+    best: `tier:${OTHER}`,
+    note: 'Begin whenever you like',
+  },
   ours: ['You start strong, then life gets in the way.'],
   oldWords: [{ part: 'text', title: true, text: 'Before you begin' }],
 });
@@ -69,6 +81,20 @@ const refused = (change: Partial<PortalDoc>): boolean =>
   !portalDocSchema.safeParse({ ...full(), ...change }).success;
 
 describe('a portal document', () => {
+  it('has words only for a way that the checkout could have', () => {
+    const { payWords } = full();
+    const way = { name: 'A', line: '', points: [] };
+    for (const id of ['', 'gift', 'tier:gold', 'purchase '])
+      expect(
+        refused({
+          payWords: { ...payWords, ways: Object.fromEntries([[id, way]]) },
+        }),
+        id
+      ).toBe(true);
+    expect(refused({ payWords: { ...payWords, best: 'gift' } })).toBe(true);
+    expect(refused({ payWords: { ...payWords, best: null } })).toBe(false);
+  });
+
   it('comes back exactly as it was typed', () => {
     expect(portalDocSchema.parse(full())).toEqual(full());
   });

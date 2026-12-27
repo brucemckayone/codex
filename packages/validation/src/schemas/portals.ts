@@ -84,6 +84,31 @@ const stageSchema = z
 const fewWithin = (max: number) => (record: Record<string, unknown>) =>
   Object.keys(record).length <= max;
 
+/** The checkout's own ids for the ways to pay (`offer-paths.ts`, in the web). */
+export const PORTAL_PAY_WAY =
+  /^(?:purchase|subscription-(?:monthly|annual)|tier:[0-9a-f-]{36})$/;
+const payWaySchema = z.string().regex(PORTAL_PAY_WAY);
+
+const payWordsSchema = z
+  .object({
+    ways: z
+      .record(
+        payWaySchema,
+        z
+          .object({
+            name: textSchema,
+            line: textSchema,
+            points: z.array(textSchema).max(LIST_MAX),
+          })
+          .strict()
+      )
+      // One that is gone keeps its words, so there can be more than are sold.
+      .refine(fewWithin(300), 'Too many ways to pay'),
+    best: payWaySchema.nullable(),
+    note: textSchema,
+  })
+  .strict();
+
 export const portalDocSchema = z
   .object({
     title: z.string().max(500),
@@ -141,6 +166,7 @@ export const portalDocSchema = z
         memberships: z.array(uuidSchema).max(100),
       })
       .strict(),
+    payWords: payWordsSchema,
     ours: z.array(textSchema).max(200),
     oldWords: z
       .array(
