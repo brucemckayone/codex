@@ -283,15 +283,17 @@ export class PortalMakerService extends BaseService {
               ? `“${holder.title}” has this address already`
               : `“${holder.title}” had this address, and links to it still lead there`
           );
-        await keepPublicAddresses(tx, organizationId, portal.id, page, {
-          slug,
-          status: page.status,
-        });
         await tx
           .update(landingPages)
           .set({ slug })
           .where(eq(landingPages.id, page.id));
+        // Before the addresses: today's builder, publishing a second page, has
+        // the course already when it writes down this one's.
         await tx.update(courses).set({ slug }).where(eq(courses.id, portal.id));
+        await keepPublicAddresses(tx, organizationId, portal.id, page, {
+          slug,
+          status: page.status,
+        });
         return { slug };
       });
     } catch (error) {

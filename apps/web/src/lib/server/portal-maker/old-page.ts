@@ -337,8 +337,11 @@ export function documentOfOldPage(
         ? left.map((text) => ({ part: 'pricing', title: false, text }))
         : []),
     ])
-    // Said beside the price still, so it is no old word.
-    .filter(({ part, text }) => part !== 'pricing' || text !== payWords.note);
+    // Said beside the price still, so it is no old word. Today's page has a
+    // long one cut short.
+    .filter(
+      ({ part, text }) => part !== 'pricing' || !payWords.note.startsWith(text)
+    );
   // What the course says for itself, where its page says something else.
   const known = new Set(doc.oldWords.map(({ text }) => text));
   known.add(old.title.trim());

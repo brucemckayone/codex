@@ -266,7 +266,9 @@ describe('a refusal', () => {
     const message = 'Use small letters, numbers and single hyphens';
     answers([
       400,
-      refusal('Invalid request data', [{ path: 'slug', message }]),
+      refusal('Invalid request data', {
+        details: [{ path: 'body.slug', message }],
+      }),
     ]);
     expect(await maker.changePortalAddress({ id, slug: 'Salt!' })).toEqual({
       ok: false,

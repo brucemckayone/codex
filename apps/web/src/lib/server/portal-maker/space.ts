@@ -45,10 +45,11 @@ const isRefusal = (cause: unknown): cause is ApiError =>
 
 /**
  * What a worker's schema refuses has one heading for all of it ("Invalid
- * request data"), and says what is wrong in its details.
+ * request data"), and says what is wrong in a list among its details.
  */
 function wordsOf({ details, message }: ApiError): string {
-  const [first] = Array.isArray(details) ? details : [];
+  const faults = (details as { details?: unknown } | undefined)?.details;
+  const [first] = Array.isArray(faults) ? faults : [];
   return typeof first?.message === 'string' ? first.message : message;
 }
 

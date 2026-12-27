@@ -184,15 +184,16 @@ export async function discardDraft(
 
 /**
  * While nothing is written here, today's builder may make another page of this
- * course its portal, and it holds that page and not this one. Both hold the
- * course: whichever comes second waits, and then sees what the first did.
+ * course its portal, and it holds that page and not this one. So both take the
+ * draft's own lock: whichever comes second waits, and then sees what the first
+ * did.
  */
 async function stillItsPage(
   tx: Tx,
   organizationId: string,
   { id, page }: FoundPortal
 ): Promise<void> {
-  await holdCourse(tx, id);
+  await lockDraft(tx, id);
   const now = await findPortal(tx, organizationId, id);
   if (now?.page.id !== page.id)
     throw new ConflictError(
@@ -200,12 +201,15 @@ async function stillItsPage(
     );
 }
 
-const holdCourse = (tx: Tx, id: string) =>
-  tx
-    .select({ id: courses.id })
-    .from(courses)
-    .where(eq(courses.id, id))
-    .for('no key update');
+/**
+ * Until the transaction ends. A lock with a name, for there may be no draft to
+ * hold yet, and holding the course would meet a creator who leaves: that takes
+ * the courses first, and then their pages.
+ */
+const lockDraft = (tx: Tx, courseId: string) =>
+  tx.execute(
+    sql`SELECT pg_advisory_xact_lock(hashtext(${`portal-draft:${courseId}`}))`
+  );
 
 /**
  * For today's builder, round a write that can make another page the portal of
@@ -218,7 +222,7 @@ export async function draftStaysWithItsPage<T>(
   courseId: string,
   write: () => Promise<T>
 ): Promise<T> {
-  await holdCourse(tx, courseId);
+  await lockDraft(tx, courseId);
   const [draft] = await tx
     .select({ courseId: portalDrafts.courseId })
     .from(portalDrafts)

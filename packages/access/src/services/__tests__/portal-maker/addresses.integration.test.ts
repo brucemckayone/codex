@@ -8,7 +8,7 @@ import {
 import { eq } from 'drizzle-orm';
 import { afterAll, afterEach, beforeEach, expect, it } from 'vitest';
 import { CourseJourneyService } from '../../course-journey-service';
-import { makerOn } from '../helpers/portal-maker';
+import { makerOn, meanwhile } from '../helpers/portal-maker';
 
 const db = setupTestDatabase();
 const maker = makerOn(db);
@@ -46,6 +46,28 @@ it('moves a public portal, and links to the old address lead on', async () => {
   await move(world.portal('live'), old);
   expect(await answers(old)).toBe(true);
   expect(await leadsTo('bone-deep')).toEqual({ slug: old });
+});
+
+it('doesn’t meet a second page that is published at that moment', async () => {
+  const id = world.portal('live');
+  const old = world.slug('portal-live');
+  // As today's builder does: the course first, and then its page's address.
+  const moved = await meanwhile(
+    db,
+    (tx) =>
+      tx
+        .update(courses)
+        .set({ updatedAt: new Date() })
+        .where(eq(courses.id, id)),
+    () => move(id, 'bone-deep'),
+    (tx) =>
+      tx
+        .insert(portalAddresses)
+        .values({ organizationId: world.orgId, slug: old, courseId: id })
+        .onConflictDoNothing()
+  );
+  expect(moved).toEqual({ slug: 'bone-deep' });
+  expect(await leadsTo(old)).toEqual({ slug: 'bone-deep' });
 });
 
 it('leaves nothing behind for one nobody has seen', async () => {

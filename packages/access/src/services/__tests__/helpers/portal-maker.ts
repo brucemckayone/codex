@@ -38,3 +38,25 @@ export const stageOf = (
   practices: pieces.map((content) => ({ content, tryIt: false })),
   ...over,
 });
+
+export type TestTx = Parameters<Parameters<Database['transaction']>[0]>[0];
+/**
+ * What `then` comes to, or what it is refused with, when it begins while what
+ * `first` wrote is not there for anybody to see yet. `last` is what the first
+ * does before it ends, with the other under way.
+ */
+export async function meanwhile(
+  db: Database,
+  first: (tx: TestTx) => Promise<unknown>,
+  then: () => Promise<unknown>,
+  last?: (tx: TestTx) => Promise<unknown>
+): Promise<unknown> {
+  let other: Promise<unknown> = Promise.resolve();
+  await db.transaction(async (tx) => {
+    await first(tx);
+    other = then().catch((error) => error);
+    await new Promise((resolve) => setTimeout(resolve, 500));
+    await last?.(tx);
+  });
+  return other;
+}

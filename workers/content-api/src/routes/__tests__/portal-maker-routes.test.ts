@@ -357,6 +357,26 @@ it('nothing that isn’t a document reaches the draft', async () => {
   expect(spies.maker.save).not.toHaveBeenCalled();
 });
 
+it('an address that can’t be one says what is wrong, where the web looks for it', async () => {
+  const res = await send('PUT', at(`/${PORTAL}/address`), {
+    body: { slug: 'Salt!' },
+  });
+  expect(res.status).toBe(400);
+  // `kept`, in the web's `portal-maker/space.ts`, reads this very place.
+  expect(await res.json()).toMatchObject({
+    error: {
+      details: {
+        details: [
+          {
+            path: 'body.slug',
+            message: 'Use small letters, numbers and single hyphens',
+          },
+        ],
+      },
+    },
+  });
+});
+
 it('an address that is taken says whose it is, and cards are asked for again', async () => {
   const version = () =>
     env.CACHE_KV?.get(`cache:version:org:${SPACE}:journeys`);

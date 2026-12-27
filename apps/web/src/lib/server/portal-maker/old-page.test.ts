@@ -455,10 +455,30 @@ describe('the words for the ways to pay', () => {
     );
     expect(risk.payWords.note).toBe('');
     expect(old(risk)).toEqual(['Leave whenever']);
+    // A long one is whole, and only once. Where both stand, the other is kept.
+    const priceNote = 'Leave whenever you like. '.repeat(8).trim();
+    const both = today(
+      page([section('invite', { priceNote, risk: 'No risk' })], priced)
+    );
+    expect(both.payWords.note).toBe(priceNote);
+    expect(old(both)).toEqual(['No risk']);
+  });
+
+  it('are kept whole where there are more points than a document holds', () => {
+    const bullets = Array.from({ length: 61 }, (_, at) => `Point ${at + 1}`);
+    const doc = today(
+      page([section('pricing', { offers: [{ ...own, bullets }] })], priced)
+    );
+    expect(doc.payWords.ways.purchase?.points).toHaveLength(60);
+    expect(old(doc)).toEqual(['Point 61']);
+    expect(portalDocSchema.safeParse(doc).error).toBeUndefined();
   });
 
   it('stay hidden where their part was', () => {
-    const offers = [{ ...own, who: 'For the tired', best: true }];
+    const offers = [
+      { ...own, who: 'For the tired', best: true },
+      { name: 'Of no way at all' },
+    ];
     const doc = today(
       page(
         [section('invite', { offers, priceNote: 'Leave whenever' }, false)],
@@ -473,6 +493,7 @@ describe('the words for the ways to pay', () => {
         'All of it',
         'For the tired',
         'Leave whenever',
+        'Of no way at all',
         'Walk it with me',
       ].sort()
     );

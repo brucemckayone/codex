@@ -30,7 +30,14 @@ import {
 import { CourseJourneyService } from '../../course-journey-service';
 import { draftStaysWithItsPage, saveDraft } from '../../portal-maker/drafts';
 import { holdPortal } from '../../portal-maker/find';
-import { docOf, makerOn, PICTURES, stageOf } from '../helpers/portal-maker';
+import {
+  docOf,
+  makerOn,
+  meanwhile,
+  PICTURES,
+  stageOf,
+  type TestTx,
+} from '../helpers/portal-maker';
 
 const db = setupTestDatabase();
 const maker = makerOn(db);
@@ -66,28 +73,11 @@ const duplicate = async (name: Portal) =>
     )
   ).id;
 
-type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
-const putUp = (tx: Tx, pageId: string) =>
+const putUp = (tx: TestTx, pageId: string) =>
   tx
     .update(landingPages)
     .set({ status: 'published', publishedAt: new Date() })
     .where(eq(landingPages.id, pageId));
-/**
- * What `then` comes to, or what it is refused with, when it begins while what
- * `first` wrote is not there for anybody to see yet.
- */
-async function meanwhile(
-  first: (tx: Tx) => Promise<unknown>,
-  then: () => Promise<unknown>
-): Promise<unknown> {
-  let other: Promise<unknown> = Promise.resolve();
-  await db.transaction(async (tx) => {
-    await first(tx);
-    other = then().catch((error) => error);
-    await new Promise((resolve) => setTimeout(resolve, 500));
-  });
-  return other;
-}
 
 describe('a new portal', () => {
   it('has its name and nothing else, and nobody can see it', async () => {
@@ -281,6 +271,26 @@ describe('a save', () => {
     );
   });
 
+  it('doesn’t meet a creator who leaves at that moment', async () => {
+    const id = world.portal('live');
+    // As their leaving does: the course first, and then its page.
+    const saved = await meanwhile(
+      db,
+      (tx) =>
+        tx
+          .update(courses)
+          .set({ offSaleAt: new Date() })
+          .where(eq(courses.id, id)),
+      () => save(id, 0),
+      (tx) =>
+        tx
+          .update(landingPages)
+          .set({ updatedAt: new Date() })
+          .where(eq(landingPages.id, world.id('page live')))
+    );
+    expect(saved).toMatchObject({ rev: 1 });
+  });
+
   it('stands when the clean-up can’t be told what it let go of', async () => {
     const wait = vi.fn(async () => {
       throw new Error('down');
@@ -393,6 +403,7 @@ describe('a second page of one course', () => {
   it('isn’t split off while it is being published', async () => {
     const copy = await duplicate('live');
     const saved = await meanwhile(
+      db,
       (tx) => putUp(tx, copy),
       () => save(copy, 0)
     );
@@ -470,6 +481,7 @@ describe('today’s builder, beside a draft', () => {
   it('is waited for when it puts another page in this one’s place', async () => {
     const second = await twoPages();
     const saved = await meanwhile(
+      db,
       (tx) =>
         draftStaysWithItsPage(tx, world.orgId, id(), () => putUp(tx, second)),
       () => save(id(), 0)
@@ -481,6 +493,7 @@ describe('today’s builder, beside a draft', () => {
   it('waits for a first save, and is refused then', async () => {
     const second = await twoPages();
     const published = await meanwhile(
+      db,
       async (tx) => {
         const portal = await holdPortal(tx, world.orgId, id());
         if (!portal) throw new Error('no portal');

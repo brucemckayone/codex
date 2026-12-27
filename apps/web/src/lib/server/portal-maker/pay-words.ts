@@ -11,6 +11,8 @@ import { findInviteSection } from '$lib/page-builder/offer-paths';
 
 /** As long as today's builder lets the line of a way be. */
 const LINE = 140;
+/** As many as a document holds. That builder stops at six. */
+const POINTS = 60;
 
 const text = (value: unknown): string =>
   typeof value === 'string' ? value.trim() : '';
@@ -18,6 +20,17 @@ const isObject = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
 const objectsIn = (value: unknown) =>
   Array.isArray(value) ? value.filter(isObject) : [];
+
+const pointsOf = ({ bullets }: Record<string, unknown>) =>
+  (Array.isArray(bullets) ? bullets : []).map(text).filter(Boolean);
+/** All that an entry says, in the order the checkout says it. */
+const textsOf = (entry: Record<string, unknown>) =>
+  [
+    text(entry.name),
+    text(entry.who),
+    text(entry.blurb),
+    ...pointsOf(entry),
+  ].filter(Boolean);
 
 export interface PayWordsRead {
   payWords: PortalPayWords;
@@ -39,17 +52,11 @@ export function payWordsOf(old: OldPortalPage): PayWordsRead {
     const words = {
       name: text(entry.name),
       line: text(entry.blurb),
-      points: (Array.isArray(entry.bullets) ? entry.bullets : [])
-        .map(text)
-        .filter(Boolean),
+      points: pointsOf(entry),
     };
     // Of two for one way the checkout says the first, whatever it holds.
     if (!PORTAL_PAY_WAY.test(id) || seen.has(id)) {
-      left.push(
-        [words.name, who, words.line, ...words.points]
-          .filter(Boolean)
-          .join('\n')
-      );
+      left.push(textsOf(entry).join('\n'));
       continue;
     }
     seen.add(id);
@@ -58,15 +65,20 @@ export function payWordsOf(old: OldPortalPage): PayWordsRead {
     const both = who && words.line ? `${sentence(who)} ${words.line}` : who;
     if (both && both.length <= LINE) words.line = both;
     else if (who) left.push(who);
+    left.push(words.points.splice(POINTS).join('\n'));
     if (words.name || words.line || words.points.length > 0)
       ways.set(id, words);
   }
-  // The same line of a section that nobody sees: today's builder drops it.
-  for (const section of sections)
-    if (section !== shown && ['invite', 'pricing'].includes(section.type))
-      left.push(
-        ...objectsIn(section.props?.offers).map(({ who }) => text(who))
-      );
+  for (const section of sections) {
+    if (section.type !== 'invite') continue;
+    // What reading an older page as one of today's leaves out: that same line,
+    // an entry of no way at all, and one of its two notes when it has both.
+    for (const entry of section === shown
+      ? []
+      : objectsIn(section.props?.offers))
+      left.push(text(entry.id) ? text(entry.who) : textsOf(entry).join('\n'));
+    if (text(section.props?.priceNote)) left.push(text(section.props?.risk));
+  }
 
   const noted = sections.find(
     ({ type, enabled }) => type === 'invite' && enabled !== false
