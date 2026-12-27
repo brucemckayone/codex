@@ -280,7 +280,7 @@ function portalSays(portal: FrontPortal, plans: boolean): string {
   const how =
     portal.priceCents != null
       ? `${m.drawn_how_keep({ price: formatPriceSaid(portal.priceCents) })}.`
-      : plans
+      : plans && portal.onPlan
         ? `${m.drawn_how_member()}.`
         : '';
   return [holds, how].filter(Boolean).join(' ');

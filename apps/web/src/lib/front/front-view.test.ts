@@ -45,6 +45,7 @@ const portal = (id: string, over: Partial<FrontPortal> = {}): FrontPortal => ({
   stages: 3,
   practices: 9,
   priceCents: null,
+  onPlan: true,
   featured: false,
   ...over,
 });

@@ -602,11 +602,24 @@ describe('journeyToCard: a portal to discover', () => {
 
   test('no price: the membership line, coloured members', () => {
     const card = journeyToCard(
-      journeyViewEntry(view({ priceCents: null }), '/j')
+      journeyViewEntry(
+        view({ priceCents: null, includedInTierIds: ['plan-1'] }),
+        '/j'
+      )
     );
     expect(card.price).toBe('Membership');
     expect(card.badge).toEqual({ label: 'Membership' });
     expect(card.access).toBe('members');
+  });
+
+  test('no price and in no plan: neither line, badge nor price', () => {
+    const card = journeyToCard(
+      journeyViewEntry(view({ priceCents: null, includedInTierIds: [] }), '/j')
+    );
+    expect(card.price).toBeNull();
+    expect(card.badge).toBeNull();
+    expect(card.note).toBeNull();
+    expect(card.access).toBeUndefined();
   });
 
   test('an editorial kicker stands in for a missing tagline', () => {
