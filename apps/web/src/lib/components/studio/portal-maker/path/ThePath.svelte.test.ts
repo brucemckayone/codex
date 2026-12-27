@@ -61,6 +61,7 @@ const named = (over: Partial<PortalPieceNamed> = {}): PortalPieceNamed => ({
   picture: null,
   published: true,
   leavesLibrary: false,
+  portalsOnly: false,
   gone: false,
   ...over,
 });
@@ -72,6 +73,7 @@ const piece = (id: string, over: Partial<PortalPiece> = {}): PortalPiece => ({
   picture: null,
   published: true,
   free: false,
+  portalsOnly: false,
   inPortals: [],
   ...over,
 });
@@ -130,6 +132,7 @@ function show(
       payoutsReady: true,
       fee: null,
       from: 'maker',
+      films: {},
       oldParts: null,
       ...over,
     },

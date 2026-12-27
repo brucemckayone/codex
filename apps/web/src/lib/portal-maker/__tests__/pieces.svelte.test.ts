@@ -18,6 +18,7 @@ const piece = (over: Partial<PortalPiece> = {}): PortalPiece => ({
   picture: null,
   published: false,
   free: false,
+  portalsOnly: false,
   inPortals: [],
   ...over,
 });
@@ -73,6 +74,7 @@ describe('a piece', () => {
     expect(pieces.named.a).toMatchObject({
       published: true,
       leavesLibrary: false,
+      portalsOnly: false,
     });
     expect(pieces.isPublishing('a')).toBe(false);
   });

@@ -37,6 +37,7 @@ const piece = {
   picture: null,
   published: true,
   leavesLibrary: false,
+  portalsOnly: false,
   gone: false,
 };
 const opened = (over: Partial<OpenPortal> = {}): OpenPortal => ({
@@ -55,6 +56,7 @@ const opened = (over: Partial<OpenPortal> = {}): OpenPortal => ({
   payoutsReady: true,
   fee: null,
   from: 'maker',
+  films: {},
   oldParts: null,
   ...over,
 });
@@ -189,6 +191,7 @@ describe('its pieces', () => {
     picture: null,
     published: true,
     free: false,
+    portalsOnly: false,
     inPortals: [],
   };
   const titles = ({ shown }: Maker) =>

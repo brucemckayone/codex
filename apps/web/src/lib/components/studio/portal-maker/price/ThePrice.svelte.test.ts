@@ -72,6 +72,7 @@ function show(
       payoutsReady: true,
       fee: { percent: 1000, least: 25 },
       from: 'maker',
+      films: {},
       oldParts: null,
       ...over,
     },

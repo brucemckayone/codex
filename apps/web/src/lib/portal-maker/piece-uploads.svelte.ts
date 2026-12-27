@@ -118,6 +118,8 @@ export function createUploader(deps: UploadDeps) {
           picture: null,
           published: false,
           free: false,
+          // It was closed above, before anybody could see it.
+          portalsOnly: true,
           inPortals: [],
         } satisfies PortalPiece);
       } else if (asked !== of) {

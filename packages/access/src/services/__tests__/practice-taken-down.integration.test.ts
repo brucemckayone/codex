@@ -229,7 +229,7 @@ describe('a practice for followers that is out', () => {
   it.each([
     ['on offer', 'followers_only', 'a follow opens it'],
     ['taken down', 'purchase_dispute', 'only the portal would'],
-  ] as const)('%s, and the portal in dispute: says %s, for %s', async (state, reason) => {
+  ] as const)('%s, and the portal in dispute: says %s, for %s', async (state, reason, _why) => {
     const film = await out();
     if (state === 'taken down') {
       await db

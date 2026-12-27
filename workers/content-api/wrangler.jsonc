@@ -71,6 +71,14 @@
         "limit": 100,
         "period": 60
       }
+    },
+    {
+      "name": "RATE_LIMIT_WEB",
+      "namespace_id": "1024",
+      "simple": {
+        "limit": 300,
+        "period": 60
+      }
     }
   ],
 
@@ -149,6 +157,14 @@
           "namespace_id": "2023",
           "simple": {
             "limit": 100,
+            "period": 60
+          }
+        },
+        {
+          "name": "RATE_LIMIT_WEB",
+          "namespace_id": "2024",
+          "simple": {
+            "limit": 300,
             "period": 60
           }
         }
@@ -236,6 +252,14 @@
           "namespace_id": "3023",
           "simple": {
             "limit": 100,
+            "period": 60
+          }
+        },
+        {
+          "name": "RATE_LIMIT_WEB",
+          "namespace_id": "3024",
+          "simple": {
+            "limit": 300,
             "period": 60
           }
         }

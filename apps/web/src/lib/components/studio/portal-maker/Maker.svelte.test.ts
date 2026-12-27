@@ -72,6 +72,7 @@ function show(over: Partial<OpenPortal> = {}, server = {}) {
       payoutsReady: true,
       fee: null,
       from: 'maker',
+      films: {},
       oldParts: null,
       ...over,
     },

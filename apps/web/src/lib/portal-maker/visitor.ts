@@ -186,6 +186,18 @@ function stagesOf(doc: PortalDoc, around: Around): JourneyStageView[] {
   }));
 }
 
+/** The creator's own words for the ways to pay, as the checkout reads them. */
+function payWordsOf({ payWords: { ways, best } }: PortalDoc) {
+  const ids = new Set([...Object.keys(ways), ...(best ? [best] : [])]);
+  return [...ids].map((id) => {
+    const { name = '', line = '', points = [] } = ways[id] ?? {};
+    return { id, name, blurb: line, bullets: points, best: id === best };
+  });
+}
+
+/** Letters a guide's quote holds. Longer is said as their text. */
+const QUOTE = 240;
+
 export interface VisitorOptions {
   /** Which page will draw it. */
   page: string;
@@ -243,15 +255,13 @@ export function salesInputOf(
     add('instructor', {
       name: w(doc.guide.name),
       role: w(doc.guide.role),
-      quote: w(doc.guide.words),
+      // A drawn page has room for more of them than its quote holds.
+      ...(!today && w(doc.guide.words).length > QUOTE
+        ? { body: w(doc.guide.words) }
+        : { quote: w(doc.guide.words) }),
       ...(today ? { body: own.story, credentials: own.credentials } : {}),
     });
-  if (on('voices'))
-    add('testimonials', {
-      items: doc.voices
-        .filter(({ text }) => w(text).trim())
-        .map(({ text, by }) => ({ quote: text, name: w(by) })),
-    });
+  if (on('voices')) add('testimonials', {});
   if (on('faq'))
     add('faq', {
       items: doc.faq
@@ -260,7 +270,10 @@ export function salesInputOf(
         )
         .map(({ question, answer }) => ({ question, answer })),
     });
-  add('pricing', today ? { heading: own.priceTitle, body: own.priceText } : {});
+  add('pricing', {
+    offers: payWordsOf(doc),
+    ...(today ? { heading: own.priceTitle, body: own.priceText } : {}),
+  });
 
   return {
     sections,
@@ -268,7 +281,11 @@ export function salesInputOf(
       title: doc.title,
       lede: null,
       kicker: null,
-      heroImageUrl: null,
+      // An old page's own first picture, until its creator has chosen.
+      heroImageUrl:
+        today && doc.firstPicture
+          ? (around.pictures[doc.firstPicture.key] ?? null)
+          : null,
       coverImageUrl: cover,
       coverEngraving: coverEngravingAt(cover, doc.cover?.drawn),
       filmsAttached: {
@@ -278,7 +295,18 @@ export function salesInputOf(
       },
     },
     stages: stagesOf(doc, around),
-    testimonials: [],
+    // Whole, as today's page shows them: a section's own items are cut.
+    testimonials: on('voices')
+      ? doc.voices
+          .filter(({ text }) => w(text).trim())
+          .map(({ text, by }, i) => ({
+            id: String(i),
+            quote: text,
+            authorName: w(by),
+            authorContext: null,
+            sortOrder: i,
+          }))
+      : [],
     offer: offerOf(doc, around),
     orgName: around.orgName,
     lettered: today && own.lettered,

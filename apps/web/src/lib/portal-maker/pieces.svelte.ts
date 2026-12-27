@@ -89,6 +89,7 @@ export const namedOf = (piece: PortalPiece): PortalPieceNamed => ({
   picture: piece.picture,
   published: piece.published,
   leavesLibrary: piece.free && piece.published,
+  portalsOnly: piece.portalsOnly,
   gone: false,
 });
 

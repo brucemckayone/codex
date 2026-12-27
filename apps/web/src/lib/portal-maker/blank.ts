@@ -17,10 +17,12 @@ export const blankPortal = (title = ''): PortalDoc => ({
   page: null,
   choices: {},
   cover: null,
+  firstPicture: null,
   film: null,
   searchWords: { title: '', line: '' },
   stages: [],
   price: { once: null, monthly: null, yearly: null, memberships: [] },
+  payWords: { ways: {}, best: null, note: '' },
   ours: [],
   oldWords: [],
 });

@@ -79,7 +79,7 @@ const CONTENT_GRANT_SOURCES: string[] = ['content_purchase', 'grant'];
  * `course_subscription` is STORED (WP-6 writes it in the self-heal helper) — so
  * a live course-subscription grant is read here, not derived. `grant` is manual.
  */
-const COURSE_GRANT_SOURCES: string[] = [
+export const COURSE_GRANT_SOURCES: string[] = [
   'course_purchase',
   'course_subscription',
   'grant',
@@ -135,7 +135,7 @@ function courseStillCoveredBySubscription(): SQL {
  * the access reads `false`; {@link courseGrantHeldByDispute} reads `true`,
  * the grants a dispute holds back.
  */
-function liveGrant(now: Date, disputed = false) {
+export function liveGrant(now: Date, disputed = false) {
   return and(
     isNull(entitlements.revokedAt),
     or(isNull(entitlements.expiresAt), gt(entitlements.expiresAt, now)),
@@ -151,8 +151,12 @@ function liveGrant(now: Date, disputed = false) {
  * {@link liveGrant}.
  */
 function derivedTierGrant(userId: string, now: Date, disputed = false): SQL[] {
+  return [eq(subscriptions.userId, userId), ...membershipOpens(now, disputed)];
+}
+
+/** {@link derivedTierGrant} for anybody: whose subscription opens it now. */
+export function membershipOpens(now: Date, disputed = false): SQL[] {
   return [
-    eq(subscriptions.userId, userId),
     inArray(subscriptions.status, [...ACCESS_GRANTING_SUBSCRIPTION_STATUSES]),
     disputed
       ? isNotNull(subscriptions.disputedAt)

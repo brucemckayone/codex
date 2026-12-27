@@ -27,6 +27,7 @@ const doc = (over: Partial<PortalDoc> = {}): PortalDoc => ({
   page: null,
   choices: {},
   cover: null,
+  firstPicture: null,
   film: null,
   searchWords: { title: '', line: '' },
   stages: [
@@ -41,6 +42,7 @@ const doc = (over: Partial<PortalDoc> = {}): PortalDoc => ({
     { id: 's2', name: '', gloss: '', about: '', picture: null, practices: [] },
   ],
   price: { once: 5000, monthly: 1200, yearly: 12000, memberships: ['t1'] },
+  payWords: { ways: {}, best: null, note: '' },
   ours: [],
   oldWords: [],
   ...over,
@@ -52,6 +54,7 @@ const piece = (over: Partial<PortalPieceNamed> = {}): PortalPieceNamed => ({
   picture: null,
   published: true,
   leavesLibrary: false,
+  portalsOnly: false,
   gone: false,
   ...over,
 });

@@ -110,6 +110,7 @@ import journeyInsightsSrc from '../journey-insights.ts?raw';
 import journeys from '../journeys';
 import journeysSrc from '../journeys.ts?raw';
 import mediaSrc from '../media.ts?raw';
+import portalMakerSrc from '../portal-maker.ts?raw';
 import publicSrc from '../public.ts?raw';
 
 // ─── Fixtures (valid RFC4122 v4 UUIDs so uuidSchema accepts them) ─────────────
@@ -1162,6 +1163,7 @@ const MOUNTED_ROUTE_SOURCES: ReadonlyArray<readonly [string, string]> = [
   ['content-access.ts', contentAccessSrc],
   ['journey-insights.ts', journeyInsightsSrc],
   ['journeys.ts', journeysSrc],
+  ['portal-maker.ts', portalMakerSrc],
   // Worker HMAC routes (Codex-a6ofh.2.8): no session, so no carve-out.
   ['internal.ts', internalSrc],
 ];

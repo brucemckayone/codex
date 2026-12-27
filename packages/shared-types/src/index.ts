@@ -143,6 +143,7 @@ export type {
 } from './membership-billing';
 // The portal maker: its document, and what each request answers
 export type {
+  OldPortalPage,
   OpenPortal,
   PortalChangedElsewhere,
   PortalChoice,
@@ -152,12 +153,14 @@ export type {
   PortalDraftSaved,
   PortalEarnings,
   PortalFee,
+  PortalFilmNamed,
   PortalInside,
   PortalMade,
   PortalMembership,
   PortalNeed,
   PortalOldWords,
   PortalPart,
+  PortalPayWords,
   PortalPeople,
   PortalPicture,
   PortalPictureKept,
@@ -168,6 +171,7 @@ export type {
   PortalState,
   PortalWords,
   PublishedPortal,
+  StoredPortal,
 } from './portals';
 
 // Studio UI filter primitives (lookback windows, etc.)

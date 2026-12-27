@@ -12,6 +12,7 @@ const piece = (id: string): PortalPiece => ({
   picture: null,
   published: true,
   free: false,
+  portalsOnly: false,
   inPortals: [],
 });
 const ids = (from: number, count: number) =>

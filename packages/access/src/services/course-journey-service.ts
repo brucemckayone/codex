@@ -163,12 +163,15 @@ import { onOfferOrKeptBy } from './kept-practices';
 import { pageRevision } from './page-revision';
 import { touchPortalActivity } from './portal-activity';
 import {
-  addressLeadsElsewhere,
+  freeAddress,
   keepAddress,
   keepPublicAddresses,
   movedAddress,
+  slugifyTitle,
+  whoHasAddress,
 } from './portal-addresses';
 import { settleFinishedPortals, unfinishPortals } from './portal-finished';
+import { draftStaysWithItsPage } from './portal-maker/drafts';
 import { onThePath, pageAnswers, portalsOffering } from './portal-path';
 import {
   type PortalPictureTarget,
@@ -2689,69 +2692,6 @@ export class CourseJourneyService extends BaseService {
   };
 
   /**
-   * Resolve a free ORG-UNIQUE slug from `base`, as `base`, `base-2`, `base-3`, …
-   *
-   * Checks BOTH tables that share the org slug-space — `landing_pages` AND
-   * `courses` — among non-deleted rows, because `cascadeCourseFromPage` writes a
-   * page's slug onto its subject course, so a page slug that collides with an
-   * unrelated course would surface as a raw `uq_courses_org_slug` violation on
-   * the first publish rather than as a 409 here.
-   *
-   * ONE helper rather than a loop per write path (review: `createJourney` and
-   * {@link duplicateJourneyPage} both need it): the "-2" convention, the
-   * two-table space and the exhaustion behaviour are a single contract, and two
-   * copies of it would drift the moment a third table joined the space.
-   *
-   * The SELECTs are not locks — the partial-unique indexes are the final arbiter
-   * if two creates race — and on exhaustion this throws rather than falling
-   * through to a colliding insert (review L3).
-   *
-   * MUST run inside the caller's transaction, so the slug it hands back is
-   * checked against the same snapshot the insert lands in.
-   */
-  private async resolveFreeOrgSlug(
-    tx: Parameters<Parameters<typeof this.txDb.transaction>[0]>[0],
-    organizationId: string,
-    base: string
-  ): Promise<string> {
-    for (let n = 1; n < 1000; n++) {
-      const candidate = n === 1 ? base : `${base}-${n}`;
-      const [pageClash] = await tx
-        .select({ id: landingPages.id })
-        .from(landingPages)
-        .where(
-          and(
-            eq(landingPages.organizationId, organizationId),
-            eq(landingPages.slug, candidate),
-            isNull(landingPages.deletedAt)
-          )
-        )
-        .limit(1);
-      const [courseClash] = await tx
-        .select({ id: courses.id })
-        .from(courses)
-        .where(
-          and(
-            eq(courses.organizationId, organizationId),
-            eq(courses.slug, candidate),
-            isNull(courses.deletedAt)
-          )
-        )
-        .limit(1);
-      if (
-        !pageClash &&
-        !courseClash &&
-        !(await addressLeadsElsewhere(tx, organizationId, candidate, null))
-      ) {
-        return candidate;
-      }
-    }
-    throw new ConflictError(
-      'Could not find an available slug for this title — try a different title'
-    );
-  }
-
-  /**
    * Create a new journey/page (as a draft) and return its page id + slug. For a
    * `course` page this is a TWO-ROW create — a `courses` row (the curriculum
    * subject) + a `landing_pages` row bound to it via `subjectType`/`subjectId` —
@@ -2775,7 +2715,7 @@ export class CourseJourneyService extends BaseService {
       const base = slugifyTitle(title);
 
       return await this.txDb.transaction(async (tx) => {
-        const slug = await this.resolveFreeOrgSlug(tx, organizationId, base);
+        const slug = await freeAddress(tx, organizationId, base);
 
         let subjectId: string | null = null;
         if (pageType === 'course') {
@@ -3006,43 +2946,16 @@ export class CourseJourneyService extends BaseService {
         // otherwise a collision with an unrelated course would escape this guard
         // and surface as a raw `uq_courses_org_slug` violation.
         if (nextSlug !== existing.slug) {
-          const [clash] = await tx
-            .select({ id: landingPages.id })
-            .from(landingPages)
-            .where(
-              and(
-                eq(landingPages.organizationId, organizationId),
-                eq(landingPages.slug, nextSlug),
-                isNull(landingPages.deletedAt)
-              )
-            )
-            .limit(1);
-          if (clash && clash.id !== record.id) {
-            throw new ConflictError(`The slug "${nextSlug}" is already in use`);
-          }
-
-          const [courseClash] = await tx
-            .select({ id: courses.id })
-            .from(courses)
-            .where(
-              and(
-                eq(courses.organizationId, organizationId),
-                eq(courses.slug, nextSlug),
-                isNull(courses.deletedAt)
-              )
-            )
-            .limit(1);
-          if (
-            (courseClash && courseClash.id !== subjectCourseId) ||
-            (await addressLeadsElsewhere(
-              tx,
-              organizationId,
-              nextSlug,
-              subjectCourseId
-            ))
-          ) {
-            throw new ConflictError(`The slug "${nextSlug}" is already in use`);
-          }
+          const holder = await whoHasAddress(tx, organizationId, nextSlug, {
+            pageId: record.id,
+            courseId: subjectCourseId,
+          });
+          if (holder)
+            throw new ConflictError(
+              holder.now
+                ? `The slug "${nextSlug}" is already in use`
+                : `The slug "${nextSlug}" is already in use: links to it still lead to “${holder.title}”`
+            );
         }
         if (subjectCourseId) {
           await keepPublicAddresses(
@@ -3058,36 +2971,46 @@ export class CourseJourneyService extends BaseService {
         const nowPublishedAt =
           publishing && !existing.publishedAt ? new Date() : undefined;
 
-        const [saved] = await tx
-          .update(landingPages)
-          .set({
-            title: record.title,
-            slug: nextSlug,
-            status,
-            sections: record.sections,
-            brandOverrides: record.brandOverrides,
-            ...(record.design ? { design: record.design } : {}),
-            ...(record.seo ? { seo: record.seo } : {}),
-            ...(nowPublishedAt ? { publishedAt: nowPublishedAt } : {}),
-            ...(legacySnapshot ? { legacySnapshot } : {}),
-          })
-          .where(
-            and(
-              eq(landingPages.id, record.id),
-              eq(landingPages.organizationId, organizationId)
+        const write = () =>
+          tx
+            .update(landingPages)
+            .set({
+              title: record.title,
+              slug: nextSlug,
+              status,
+              sections: record.sections,
+              brandOverrides: record.brandOverrides,
+              ...(record.design ? { design: record.design } : {}),
+              ...(record.seo ? { seo: record.seo } : {}),
+              ...(nowPublishedAt ? { publishedAt: nowPublishedAt } : {}),
+              ...(legacySnapshot ? { legacySnapshot } : {}),
+            })
+            .where(
+              and(
+                eq(landingPages.id, record.id),
+                eq(landingPages.organizationId, organizationId)
+              )
             )
-          )
-          // The row as stored, not as sent: the revision the next read
-          // computes is of the stored columns (a `design` left alone, say).
-          .returning({
-            slug: landingPages.slug,
-            title: landingPages.title,
-            status: landingPages.status,
-            brandOverrides: landingPages.brandOverrides,
-            sections: landingPages.sections,
-            design: landingPages.design,
-            seo: landingPages.seo,
-          });
+            // The row as stored, not as sent: the revision the next read
+            // computes is of the stored columns (a `design` left alone, say).
+            .returning({
+              slug: landingPages.slug,
+              title: landingPages.title,
+              status: landingPages.status,
+              brandOverrides: landingPages.brandOverrides,
+              sections: landingPages.sections,
+              design: landingPages.design,
+              seo: landingPages.seo,
+            });
+        const [saved] =
+          subjectCourseId && status !== existing.status
+            ? await draftStaysWithItsPage(
+                tx,
+                organizationId,
+                subjectCourseId,
+                write
+              )
+            : await write();
         if (!saved) {
           throw new NotFoundError('Journey page not found');
         }
@@ -3776,7 +3699,7 @@ export class CourseJourneyService extends BaseService {
    * would put two cards in the same rail.
    *
    * The SLUG is derived from the copy's title and VERIFIED FREE through
-   * {@link resolveFreeOrgSlug} — "-copy" is not assumed to be available, and the
+   * `freeAddress` — "-copy" is not assumed to be available, and the
    * org slug-space spans `landing_pages` AND `courses`. All of it runs in ONE
    * transaction so a half-duplicated page cannot exist.
    *
@@ -3824,11 +3747,7 @@ export class CourseJourneyService extends BaseService {
         // suffix is applied and then bounded, rather than allowed to make a
         // freshly-duplicated page unsaveable in the builder.
         const title = `${source.title} (copy)`.slice(0, 500);
-        const slug = await this.resolveFreeOrgSlug(
-          tx,
-          organizationId,
-          slugifyTitle(title)
-        );
+        const slug = await freeAddress(tx, organizationId, slugifyTitle(title));
 
         const sections = ((source.sections as PageSection[]) ?? []).map(
           (section) => ({ ...section, id: crypto.randomUUID() })
@@ -3916,6 +3835,8 @@ export class CourseJourneyService extends BaseService {
           .select({
             id: landingPages.id,
             status: landingPages.status,
+            subjectType: landingPages.subjectType,
+            subjectId: landingPages.subjectId,
           })
           .from(landingPages)
           .where(
@@ -3938,15 +3859,24 @@ export class CourseJourneyService extends BaseService {
           );
         }
 
-        await tx
-          .update(landingPages)
-          .set({ deletedAt: new Date() })
-          .where(
-            and(
-              eq(landingPages.id, pageId),
-              eq(landingPages.organizationId, organizationId)
+        const remove = () =>
+          tx
+            .update(landingPages)
+            .set({ deletedAt: new Date() })
+            .where(
+              and(
+                eq(landingPages.id, pageId),
+                eq(landingPages.organizationId, organizationId)
+              )
+            );
+        await (existing.subjectType === 'course' && existing.subjectId
+          ? draftStaysWithItsPage(
+              tx,
+              organizationId,
+              existing.subjectId,
+              remove
             )
-          );
+          : remove());
       });
     } catch (error) {
       this.handleError(error, 'deleteJourneyPage');
@@ -6083,21 +6013,6 @@ export class CourseJourneyService extends BaseService {
       },
     };
   }
-}
-
-/**
- * Slugify a title → a URL-safe, org-unique-able base (lowercase, alnum, single
- * dashes, no leading/trailing dash). Mirrors the FE `createJourneyMock` slug rule
- * so builder behaviour is unchanged; the empty case falls back to `'untitled'`.
- */
-function slugifyTitle(title: string): string {
-  return (
-    title
-      .toLowerCase()
-      .trim()
-      .replace(/[^a-z0-9]+/g, '-')
-      .replace(/^-+|-+$/g, '') || 'untitled'
-  );
 }
 
 /**

@@ -82,7 +82,9 @@ describe('a practice taken out of a portal', () => {
     expect(readers.length).toBeGreaterThan(5);
     const silent = readers.filter(
       ({ text }) =>
-        !/\bremovedAt\b|\bremoved_at\b|\bmembershipStillOpens\(/.test(text)
+        !/\bremovedAt\b|\bremoved_at\b|\bmembership(?:StillOpens|Opens)\(/.test(
+          text
+        )
     );
     expect(silent.map(({ file }) => file)).toEqual([]);
   });

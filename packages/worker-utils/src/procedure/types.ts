@@ -15,6 +15,7 @@ import type {
   CourseJourneyService,
   EntitlementsService,
   PlanAccessService,
+  PortalMakerService,
 } from '@codex/access';
 import type {
   AdminAnalyticsService,
@@ -228,6 +229,11 @@ export interface ServiceRegistry {
    * `requireOrgManagement`; the service re-scopes the course to the managed org.
    */
   courseInsights: CourseInsightsService;
+  /**
+   * The portal maker: a space's portals, and the draft of each. Every method
+   * takes the space from the session (`requireOrgManagement`).
+   */
+  portalMaker: PortalMakerService;
 
   // Media & Processing domain
   transcoding: TranscodingService;

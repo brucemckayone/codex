@@ -80,6 +80,7 @@ function make(doc: Partial<PortalDoc>, org: object, server: object = {}) {
       payoutsReady: true,
       fee: null,
       from: 'maker',
+      films: {},
       oldParts: null,
     } satisfies OpenPortal,
     org as never,
