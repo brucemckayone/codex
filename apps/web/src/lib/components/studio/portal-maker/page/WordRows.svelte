@@ -66,7 +66,7 @@
   }
 </script>
 
-<div bind:this={root}>
+<div class="lines" bind:this={root}>
   <SortableRows
     count={rows.length}
     max={most}
@@ -98,6 +98,10 @@
 </div>
 
 <style>
+  .lines :global(.rows__add) {
+    min-block-size: var(--space-11);
+  }
+
   .row {
     display: grid;
     gap: var(--space-3);
