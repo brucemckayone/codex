@@ -1,0 +1,183 @@
+/** What is said before a publish: what is missing, what is there, and what is worth a look. */
+import type { PortalDoc, PortalPieceNamed } from '@codex/shared-types';
+import { describe, expect, it } from 'vitest';
+import { blankPortal } from '../blank';
+import { hasAlready, missingOf, worthALook } from '../checks';
+import { freshStage } from '../path';
+
+const piece = (
+  title: string,
+  over: Partial<PortalPieceNamed> = {}
+): PortalPieceNamed => ({
+  title,
+  kind: 'audio',
+  minutes: 4,
+  picture: null,
+  published: true,
+  leavesLibrary: false,
+  portalsOnly: false,
+  gone: false,
+  ...over,
+});
+const stage = (id: string, name: string, ...pieces: string[]) => ({
+  ...freshStage(name),
+  id,
+  practices: pieces.map((content) => ({ content, tryIt: false })),
+});
+const doc = (over: Partial<PortalDoc> = {}): PortalDoc => ({
+  ...blankPortal('Ash'),
+  ...over,
+});
+const member = (hidden: boolean) => ({
+  id: 't1',
+  name: 'Circle',
+  monthly: 1500,
+  yearly: 15000,
+  hidden,
+});
+
+describe('what stands in the way', () => {
+  const around = { pieces: { a: piece('Breath') }, memberships: [] };
+
+  it('is said with where it is put right', () => {
+    expect(missingOf('practice', doc(), around)).toMatchObject({
+      step: 'path',
+      act: 'Add a stage',
+    });
+    expect(
+      missingOf('practice', doc({ stages: [stage('s1', 'I')] }), around)
+    ).toMatchObject({ act: 'Add a practice' });
+    expect(missingOf('page:line', doc(), around)).toMatchObject({
+      step: 'page',
+    });
+  });
+
+  it('names what was deleted, and the stage it is in', () => {
+    const portal = doc({ film: 'f', stages: [stage('s1', 'I', 'a')] });
+    expect(missingOf('gone:a', portal, around)).toEqual({
+      key: 'gone:a',
+      text: '“Breath” was deleted.',
+      step: 'path',
+      act: 'See where',
+      stage: 's1',
+    });
+    expect(missingOf('gone:f', portal, around)).toMatchObject({
+      text: 'The film it opens with was deleted.',
+      step: 'about',
+    });
+  });
+
+  it('says it in so many words when the only way in is one nobody new can buy', () => {
+    const portal = doc({
+      price: { once: null, monthly: null, yearly: null, memberships: ['t1'] },
+    });
+    const said = (hidden: boolean) =>
+      missingOf('way_in', portal, { ...around, memberships: [member(hidden)] })
+        .text;
+    expect(said(true)).toBe(
+      'The only way in is Circle, which isn’t sold to anybody new. Nobody new can get in.'
+    );
+    expect(said(false)).toBe(
+      'There is no way in yet: a price, or a membership.'
+    );
+  });
+});
+
+describe('what is there already', () => {
+  it('is ticked, and says nothing of prices where there are none', () => {
+    expect(hasAlready(['practice'], doc())).toEqual([
+      'It has a name',
+      'There is a way in',
+    ]);
+    expect(
+      hasAlready(
+        ['payouts'],
+        doc({
+          price: { once: 4900, monthly: null, yearly: null, memberships: [] },
+        })
+      )
+    ).toEqual([
+      'It has a name',
+      'Somebody can open a practice in it',
+      'There is a way in',
+      'Its prices are right',
+    ]);
+  });
+});
+
+describe('what is worth a look', () => {
+  const look = (
+    portal: PortalDoc,
+    pieces: Record<string, PortalPieceNamed> = {},
+    today = false
+  ) => worthALook(portal, { pieces }, today);
+
+  it('is an empty stage, a practice nobody can open, and one that leaves the library', () => {
+    const portal = doc({
+      stages: [stage('s1', 'Arrive', 'a', 'b', 'c', 'd'), stage('s2', '')],
+    });
+    const pieces = {
+      a: piece('Breath'),
+      b: piece('Bone', { published: false }),
+      c: piece('Salt', { leavesLibrary: true }),
+      d: piece('Lost', { gone: true, published: false }),
+    };
+    expect(look(portal, pieces)).toEqual([
+      {
+        key: 'unpublished:b',
+        text: '“Bone” in Arrive isn’t published, so nobody inside can open it.',
+        act: 'Publish it',
+        piece: 'b',
+      },
+      {
+        key: 'leaves:c',
+        text: '“Salt” is free in your library now. Once it is in this portal, only the portal opens it.',
+        act: 'Look at it',
+        step: 'path',
+        stage: 's1',
+      },
+      {
+        key: 'empty:s2',
+        text: 'Stage II has nothing in it. Buyers would open an empty stage.',
+        act: 'Add a practice',
+        step: 'path',
+        stage: 's2',
+      },
+    ]);
+  });
+
+  it('is our own sentences where the page shows them, and nowhere else', () => {
+    const portal = doc({ line: 'Ours.', forYou: 'Theirs', ours: ['Ours.'] });
+    expect(look(portal, {}, true).map(({ text }) => text)).toEqual([
+      'One of our own sentences still stands on the page. You find it under The page.',
+    ]);
+    expect(look(portal)).toEqual([]);
+  });
+
+  it('is a number in their words that isn’t right any more, and one press mends it', () => {
+    const portal = doc({
+      line: 'Four practices, and one practice a day.',
+      needs: '3 stages in 40 days',
+      stages: [stage('s1', 'I', 'a', 'b', 'c'), stage('s2', 'II', 'd', 'e')],
+    });
+    const pieces = Object.fromEntries(
+      [...'abcde'].map((id) => [id, piece(id)])
+    );
+    const checks = look(portal, pieces);
+    expect(checks.map(({ text, act }) => [text, act])).toEqual([
+      [
+        'Your words say “Four practices”, and there are now 5.',
+        'Change it to five',
+      ],
+      ['Your words say “3 stages”, and there are now 2.', 'Change it to 2'],
+    ]);
+    for (const { mend } of checks) mend?.(portal);
+    expect(portal.line).toBe('Five practices, and one practice a day.');
+    expect(portal.needs).toBe('2 stages in 40 days');
+    expect(look(portal, pieces)).toEqual([]);
+    // Written anew since it was said: it isn't touched.
+    portal.line = 'Something else';
+    checks[0]?.mend?.(portal);
+    expect(portal.line).toBe('Something else');
+  });
+});
