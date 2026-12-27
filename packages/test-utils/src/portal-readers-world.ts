@@ -560,17 +560,18 @@ export async function dropPlansOf(
 export type PortalReadersWorld = Awaited<ReturnType<typeof portalReadersWorld>>;
 
 /**
- * Two lists come in whichever order the database likes: somebody's ticks,
- * which are read with none asked for, and their courses, by the day they went
- * in, which is one day for all of them here. By their words, then. Every other
- * list keeps its order.
+ * Three lists come in whichever order the database likes: somebody's ticks,
+ * which are read with none asked for; their courses, by the day they went in;
+ * and the studio's portals, by the day they were changed. That day is one for
+ * all of them here. By their words, then. Every other list keeps its order.
  */
 function settled(list: unknown[]): unknown[] {
   const hasNoOrder = (item: unknown) => {
     if (item === null || typeof item !== 'object') return false;
     return (
       Object.keys(item).sort().join() === 'completedAt,contentId,source' ||
-      ('course' in item && 'enrollment' in item && !('stages' in item))
+      ('course' in item && 'enrollment' in item && !('stages' in item)) ||
+      ('pageType' in item && 'enrolledCount' in item)
     );
   };
   if (!list.every(hasNoOrder)) return list;
