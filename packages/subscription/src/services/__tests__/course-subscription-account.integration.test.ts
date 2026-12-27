@@ -823,15 +823,39 @@ describe('course subscriptions on the account page (Codex-2hxff.52)', () => {
       expect(result?.userId).toBe(me);
     });
 
-    it('ended while its creator has it off sale: told, and led to the space, not to a page that sells nothing', async () => {
+    const { courses, courseSubscriptionPlans: plans } = schema;
+    type Target = Awaited<ReturnType<typeof course>>;
+    it.each<[string, (target: Target) => Promise<unknown>]>([
+      [
+        'its creator has it off sale',
+        ({ course: { id } }) =>
+          db
+            .update(courses)
+            .set({ status: 'draft', saleEndedAt: new Date() })
+            .where(eq(courses.id, id)),
+      ],
+      [
+        'only its monthly price was taken away',
+        ({ plan }) =>
+          db
+            .update(plans)
+            .set({ isActive: false })
+            .where(eq(plans.id, plan.id)),
+      ],
+      [
+        'it was deleted',
+        ({ course: { id } }) =>
+          db
+            .update(courses)
+            .set({ deletedAt: new Date() })
+            .where(eq(courses.id, id)),
+      ],
+    ])('ended while %s: led to the space, and not told to resubscribe', async (_, since) => {
       const me = await subscriber();
       const target = await course('Resting Course');
       const sub = stripeSub(me, target);
       await created(sub);
-      await db
-        .update(schema.courses)
-        .set({ status: 'draft', saleEndedAt: new Date() })
-        .where(eq(schema.courses.id, target.course.id));
+      await since(target);
 
       const result = await service.handleCourseSubscriptionDeleted({
         ...sub,
@@ -839,14 +863,12 @@ describe('course subscriptions on the account page (Codex-2hxff.52)', () => {
       } as Stripe.Subscription);
 
       expect(result?.email).toMatchObject({
-        templateName: 'subscription-cancelled',
-        data: { planName: 'Resting Course' },
+        templateName: 'course-subscription-ended',
+        data: { courseTitle: 'Resting Course', orgName: expect.any(String) },
       });
-      const { resubscribeUrl } = result?.email?.data as {
-        resubscribeUrl: string;
-      };
-      expect(resubscribeUrl).toContain(orgSlug);
-      expect(resubscribeUrl).not.toContain('/journeys/');
+      const { spaceUrl } = result?.email?.data as { spaceUrl: string };
+      expect(spaceUrl).toContain(orgSlug);
+      expect(spaceUrl).not.toContain('/journeys/');
     });
   });
 

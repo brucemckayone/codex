@@ -122,6 +122,7 @@ import {
   SubscriptionCheckoutError,
 } from '../errors';
 import { cancelCourseSubscriptionAtPeriodEnd } from './course-billing-wait';
+import { courseEmailContext, endedForGood } from './course-plan-emails';
 import {
   builderSetsPrices,
   builderWritesPrices,
@@ -2630,7 +2631,7 @@ export class CourseSubscriptionService extends BaseService {
     const nextAttempt = stripeInvoice.next_payment_attempt;
     if (!nextAttempt) return skipped('no_retry_left');
 
-    const context = await this.courseEmailContext(row.id);
+    const context = await courseEmailContext(this.db, row.id);
     if (!context) return skipped('no_address');
     return {
       userId: row.userId,
@@ -2662,7 +2663,7 @@ export class CourseSubscriptionService extends BaseService {
     row: CourseSubscription,
     stripeSub: Stripe.Subscription
   ): Promise<WebhookEmailPayload | null> {
-    const context = await this.courseEmailContext(row.id);
+    const context = await courseEmailContext(this.db, row.id);
     if (!context) return null;
     const item = stripeSub.items.data[0];
     return {
@@ -2691,7 +2692,7 @@ export class CourseSubscriptionService extends BaseService {
     stripeInvoice: Stripe.Invoice,
     nextPeriodEnd: Date
   ): Promise<WebhookEmailPayload | null> {
-    const context = await this.courseEmailContext(row.id);
+    const context = await courseEmailContext(this.db, row.id);
     if (!context) return null;
     return {
       to: context.to,
@@ -2718,14 +2719,14 @@ export class CourseSubscriptionService extends BaseService {
    * `subscription-cancelled`, on the subscription's first end. Not when the
    * course is off sale: the off-sale sweep already sent
    * `course-no-longer-offered`, so nobody is told twice. Resubscribe goes to
-   * the course's own page, where its plan is sold, or the organisation's
-   * home when the course is gone or its creator took it off sale.
+   * the course's own page, where its plan is sold; where it isn't any more,
+   * another email goes, with nothing to resubscribe to.
    */
   private async buildCourseCancelledEmail(
     row: CourseSubscription,
     stripeSub: Stripe.Subscription
   ): Promise<WebhookEmailPayload | null> {
-    const context = await this.courseEmailContext(row.id);
+    const context = await courseEmailContext(this.db, row.id);
     if (!context) return null;
     if (context.offSale) {
       this.obs.info(
@@ -2736,6 +2737,10 @@ export class CourseSubscriptionService extends BaseService {
         }
       );
       return null;
+    }
+    if (!context.isSoldSo) {
+      const home = this.coursePageUrl({ ...context, courseGone: true });
+      return endedForGood(row.userId, context, home);
     }
     return {
       to: context.to,
@@ -2749,57 +2754,8 @@ export class CourseSubscriptionService extends BaseService {
         accessEndDate: stripeSub.cancel_at
           ? new Date(stripeSub.cancel_at * 1000).toLocaleDateString('en-GB')
           : 'Immediately',
-        resubscribeUrl: this.coursePageUrl({
-          ...context,
-          courseGone: context.courseGone || context.saleEnded,
-        }),
+        resubscribeUrl: this.coursePageUrl(context),
       },
-    };
-  }
-
-  /**
-   * Who a course subscription's email goes to and what it names, or null
-   * with no address. Ids in, never an address out to a log.
-   */
-  private async courseEmailContext(courseSubscriptionId: string): Promise<{
-    to: string;
-    toName?: string;
-    userName: string;
-    courseTitle: string;
-    courseSlug: string;
-    courseGone: boolean;
-    offSale: boolean;
-    saleEnded: boolean;
-    orgSlug: string | null;
-  } | null> {
-    const [found] = await this.db
-      .select({
-        email: users.email,
-        name: users.name,
-        courseTitle: courses.title,
-        courseSlug: courses.slug,
-        offSaleAt: courses.offSaleAt,
-        saleEndedAt: courses.saleEndedAt,
-        deletedAt: courses.deletedAt,
-        orgSlug: organizations.slug,
-      })
-      .from(courseSubscriptions)
-      .innerJoin(users, eq(users.id, courseSubscriptions.userId))
-      .innerJoin(courses, eq(courses.id, courseSubscriptions.courseId))
-      .leftJoin(organizations, eq(organizations.id, courses.organizationId))
-      .where(eq(courseSubscriptions.id, courseSubscriptionId))
-      .limit(1);
-    if (!found?.email) return null;
-    return {
-      to: found.email,
-      toName: found.name || undefined,
-      userName: found.name || 'there',
-      courseTitle: found.courseTitle,
-      courseSlug: found.courseSlug,
-      courseGone: found.deletedAt !== null,
-      offSale: found.offSaleAt !== null,
-      saleEnded: found.saleEndedAt !== null,
-      orgSlug: found.orgSlug,
     };
   }
 

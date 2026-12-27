@@ -529,6 +529,14 @@ export const courseNoLongerOfferedDataSchema = z.object({
   manageUrl: z.string().url(),
 });
 
+/** A course subscription ended, and the course isn't sold so any more. */
+export const courseSubscriptionEndedDataSchema = z.object({
+  userName: z.string(),
+  courseTitle: z.string(),
+  orgName: z.string(),
+  spaceUrl: z.string().url(),
+});
+
 export const agreementTerminatedDataSchema = z.object({
   ...agreementBaseFields,
   terminationReason: z.string().optional(),
@@ -627,6 +635,7 @@ export const templateDataSchemas = {
   // Removal from an organisation (Codex-2hxff.64)
   'removed-from-organisation': removedFromOrganisationDataSchema,
   'course-no-longer-offered': courseNoLongerOfferedDataSchema,
+  'course-subscription-ended': courseSubscriptionEndedDataSchema,
   // Fee changes (Codex-2hxff.33)
   'fee-change-notice': feeChangeNoticeDataSchema,
   'fee-change-cancelled': feeChangeCancelledDataSchema,

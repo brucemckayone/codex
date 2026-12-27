@@ -599,6 +599,16 @@ If you have any questions, please contact our support team at {{supportEmail}}.
     description:
       'Sent to each course subscriber when the course is taken off sale because its creator left the organisation; the subscription cancels at period end (Codex-2hxff.64, owner decision D4).',
   },
+  {
+    name: 'course-subscription-ended',
+    scope: 'global' as const,
+    subject: 'Your subscription to {{courseTitle}} has ended',
+    htmlBody: `<!DOCTYPE html><html><head><style>body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;line-height:1.6;color:#333}.container{max-width:600px;margin:0 auto;padding:20px;border:1px solid #eee;border-radius:8px}.button{background-color:{{primaryColor}};color:white;padding:12px 24px;text-decoration:none;border-radius:4px;display:inline-block;font-weight:bold}.logo{max-height:40px;margin-bottom:20px}.footer{margin-top:30px;padding-top:20px;border-top:1px solid #eee;color:#666;font-size:12px}.details{background:#f8fafc;padding:20px;border-radius:8px;margin:20px 0;border:1px solid #e2e8f0}</style></head><body><div class="container"><img src="{{logoUrl}}" alt="{{platformName}}" class="logo"/><h1>Your subscription has ended</h1><p>Hi {{userName}},</p><p>Your subscription to <strong>{{courseTitle}}</strong> has ended. You won't be charged for it again.</p><p>It can't be bought by subscription at the moment. See what else <strong>{{orgName}}</strong> has.</p><p style="text-align:center;margin:30px 0;"><a href="{{spaceUrl}}" class="button" style="color:white;">Visit {{orgName}}</a></p><div class="footer"><p>{{platformName}} - <a href="mailto:{{supportEmail}}">{{supportEmail}}</a></p></div></div></body></html>`,
+    textBody: `Hi {{userName}},\n\nYour subscription to {{courseTitle}} has ended. You won't be charged for it again.\n\nIt can't be bought by subscription at the moment. See what else {{orgName}} has: {{spaceUrl}}\n\n{{platformName}}`,
+    status: 'active' as const,
+    description:
+      'Sent when a course subscription ends and the course is not sold by subscription any more, so there is nothing to resubscribe to. Where it is, `subscription-cancelled` goes instead.',
+  },
   // ============ Ownership transfer (Codex-2hxff.2) ============
   //
   // Copy is the owner-reviewed mockup's state 10.
