@@ -101,6 +101,7 @@ function show(over: Partial<OpenPortal> = {}) {
       from: 'maker',
       films: {},
       oldParts: null,
+      oldLine: null,
       ...over,
     },
     { id: 'o1', name: 'MARROW', slug: 'marrow' } as never,

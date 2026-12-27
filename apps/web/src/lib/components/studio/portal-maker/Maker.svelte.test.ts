@@ -83,6 +83,7 @@ function show(over: Partial<OpenPortal> = {}, server = {}) {
       from: 'maker',
       films: {},
       oldParts: null,
+      oldLine: null,
       ...over,
     },
     { id: 'o', name: 'MARROW', slug: 'of-blood-and-bones' },

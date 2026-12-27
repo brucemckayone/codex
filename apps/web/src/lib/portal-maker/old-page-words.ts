@@ -65,7 +65,21 @@ export interface FirstTime {
   titles: { title: string; part: string }[];
   /** The parts in the order they will be in; null when it was that already. */
   order: string[] | null;
+  /** What its cards and its members read, when that becomes its line. */
+  line: { was: string; now: string } | null;
 }
+
+/**
+ * Beside the page: an old one kept a longer text for its cards and for people
+ * inside, where they read the portal's line from now on.
+ */
+export const lineBeside = (
+  was: string | null,
+  now: string
+): FirstTime['line'] =>
+  was?.trim() && was.trim() !== now.trim()
+    ? { was: was.trim(), now: now.trim() }
+    : null;
 
 /**
  * `today`: visitors have today's page. A drawn page shows none of those titles
@@ -75,7 +89,7 @@ export function firstTimeOf(
   live: Pick<PortalDoc, 'oldWords'>,
   oldParts: readonly string[] | null,
   today: boolean
-): FirstTime {
+): Omit<FirstTime, 'line'> {
   if (!today) return { titles: [], order: null };
   const kinds = [...new Set(oldParts ?? [])].filter((k) => ORDER.includes(k));
   const sorted = [...kinds].sort((a, b) => ORDER.indexOf(a) - ORDER.indexOf(b));

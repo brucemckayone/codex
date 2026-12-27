@@ -30,7 +30,7 @@ import {
   type PictureServer,
 } from './cover.svelte';
 import { createDesk, type Desk, keepInBrowser } from './desk.svelte';
-import { type FirstTime, firstTimeOf } from './old-page-words';
+import { type FirstTime, firstTimeOf, lineBeside } from './old-page-words';
 import type { PagePart, ShownPortal } from './page-talk';
 import {
   createPeopleRead,
@@ -379,10 +379,13 @@ export function createMaker(
       return worthALook(desk.doc, around, shown.page === TODAY);
     },
     get firstTime() {
-      const { from, live, oldParts } = known;
-      return from === 'oldPage' && live
-        ? firstTimeOf(live, oldParts, page(live) === TODAY)
-        : null;
+      const { from, live, oldParts, oldLine } = known;
+      if (from !== 'oldPage' || !live) return null;
+      return {
+        ...firstTimeOf(live, oldParts, page(live) === TODAY),
+        // As it will be: they may have written another since.
+        line: lineBeside(oldLine, desk.doc.line),
+      };
     },
     whole,
     get wants() {

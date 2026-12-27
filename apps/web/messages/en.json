@@ -6451,6 +6451,8 @@
   "portal_maker_out_titles": "Visitors stop seeing your own titles over these parts. The page has its own.",
   "portal_maker_out_title_over": "“{title}”, over {part}",
   "portal_maker_out_order": "The parts come in this order: {parts}.",
+  "portal_maker_out_old_line": "Its cards, and the people inside, read its line from now on: “{now}”. Until now they read: “{was}”",
+  "portal_maker_out_old_line_none": "Its cards, and the people inside, read its line from now on, and it has none. Until now they read: “{was}”",
   "portal_maker_out_old_words": "Some words of the old page have no place here. They are kept, and you find them under The page.",
   "portal_maker_out_old_words_see": "See them",
   "portal_maker_out_sale": "Take it off sale",

@@ -64,6 +64,7 @@ const PORTAL: OpenPortal = {
   fee: null,
   from: 'maker',
   oldParts: null,
+  oldLine: null,
 };
 let component: ReturnType<typeof mount> | null = null;
 const settle = async () => {

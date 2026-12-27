@@ -61,6 +61,7 @@ const opened = (over: Partial<OpenPortal> = {}): OpenPortal => ({
   from: 'maker',
   films: {},
   oldParts: null,
+  oldLine: null,
   ...over,
 });
 const ORG = {

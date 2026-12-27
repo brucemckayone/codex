@@ -101,6 +101,7 @@ function show(
     fee: null,
     from: 'maker',
     oldParts: null,
+    oldLine: null,
     ...over,
   };
   const publish = vi.fn(async (rev: number) => ({
@@ -113,6 +114,7 @@ function show(
       live: $state.snapshot(maker.desk.doc),
       from: 'maker',
       oldParts: null,
+      oldLine: null,
       notice: null,
     } as PublishedPortal,
   }));
@@ -623,6 +625,7 @@ describe('the first time from here', () => {
   const old: Partial<OpenPortal> = {
     from: 'oldPage',
     oldParts: ['hero', 'faq', 'problem'],
+    oldLine: 'Grief is not a problem to be solved.',
     live: {
       ...LIVE,
       oldWords: [
@@ -650,8 +653,19 @@ describe('the first time from here', () => {
     );
     expect(said()).toContain('“You may ask”, over Questions');
     expect(said()).toContain(
+      'read its line from now on: “Eleven nights”. Until now they read: “Grief is not a problem to be solved.”'
+    );
+    expect(said()).toContain(
       'The parts come in this order: The opening, Why someone would come, Questions.'
     );
+    edit((d) => {
+      d.line = '';
+    });
+    expect(said()).toContain('read its line from now on, and it has none.');
+    edit((d) => {
+      d.line = 'Grief is not a problem to be solved.';
+    });
+    expect(said()).not.toContain('Until now they read');
     await press('See them');
     expect(onwords).toHaveBeenCalled();
     await press('Publish it');

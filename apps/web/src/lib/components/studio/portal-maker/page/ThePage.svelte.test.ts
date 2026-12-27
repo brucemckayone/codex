@@ -88,6 +88,7 @@ function make(doc: Partial<PortalDoc>, org: object, server: object = {}) {
       from: 'maker',
       films: {},
       oldParts: null,
+      oldLine: null,
     } satisfies OpenPortal,
     org as never,
     {

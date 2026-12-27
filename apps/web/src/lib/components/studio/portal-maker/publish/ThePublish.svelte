@@ -223,6 +223,13 @@
       {#if firstTime.order}
         <p>{m.portal_maker_out_order({ parts: firstTime.order.join(', ') })}</p>
       {/if}
+      {#if firstTime.line}
+        <p>
+          {firstTime.line.now
+            ? m.portal_maker_out_old_line(firstTime.line)
+            : m.portal_maker_out_old_line_none(firstTime.line)}
+        </p>
+      {/if}
       {#if maker.desk.doc.oldWords.length}
         <p>
           {m.portal_maker_out_old_words()}

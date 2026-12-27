@@ -137,6 +137,7 @@ function show(
       from: 'maker',
       films: {},
       oldParts: null,
+      oldLine: null,
       ...over,
     },
     { id: 'o1', name: 'MARROW', slug: 'marrow' } as never,
