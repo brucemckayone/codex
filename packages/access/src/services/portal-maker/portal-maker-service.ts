@@ -580,7 +580,10 @@ export class PortalMakerService extends BaseService {
           owner: {
             imageType: 'stage_picture',
             entityType: 'course_stage',
-            entityId: place.stageId,
+            // No stage's: its address is public once a copy shows it, and the
+            // stage may be only in a draft yet, where its id is nobody's but
+            // its makers'. Who shows a picture is asked by its key.
+            entityId: crypto.randomUUID(),
           },
         };
       }

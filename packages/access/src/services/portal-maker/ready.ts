@@ -10,10 +10,9 @@ import {
   courses,
   landingPages,
   mediaItems,
-  portalDrafts,
   subscriptionTiers,
 } from '@codex/database/schema';
-import { pageIdOfPageImageKey } from '@codex/image-processing';
+import { ownerOfStill, pageIdOfPageImageKey } from '@codex/image-processing';
 import {
   BusinessLogicError,
   ConflictError,
@@ -21,7 +20,7 @@ import {
   ValidationError,
 } from '@codex/service-errors';
 import type { PortalDoc, PortalNeed } from '@codex/shared-types';
-import { and, asc, eq, inArray, ne, or, sql } from 'drizzle-orm';
+import { and, asc, eq, inArray, ne, or, type SQL } from 'drizzle-orm';
 import { creatorCanBePaid } from '../course-payouts';
 import { holdPieces, piecesHeldBy } from '../portal-gates';
 import type { Tx } from '../portal-path';
@@ -173,9 +172,6 @@ export async function whatItNeeds(
 
 // ── Whose they are ──────────────────────────────────────────────────────────
 
-const OF_A_PORTAL = /^courses\/([0-9a-f-]{36})\/(cover|hero|guide)(?:\/|$)/;
-const OF_A_STAGE = /^course-stages\/([0-9a-f-]{36})\/picture(?:\/|$)/;
-
 /**
  * Its stages and its pictures. The maker can't name another's, so this is said
  * as a failure and not as something its creator could put right. Those of a
@@ -192,27 +188,26 @@ async function isAllOurs(
   if (new Set(stages).size !== stages.length)
     throw new ValidationError('Two stages here are one and the same');
   await stagesAreItsOwn(tx, portalId, stages);
-  const owners = { portals: new Set<string>(), stages: new Set<string>() };
+  const portals = new Set<string>();
   const pages = new Set<string>();
+  const ofStages: { key: string; stage: string }[] = [];
   const elsewhere = new Set<string>();
   for (const { key } of picturesOf(doc)) {
-    const portal = OF_A_PORTAL.exec(key)?.[1];
-    const stage = OF_A_STAGE.exec(key)?.[1];
+    const still = ownerOfStill(key);
     const page = pageIdOfPageImageKey(key);
-    if (portal) owners.portals.add(portal);
-    else if (stage) owners.stages.add(stage);
+    if (still?.entityType === 'course') portals.add(still.entityId);
+    else if (still) ofStages.push({ key, stage: still.entityId });
     else if (page) pages.add(page);
     else elsewhere.add(key);
   }
-  for (const id of stages) owners.stages.delete(id);
 
-  const ofPortals = owners.portals.size
+  const ofPortals = portals.size
     ? await tx
         .select({ id: courses.id })
         .from(courses)
         .where(
           and(
-            inArray(courses.id, [...owners.portals]),
+            inArray(courses.id, [...portals]),
             eq(courses.organizationId, organizationId)
           )
         )
@@ -228,22 +223,28 @@ async function isAllOurs(
           )
         )
     : [];
-  if (ofPortals.length !== owners.portals.size) throw notOurs('portal');
+  if (ofPortals.length !== portals.size) throw notOurs('portal');
   if (ofPages.length !== pages.size) throw notOurs('page');
-  if (await anotherSpaceHas(tx, organizationId, [...owners.stages]))
-    throw notOurs('stage');
-  const shown = await shownInSpace(tx, organizationId, [...elsewhere]);
+  // A portal's row stays when it is deleted. A stage's may be gone, or not there
+  // yet, and anybody can make one by any id. So what is shown comes first.
+  const shown = await shownIn(tx, eq(courses.organizationId, organizationId), [
+    ...elsewhere,
+    ...ofStages.map(({ key }) => key),
+  ]);
   for (const key of elsewhere) if (!shown.has(key)) throw notOurs(key);
+  const others = ofStages.filter(({ key }) => !shown.has(key));
+  if (await isAnothers(tx, organizationId, others)) throw notOurs('stage');
 }
 
 /**
- * Of pictures that stand where no upload to a portal puts one, a piece's own for
- * example: those that a portal of this space shows already, or did when it was
- * deleted. It may go on, and so may its copy. Nobody can name another by hand.
+ * Of these pictures, those that a portal of such a space shows, or did when it
+ * was deleted. What this space shows already it may go on showing, and so may a
+ * copy: also one that stands where no upload to a portal puts any, a piece's own
+ * for example.
  */
-async function shownInSpace(
+async function shownIn(
   tx: Tx,
-  organizationId: string,
+  space: SQL,
   keys: readonly string[]
 ): Promise<ReadonlySet<string | null>> {
   if (keys.length === 0) return new Set();
@@ -256,22 +257,12 @@ async function shownInSpace(
   const ofPortals = await tx
     .select({ cover, first, guide })
     .from(courses)
-    .where(
-      and(
-        eq(courses.organizationId, organizationId),
-        or(...stills.map((still) => inArray(still, [...keys])))
-      )
-    );
+    .where(and(space, or(...stills.map((still) => inArray(still, [...keys])))));
   const ofStages = await tx
     .select({ picture: courseStages.pictureKey })
     .from(courseStages)
     .innerJoin(courses, eq(courses.id, courseStages.courseId))
-    .where(
-      and(
-        eq(courses.organizationId, organizationId),
-        inArray(courseStages.pictureKey, [...keys])
-      )
-    );
+    .where(and(space, inArray(courseStages.pictureKey, [...keys])));
   return new Set([
     ...ofPortals.flatMap((portal) => Object.values(portal)),
     ...ofStages.map(({ picture }) => picture),
@@ -279,42 +270,36 @@ async function shownInSpace(
 }
 
 /**
- * Whether another space has one of these stages, live or in a draft: the one
- * question here that looks past this space, and only yes or no comes of it. A
- * stage nobody has is let through. One that was only ever in a draft leaves no
- * row when that is thrown away, and a copy goes on naming its picture.
+ * Whether another space shows one of these pictures, or has the stage it is
+ * named after. The one question here that looks past this space, and only yes or
+ * no comes of it. One that nobody shows and nobody has the stage of is let
+ * through: it is new, or a copy's, whose first one has let go of it since.
  */
-async function anotherSpaceHas(
+async function isAnothers(
   tx: Tx,
   organizationId: string,
-  ids: readonly string[]
+  pictures: readonly { key: string; stage: string }[]
 ): Promise<boolean> {
-  if (ids.length === 0) return false;
-  const live = await tx
-    .select({ id: courseStages.id, space: courses.organizationId })
+  if (pictures.length === 0) return false;
+  const theirs = ne(courses.organizationId, organizationId);
+  const keys = pictures.map(({ key }) => key);
+  const shown = await shownIn(tx, theirs, keys);
+  if (keys.some((key) => shown.has(key))) return true;
+  const [stage] = await tx
+    .select({ id: courseStages.id })
     .from(courseStages)
     .innerJoin(courses, eq(courses.id, courseStages.courseId))
-    .where(inArray(courseStages.id, [...ids]));
-  if (live.some(({ space }) => space !== organizationId)) return true;
-  const known = new Set(live.map(({ id }) => id));
-  const unknown = ids.filter((id) => !known.has(id));
-  if (unknown.length === 0) return false;
-  const [draft] = await tx
-    .select({ courseId: portalDrafts.courseId })
-    .from(portalDrafts)
     .where(
       and(
-        ne(portalDrafts.organizationId, organizationId),
-        or(
-          ...unknown.map(
-            (id) =>
-              sql`${portalDrafts.doc} -> 'stages' @> ${JSON.stringify([{ id }])}::jsonb`
-          )
+        theirs,
+        inArray(
+          courseStages.id,
+          pictures.map(({ stage }) => stage)
         )
       )
     )
     .limit(1);
-  return draft !== undefined;
+  return stage !== undefined;
 }
 
 const notOurs = (what: string) =>

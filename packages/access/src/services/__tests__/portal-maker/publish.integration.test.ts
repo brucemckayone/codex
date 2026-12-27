@@ -622,6 +622,21 @@ describe('what is published', () => {
     await maker.discard(world.orgId, live, me, rev, PICTURES);
     const went = await publish(copy.rev, copy.id);
     expect(went.live?.stages[0]?.picture).toEqual(picture);
+    // It is this space's from now on, whoever else has such a stage by then.
+    const other = await anotherSpace();
+    try {
+      await db.insert(courseStages).values({
+        id: drafted,
+        courseId: other.portal,
+        name: 'Taken',
+        sortOrder: 1,
+        pictureKey: picture.key,
+      });
+      const again = { ...(went.live as PortalDoc), line: 'Again' };
+      expect((await put(again, copy.id)).live).toEqual(again);
+    } finally {
+      await other.clear();
+    }
   });
 
   it('has what it is offered for looked at again', async () => {
@@ -1053,23 +1068,28 @@ describe('what stands in the way', () => {
 
   it('anything of another space', async () => {
     const other = await anotherSpace();
-    const drafted = world.id('elsewhere drafted');
-    await db.insert(portalDrafts).values({
-      courseId: other.portal,
-      organizationId: world.id('elsewhere space'),
-      doc: docOf({ stages: [stageOf(drafted)] }),
-      rev: 1,
-    });
     try {
       const picture = (key: string) => ({ key, w: null, h: null });
       const theirs = `${other.portal}/media-thumbnails/one`;
+      const theirStage = `${other.portal}/media-thumbnails/two`;
+      const at = '9x6-0f0f0f0f';
+      // Of a stage nobody has any more, and a copy shows it.
+      const lost = world.id('elsewhere lost');
+      const shown = `course-stages/${lost}/picture/${at}`;
+      await db.insert(courseStages).values(
+        [theirStage, shown].map((pictureKey, before) => ({
+          courseId: other.portal,
+          name: 'Elsewhere',
+          sortOrder: before + 1,
+          pictureKey,
+        }))
+      );
       await db
         .update(courses)
         .set({ coverImageKey: theirs })
         .where(eq(courses.id, other.portal));
       const gone = (id: string) => ({ statusCode: 422, needs: [`gone:${id}`] });
       const failure = { statusCode: 400, needs: undefined };
-      const at = '9x6-0f0f0f0f';
       const tries: [
         Partial<PortalDoc>,
         { statusCode: number; needs?: string[] },
@@ -1114,16 +1134,30 @@ describe('what stands in the way', () => {
           },
           failure,
         ],
+        // The same picture, by a key that only begins as one of ours.
         [
           {
-            stages: [
-              stageOf(stage('one'), [world.piece('paid')], {
-                picture: picture(`course-stages/${drafted}/picture/${at}`),
-              }),
-            ],
+            cover: {
+              ...picture(
+                `courses/${live}/cover/../../../courses/${other.portal}/cover/${at}`
+              ),
+              drawn: null,
+            },
           },
           failure,
         ],
+        ...[theirStage, shown, shown.replace(at, `./${at}`)].map(
+          (key): [Partial<PortalDoc>, { statusCode: number }] => [
+            {
+              stages: [
+                stageOf(stage('one'), [world.piece('paid')], {
+                  picture: picture(key),
+                }),
+              ],
+            },
+            failure,
+          ]
+        ),
         [
           {
             choices: {
@@ -1149,6 +1183,13 @@ describe('what stands in the way', () => {
         ).toEqual(refusal);
         expect({ ...(await rows()), draft: null }).toEqual(before);
       }
+      // Nor once this space has a stage by the id it is named after.
+      const taken = (over: Partial<PortalDoc['stages'][number]>) =>
+        plain({ stages: [stageOf(lost, [world.piece('paid')], over)] });
+      expect((await put(taken({}))).state).toBe('live');
+      await expect(
+        put(taken({ picture: picture(shown) }))
+      ).rejects.toMatchObject({ statusCode: 400 });
       // The only way in is another space's membership: that is none.
       await dropPlansOf(db, [live]);
       const { rev } = await save(
