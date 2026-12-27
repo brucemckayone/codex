@@ -51,7 +51,7 @@
   import { soughtNow } from './at';
   import Bones from './Bones.svelte';
   import { choiceGroups, clearOf, kindWords, takenOf } from './choices';
-  import { topicForFeeling } from './feelings';
+  import { answersFeelings, topicForFeeling } from './feelings';
   import { find, heldHits, type Holds } from './find';
   import Row from './Row.svelte';
   import { SHEET } from './sheet';
@@ -192,6 +192,10 @@
   let line = $state<HTMLElement | null>(null);
   /** The smallest phones, and large text: no room for the whole question. */
   const narrow = new MediaQuery('(max-width: 23rem)', false);
+  const asks = $derived.by(() => {
+    if (answersFeelings(ways.map((way) => way.slug))) return narrow.current ? m.drawn_search_ask_short() : m.drawn_search_ask();
+    return narrow.current ? m.drawn_search_ask_word_short() : m.drawn_search_ask_word();
+  });
   /** One order from the start: the server's own, coming later, would move them under the pointer. */
   const topicOrder = $derived(heldTopics.length > 0 ? heldTopics.map((topic) => topic.slug) : search.topicOrder);
   const groups = $derived(
@@ -350,7 +354,7 @@
         autocapitalize="off"
         spellcheck="false"
         maxlength={80}
-        placeholder={narrow.current ? m.drawn_search_ask_short() : m.drawn_search_ask()}
+        placeholder={asks}
         oninput={search.typed}
       />
       {#if search.q}<button type="button" class="ink-under" onclick={search.clearWords}>{m.drawn_search_clear()}</button>{/if}

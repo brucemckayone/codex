@@ -388,8 +388,11 @@
   // its own ink, so the brand's colours, fonts and tokens stand aside for it.
   // Never in the studio itself; the brand page's framed preview is a real
   // page of the org, so it shows the look, tried on or saved (`$lib/look/preview`).
-  // A visitor's typeface alone dresses no page that failed: today's stands there, whole.
-  const look = $derived(isStudio || (page.error && !data.look?.sheets) ? null : data.look);
+  // A page that failed stands in the frame. One that is the whole window by itself
+  // brought it for this where it was at hand (`lost`); else its typeface alone
+  // dresses nothing, and today's stands there, whole.
+  const dress = $derived(page.error && data.look && 'lost' in data.look && data.look.lost ? data.look.lost : data.look);
+  const look = $derived(isStudio || (page.error && !dress?.sheets) ? null : dress);
   // Up next open beside the page (from 1280, UpNextPanel): a page with no side
   // panel of its own moves aside for it, as for that panel (prototype H).
   // Drawn by a look it opens from wherever what plays is.

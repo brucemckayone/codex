@@ -62,6 +62,22 @@ export interface FrontHead {
 
 const SHARE_SIZE = { w: 1200, h: 630 };
 
+/**
+ * How a portal is had, for a search engine: its own price, or the membership
+ * where a plan includes it. Otherwise no offer is made: it can be out before
+ * anybody can have it, and "Free" would be as untrue as the membership's price.
+ */
+function offerOf(
+  p: FrontPortal,
+  monthly: string | null
+): { offers?: Record<string, string> } {
+  const at = (category: string, price: string) => ({
+    offers: { '@type': 'Offer', category, price, priceCurrency: 'GBP' },
+  });
+  if (p.priceCents != null) return at('Paid', (p.priceCents / 100).toFixed(2));
+  return p.onPlan && monthly ? at('Subscription', monthly) : {};
+}
+
 /** The share picture, by D2 decision 4's order. */
 function shareImage(i: FrontHeadInput): FrontHeadImage | null {
   const pic = i.plan.media.pic;
@@ -123,27 +139,7 @@ export function frontHead(i: FrontHeadInput): FrontHead {
         url: abs(i.portalHref(p)),
         provider: { '@id': `${url}#org` },
         hasCourseInstance: { '@type': 'CourseInstance', courseMode: 'Online' },
-        offers:
-          p.priceCents != null
-            ? {
-                '@type': 'Offer',
-                category: 'Paid',
-                price: (p.priceCents / 100).toFixed(2),
-                priceCurrency: 'GBP',
-              }
-            : monthly
-              ? {
-                  '@type': 'Offer',
-                  category: 'Subscription',
-                  price: monthly,
-                  priceCurrency: 'GBP',
-                }
-              : {
-                  '@type': 'Offer',
-                  category: 'Free',
-                  price: '0',
-                  priceCurrency: 'GBP',
-                },
+        ...offerOf(p, monthly),
       })),
       ...(monthly
         ? [

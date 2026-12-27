@@ -401,6 +401,27 @@ describe('before anything is typed', () => {
     expect(all('[data-sr-recent]')).toHaveLength(0);
   });
 
+  it('asks how they feel only where a topic here answers to a feeling', async () => {
+    draw();
+    await open();
+    expect(field().placeholder).toBe('A word, or how you feel');
+    await unmount(mounted as NonNullable<typeof mounted>);
+    const theirs = [
+      topic('deep-dives', 'Deep Dives'),
+      topic('ritual', 'Ritual'),
+    ];
+    app.catalogue = {
+      ...held(),
+      topics: { ok: true, value: theirs },
+    } as OrgCatalogue;
+    app.start.mockImplementation(() =>
+      answers(start({ topics: { ok: true, value: [] } }))
+    );
+    draw();
+    await open();
+    expect(field().placeholder).toBe('A word or a name');
+  });
+
   it('with nothing read yet has shapes, and with nothing read at all says so', async () => {
     app.catalogue = undefined;
     app.start.mockImplementation(never);

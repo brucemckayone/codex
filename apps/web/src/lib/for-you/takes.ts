@@ -20,6 +20,7 @@ import {
 } from '$lib/utils/content-access';
 import { formatPrice } from '$lib/utils/format';
 import * as m from '$paraglide/messages';
+import { comesWithAPlan } from './comes-with-a-plan';
 import { type ForYouPick, pieceKind } from './org';
 import type { ForYouAccess, ForYouRead } from './types';
 import { yoursIds } from './yours';
@@ -31,7 +32,13 @@ export type Takes =
   | { kind: 'members' }
   /** Follower-gated, for someone who neither follows nor is a member. */
   | { kind: 'followers' }
-  | { kind: 'price'; cents: number };
+  | { kind: 'price'; cents: number }
+  /**
+   * A portal with no price that no plan is known to include. It can be out
+   * before anybody can have it, so nothing is said: "With membership" would
+   * sell a plan for something the plan does not open.
+   */
+  | { kind: 'unsaid' };
 
 export interface TakesItem extends ContentAccessPolicyLike {
   id: string;
@@ -81,10 +88,6 @@ function takesAlone(item: TakesItem, access: ForYouAccess): Takes {
   return { kind: 'members' };
 }
 
-/**
- * What a portal takes: open once it is yours or you are a member (a portal
- * with no price is the membership's), else its price, else Members.
- */
 type PortalItem = Pick<
   JourneyCardView,
   'pageId' | 'courseId' | 'priceCents' | 'includedInTierIds'
@@ -100,7 +103,8 @@ const planIncludes = (portal: PortalItem, access: ForYouAccess) =>
  * the team and once you are in it; Bought once bought (`bought` carries the
  * courses bought, as it carries the pieces); open to a member whose plan
  * includes it, priced or not; else its price, or Members when only a plan
- * opens it. A member's plan never opens a portal it does not include.
+ * opens it. A member's plan never opens a portal it does not include, and one
+ * that no plan includes is not the membership's for having no price: unsaid.
  */
 export function portalTakesOf(
   portal: PortalItem,
@@ -113,7 +117,7 @@ export function portalTakesOf(
   if ((portal.priceCents ?? 0) > 0) {
     return { kind: 'price', cents: portal.priceCents ?? 0 };
   }
-  return { kind: 'members' };
+  return comesWithAPlan(portal) ? { kind: 'members' } : { kind: 'unsaid' };
 }
 
 /** What opens a portal that takes nothing: "Included with membership". */
@@ -162,6 +166,7 @@ export function portalCardWords(
       accessLabel: null,
     };
   }
+  if (takes.kind === 'unsaid') return NOT_SAID;
   if (takes.kind === 'members' || takes.kind === 'followers') {
     return {
       priceCents: null,
@@ -189,6 +194,7 @@ export function portalCardWords(
 export function takesLabel(takes: Takes): string | null {
   switch (takes.kind) {
     case 'open':
+    case 'unsaid':
       return null;
     case 'bought':
       return m.content_price_purchased();

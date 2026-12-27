@@ -674,6 +674,32 @@ describe('the parts part 10.10 adds (Codex-4mxee.10.10)', () => {
     });
   });
 
+  it.each([
+    [
+      'a payment for it is in dispute',
+      { disputedAt: '2026-12-10T00:00:00.000Z' },
+      true,
+    ],
+    [
+      'a move to another plan waits',
+      { pendingTierChange: { kind: 'plan' } },
+      true,
+    ],
+    ['neither', { disputedAt: null, pendingTierChange: null }, false],
+  ])('the standing says that its renewal is not as it was: %s', async (_, over, unsettled) => {
+    const api = fakeApi({});
+    api.subscription.getCurrent.mockResolvedValueOnce({
+      status: 'active',
+      tier: { id: 'tier-1', name: 'Circle', priceMonthly: 900 },
+      ...over,
+    } as never);
+    const sets = await readOrgSets(api as never, ORG, ['standing']);
+    expect(sets.standing).toMatchObject({
+      ok: true,
+      value: { membership: { unsettled } },
+    });
+  });
+
   it('a failed follow read fails the standing: the follow store never takes a guess', async () => {
     const api = fakeApi({});
     api.org.isFollowing.mockRejectedValueOnce(new Error('down'));

@@ -76,8 +76,10 @@ export interface FrontPortal {
   /** Its live stages by name, in order: sent for the lead portal only (H `p.stages`). */
   stageNames?: readonly string[];
   practices: number;
-  /** One-off price in pence; null: it comes with membership. */
+  /** One-off price in pence; null: it is not sold by itself. */
   priceCents: number | null;
+  /** A plan includes it. Only then is it "with membership". */
+  onPlan: boolean;
   featured: boolean;
 }
 
@@ -283,7 +285,7 @@ export function offerCounts(
     joinCount: catalogue.joinCount,
     cheapest: singles.length ? Math.min(...singles) : null,
     memberPortals: plans
-      ? portals.filter((p) => p.priceCents == null).length
+      ? portals.filter((p) => p.priceCents == null && p.onPlan).length
       : 0,
   };
 }
@@ -564,7 +566,7 @@ export const folds = (
 /** "Included with membership", "£45 to own" (H `priceOf`). */
 export function priceOf(p: FrontPortal, hasPlans: boolean): string {
   if (p.priceCents != null) return `${gbp(p.priceCents)} to own`;
-  return hasPlans ? 'Included with membership' : '';
+  return hasPlans && p.onPlan ? 'Included with membership' : '';
 }
 
 export interface Way {

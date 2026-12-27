@@ -384,8 +384,9 @@ export class ContentAccessService
    * page shows the dispute notice instead of Buy or Join. A granted call costs
    * nothing more.
    *
-   * The hold only picks the copy: if its lookup fails, the failure is logged
-   * at error and the refusal stands with no hold, never a 500.
+   * If the hold's lookup fails, that is logged at error and the refusal stands
+   * without `disputeHold`, never a 500: absent is not known, and whoever asks
+   * sells nothing on it.
    */
   async getCourseEntry(
     userId: string,
@@ -399,12 +400,15 @@ export class ContentAccessService
       ]);
       return { canEnter, disputeHold: pauses.get(courseId) ?? null };
     } catch (error) {
-      this.obs.error('Course entry: the dispute lookup failed; no hold shown', {
-        userId,
-        courseId,
-        error: error instanceof Error ? error.message : String(error),
-      });
-      return { canEnter, disputeHold: null };
+      this.obs.error(
+        'Course entry: the dispute lookup failed; the hold is not known',
+        {
+          userId,
+          courseId,
+          error: error instanceof Error ? error.message : String(error),
+        }
+      );
+      return { canEnter };
     }
   }
 

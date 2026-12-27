@@ -34,9 +34,10 @@ export type PortalTake = (typeof PORTAL_TAKES)[number];
 
 /**
  * H's `state` for a portal: a chip's, or owned (bought), which is under no
- * chip but still plays.
+ * chip but still plays, or shut: nobody new can have it, so it is under none
+ * and is not offered.
  */
-export type PortalState = PortalTake | 'owned';
+export type PortalState = PortalTake | 'owned' | 'shut';
 
 type PortalItem = Pick<
   JourneyCardView,
@@ -55,6 +56,7 @@ export function portalStateOf(
   if (takes.kind === 'bought') return 'owned';
   if (takes.kind === 'price') return 'buy';
   if (takes.kind === 'members' || takes.kind === 'followers') return 'member';
+  if (takes.kind === 'unsaid') return 'shut';
   return 'open';
 }
 
@@ -68,6 +70,7 @@ export function takeCounts(
     owned: 0,
     member: 0,
     buy: 0,
+    shut: 0,
   };
   for (const portal of portals) counts[portalStateOf(portal, access)] += 1;
   return counts;

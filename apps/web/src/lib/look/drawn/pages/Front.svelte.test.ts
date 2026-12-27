@@ -110,6 +110,7 @@ const front = (input: object = {}, more: object = {}): FrontPage =>
         kicker: null,
         tagline: 'Slow work.',
         priceCents: null,
+        onPlan: true,
         stageCount: 2,
         stageNames: ['The near ones', 'The far ones'],
         practiceCount: 4,

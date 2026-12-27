@@ -131,7 +131,7 @@
           <ul>
             {#if onSearch}
               <li>
-                <button type="button" data-seek="menu" onclick={seek}><b><span class="ink-under">{m.search_screen()}</span></b><span>{m.drawn_search_ask()}</span></button>
+                <button type="button" data-seek="menu" onclick={seek}><b><span class="ink-under">{m.search_screen()}</span></b><span>{m.drawn_search_ask_word()}</span></button>
               </li>
             {/if}
             {#each inTheMenu as place (place.href)}{@render way(place.href, place.label, place.line, isAt(place, page.url.pathname))}{/each}

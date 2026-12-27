@@ -96,6 +96,7 @@ function howWords(
   switch (takes.kind) {
     case 'open':
     case 'bought':
+    case 'unsaid':
       return null;
     case 'followers':
       return m.drawn_how_join();

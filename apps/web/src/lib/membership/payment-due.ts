@@ -19,7 +19,8 @@ import type {
 } from '$lib/collections/subscription';
 import { formatPrice, formatSentenceDate } from '$lib/utils/format';
 import * as m from '$paraglide/messages';
-import { andList, type SayPrice } from './plan';
+import { andList } from './and-list';
+import type { SayPrice } from './plan';
 
 export interface DuePlan {
   kind: 'membership' | 'course';

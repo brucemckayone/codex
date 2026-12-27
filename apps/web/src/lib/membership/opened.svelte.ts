@@ -17,7 +17,6 @@ import type { ForYouRead } from '$lib/for-you/types';
 import {
   getPurchaseReceipt,
   listOrgPurchases,
-  openBillingPortal,
 } from '$lib/remote/account.remote';
 import {
   getCurrentSubscription,
@@ -36,6 +35,7 @@ import type {
 } from '$lib/types';
 import { formatPrice } from '$lib/utils/format';
 import * as m from '$paraglide/messages';
+import { openCardPage } from './card-page';
 import { retryOf } from './course-plans';
 import { bannerOf, type Failure } from './payment-due';
 import { planOf, type SayPrice } from './plan';
@@ -212,13 +212,7 @@ export function openMembership({
   let cardOpening = $state(false);
   async function changeCard() {
     cardOpening = true;
-    try {
-      const { url } = await openBillingPortal({ returnUrl: page.url.href });
-      window.location.assign(url);
-    } catch {
-      cardOpening = false;
-      toast.error(m.membership_card_open_failed());
-    }
+    cardOpening = await openCardPage(page.url.href);
   }
 
   // ── The cards, one row each (two plans can pay with two cards) ─────

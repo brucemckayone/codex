@@ -49,14 +49,11 @@ export async function theirPortals(
 
 /**
  * The other way to have what a plan opens: its own price, to keep. It is what
- * the app says the thing takes of them WITHOUT a plan (`$lib/for-you/takes`),
- * so it is asked of nobody who bought it, is on the team, or has it in a
- * portal of theirs. Null too where what they hold was not read.
+ * the app says the thing takes of them (`$lib/for-you/takes`), so it is said
+ * to nobody who has the plan (no page sells it to them), bought it, is on the
+ * team, or has it in a portal of theirs. Null too where what they hold was not
+ * read.
  */
-const withoutPlan = (access: ForYouAccess): ForYouAccess => ({
-  ...access,
-  tierId: null,
-});
 const orKeep = (takes: Takes): string | null =>
   takes.kind === 'price'
     ? m.drawn_mb_or_keep({ price: formatPriceSaid(takes.cents) })
@@ -65,8 +62,7 @@ const orKeep = (takes: Takes): string | null =>
 export const keepPiece = (
   piece: Parameters<typeof takesOf>[0],
   access: ForYouRead<ForYouAccess>
-): string | null =>
-  access.ok ? orKeep(takesOf(piece, withoutPlan(access.value))) : null;
+): string | null => (access.ok ? orKeep(takesOf(piece, access.value)) : null);
 
 /** A portal's, once theirs were read: one of theirs, open or held back, is asked nothing for. */
 export const keepPortal = (
@@ -78,7 +74,7 @@ export const keepPortal = (
     ? orKeep(
         portalTakesOf(
           portal,
-          withoutPlan(access.value),
+          access.value,
           new Set(yours.map((mine) => mine.pageId))
         )
       )
