@@ -157,10 +157,6 @@ const said = (fields: readonly PortalPageField[]): string =>
 export const leftOutWords = (fields: readonly PortalPageField[]): string =>
   fields.length ? m.portal_maker_page_leaves_out({ what: said(fields) }) : '';
 
-/** Of all the pages there are to choose between. */
-export const noneShowsWords = (fields: readonly PortalPageField[]): string =>
-  m.portal_maker_page_none_shows({ what: said(fields) });
-
 /** The same of the stages' own words and pictures, on the path. */
 export function unshownOnPath(fields: readonly PortalPageField[]): string {
   const own = fields.filter((field) => /^stage/.test(field));

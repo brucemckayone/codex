@@ -305,6 +305,8 @@ export function salesInputOf(
           sortOrder: i,
         }))
       : [],
+    // With who it is for: they are one part, and are left off together.
+    needs: on('why') ? w(doc.needs) || null : null,
     offer: offerOf(doc, around),
     orgName: around.orgName,
     lettered: today && own.lettered,

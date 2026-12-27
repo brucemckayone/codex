@@ -182,7 +182,7 @@ describe('the parts of the page', () => {
       'A few words from them',
     ]);
     await press(part('Why someone'));
-    expect(labels()).toEqual(['Who it is for']);
+    expect(labels()).toEqual(['Who it is for', 'What to have ready']);
     await press(part('Why someone'));
     expect(labels()).toEqual([]);
     expect(onsee.mock.calls).toEqual([['guide'], ['why']]);
@@ -232,7 +232,7 @@ describe('the parts of the page', () => {
     flushSync();
     expect(document.activeElement).toBe(box('Who it is for'));
     await component?.open('whole');
-    expect(labels()).toEqual(['Who it is for']);
+    expect(labels()).toEqual(['Who it is for', 'What to have ready']);
   });
 
   it('open where a text is written on the page itself, and the cursor stays there', async () => {
@@ -240,12 +240,12 @@ describe('the parts of the page', () => {
     const before = document.activeElement;
     component?.reveal('after');
     await settle();
-    expect(labels()).toEqual(['Who it is for']);
+    expect(labels()).toEqual(['Who it is for', 'What to have ready']);
     expect(document.activeElement).toBe(before);
     // A part nobody writes closes nothing.
     component?.reveal('whole');
     await settle();
-    expect(labels()).toEqual(['Who it is for']);
+    expect(labels()).toEqual(['Who it is for', 'What to have ready']);
   });
 });
 
@@ -352,15 +352,24 @@ describe('the words', () => {
   });
 
   it('this page has no place for are kept, and can still be written', async () => {
-    const { doc } = show({ needs: 'A candle' });
+    const { doc } = show({ needs: 'A candle' }, OTHER);
     expect(document.querySelector('details')?.open).toBe(true);
     expect(said()).toContain('Not shown on this page');
     type(box('What to have ready'), 'A quiet room');
     expect(doc().needs).toBe('A quiet room');
   });
 
+  it('of what to have ready are with who it is for, where the page says it', async () => {
+    const { doc } = show();
+    await component?.open('why');
+    flushSync();
+    type(box('What to have ready'), 'A candle');
+    expect(doc().needs).toBe('A candle');
+    expect(said()).not.toContain('Not shown on this page');
+  });
+
   it('it has no place for are not asked for when there are none', () => {
-    show();
+    show({}, OTHER);
     expect(said()).not.toContain('Not shown on this page');
   });
 
@@ -448,7 +457,7 @@ describe('on a phone', () => {
 
   it('what is kept for another page is folded, so the page comes next', () => {
     wide = false;
-    show({ needs: 'A candle' });
+    show({ needs: 'A candle' }, OTHER);
     const kept = document.querySelector('details');
     expect(text(kept?.querySelector('summary'))).toBe('Not shown on this page');
     expect(kept?.open).toBe(false);
@@ -500,23 +509,16 @@ describe('how the page looks', () => {
     expect(said()).toContain('Every stage is a doorway');
   });
 
-  it('says what a page leaves out and suits before it is chosen', async () => {
+  it('says what a page suits before it is chosen', async () => {
     look({ needs: 'A candle', stages: stages(1) });
-    expect(said()).toContain(
-      'Doesn’t show “What to have ready”. You keep it all.'
-    );
     expect(said()).toContain('This page suits 2 to 12 stages. Yours has 1.');
     await press(button('Choose another'));
     const light = document
       .querySelector('input[value=light]')
       ?.closest('label');
     expect(text(light)).not.toContain('suits');
-    // What none of them shows is said once, and tells no page apart.
-    expect(text(light)).not.toContain('Doesn’t show');
-    expect(said().split('What to have ready')).toHaveLength(2);
-    expect(said()).toContain(
-      'None of these pages shows “What to have ready” yet. What you wrote is kept.'
-    );
+    // Each of them shows all there is to write.
+    expect(said()).not.toContain('Doesn’t show');
   });
 
   it('asks what only that page asks', async () => {

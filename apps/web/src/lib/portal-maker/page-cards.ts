@@ -70,15 +70,6 @@ export const leftOutBy = (
     (field) => has(doc, field) && !shows(card, field, doc)
   );
 
-/** What none of these pages has a place for. */
-export const leftOutByAll = (
-  cards: readonly PortalPageCard[],
-  doc: PortalDoc
-): PortalPageField[] =>
-  PORTAL_PAGE_FIELDS.filter(
-    (field) => has(doc, field) && !cards.some((card) => shows(card, field, doc))
-  );
-
 /** Advice, never a refusal: it suits other numbers of stages than this one. */
 export function misfitOf(
   { best }: PortalPageCard,

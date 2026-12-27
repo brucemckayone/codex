@@ -13,11 +13,11 @@
 -->
 <script lang="ts">
   import type { PortalDoc } from '@codex/shared-types';
-  import type { PortalPageCard, PortalPageField } from '@codex/validation/pure';
+  import type { PortalPageCard } from '@codex/validation/pure';
   import { tick } from 'svelte';
-  import { answer, cardOf, leftOutBy, leftOutByAll, misfitOf, offeredWith } from '$lib/portal-maker/page-cards';
+  import { answer, cardOf, leftOutBy, misfitOf, offeredWith } from '$lib/portal-maker/page-cards';
   import { looksOf } from '$lib/portal-maker/page-list';
-  import { leftOutWords, misfitWords, noneShowsWords, wordsOf } from '$lib/portal-maker/page-words';
+  import { leftOutWords, misfitWords, wordsOf } from '$lib/portal-maker/page-words';
   import * as m from '$paraglide/messages';
   import PageQuestion from './PageQuestion.svelte';
   import PictureChoice from './PictureChoice.svelte';
@@ -47,13 +47,8 @@
 
   let choosing = $state(false);
   let root: HTMLElement | undefined = $state();
-  /** Said once over them all: under each it would tell nobody them apart. */
-  const nowhere = $derived(leftOutByAll(offered, doc));
-  const notes = (of: PortalPageCard, but: readonly PortalPageField[] = []) =>
-    [
-      leftOutWords(leftOutBy(of, doc).filter((field) => !but.includes(field))),
-      misfitWords(misfitOf(of, doc)),
-    ].filter(Boolean);
+  const notes = (of: PortalPageCard) =>
+    [leftOutWords(leftOutBy(of, doc)), misfitWords(misfitOf(of, doc))].filter(Boolean);
 
   async function choose(on: boolean): Promise<void> {
     choosing = on;
@@ -73,7 +68,6 @@
     {#if many}
       <p>{m.portal_maker_page_look_help()}</p>
       {#if choosing}
-        {#if nowhere.length}<p>{noneShowsWords(nowhere)}</p>{/if}
         <div class="look__all" role="radiogroup" aria-labelledby={id}>
           {#each offered as one (one.id)}
             <PictureChoice
@@ -88,7 +82,7 @@
             >
               <b>{wordsOf(one).name()}</b>
               <span>{wordsOf(one).line()}</span>
-              {#each notes(one, nowhere) as note (note)}<span>{note}</span>{/each}
+              {#each notes(one) as note (note)}<span>{note}</span>{/each}
             </PictureChoice>
           {/each}
         </div>

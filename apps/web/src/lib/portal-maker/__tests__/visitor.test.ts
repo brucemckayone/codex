@@ -118,11 +118,19 @@ describe('the words', () => {
         say: 'You have not slept well.',
         more: 'Not for months, and nobody knows.',
       },
-      after: ['You sleep.', 'You wake slowly.'],
+      after: [{ text: 'You sleep.' }, { text: 'You wake slowly.' }],
       guide: { name: 'Bruce', role: 'Guide', words: 'Come as you are.' },
       voices: [{ text: 'It changed my nights.', by: 'Ana' }],
       faq: [{ q: 'How long is it?', a: 'Ten nights.' }],
     });
+  });
+
+  it('say what to have ready on a drawn page, with who it is for', () => {
+    const needs = 'A candle.';
+    expect(drawn(doc({ needs }))).toMatchObject({ needs });
+    expect(drawn(doc())).toMatchObject({ needs: null });
+    expect(drawn(doc({ needs, off: ['why'] }))).toMatchObject({ needs: null });
+    expect(drawn(doc({ needs, ours: [needs] }))).toMatchObject({ needs: null });
   });
 
   it('stand where today’s page looks for them, the first line as the large one', () => {
@@ -235,7 +243,10 @@ describe('our own starter sentences', () => {
   const d = doc({ line: OURS, after: [OURS, 'Theirs.'], ours: [OURS] });
   it('stay on today’s page, and are skipped by a drawn one', () => {
     expect(JSON.stringify(chapter(d, 'film'))).toContain(OURS);
-    expect(drawn(d)).toMatchObject({ line: null, after: ['Theirs.'] });
+    expect(drawn(d)).toMatchObject({
+      line: null,
+      after: [{ text: 'Theirs.' }],
+    });
   });
 
   it('are the creator’s from the first letter they change', () => {

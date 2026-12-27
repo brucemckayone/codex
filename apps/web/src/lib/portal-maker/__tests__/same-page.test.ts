@@ -275,11 +275,14 @@ function differs(a: unknown, b: unknown, path = ''): string[] {
     return [];
   if (typeof a === 'object' && typeof b === 'object' && a && b)
     return [...new Set([...Object.keys(a), ...Object.keys(b)])].flatMap((k) =>
-      differs(
-        (a as Record<string, unknown>)[k],
-        (b as Record<string, unknown>)[k],
-        `${path}.${k}`
-      )
+      // Its place among what was written there, which is no word on the page.
+      k === 'at'
+        ? []
+        : differs(
+            (a as Record<string, unknown>)[k],
+            (b as Record<string, unknown>)[k],
+            `${path}.${k}`
+          )
     );
   return [
     `${path.replace(/\d+/g, 'n')} | then ${JSON.stringify(a)?.slice(0, 110)} | now ${JSON.stringify(b)?.slice(0, 110)}`,
@@ -368,6 +371,35 @@ describe('a page made of the document', () => {
       if (list.length) wrong.push([seed, list]);
     }
     expect(sorted(wrong)).toBe('');
+  });
+
+  it('says of each item where it stands in the document', () => {
+    let held = 0;
+    for (const seed of PAGES) {
+      const old = anyPage(seed);
+      const { doc } = documentOfOldPage(old, true);
+      // Somebody has just added one here and there, and written nothing in it.
+      const { count } = dice(seed);
+      const somewhere = (all: unknown[]) => count(all.length);
+      doc.after.splice(somewhere(doc.after), 0, '');
+      doc.voices.splice(somewhere(doc.voices), 0, { text: '', by: '' });
+      doc.faq.splice(somewhere(doc.faq), 0, { question: '', answer: '' });
+      const { after, voices, faq } = portalDocumentOf(
+        salesInputOf(doc, around(old), { page: 'touch' })
+      );
+      const said = [
+        ...after.map(({ text, at: n }) => [text, doc.after[n]]),
+        ...voices.map(({ text, at: n }) => [text, doc.voices[n]?.text]),
+        ...faq.map(({ q, at: n }) => [q, doc.faq[n]?.question]),
+        ...faq.map(({ a, at: n }) => [a, doc.faq[n]?.answer]),
+      ];
+      for (const [shown, written] of said)
+        expect([seed, shown?.trim()]).toEqual([seed, written?.trim()]);
+      held += voices.some(({ at: n }, i) => n !== i) ? 1 : 0;
+      held += faq.some(({ at: n }, i) => n !== i) ? 1 : 0;
+    }
+    // Often enough it was put before one that is shown.
+    expect(held).toBeGreaterThan(50);
   });
 
   it('is the checkout as visitors have it', () => {

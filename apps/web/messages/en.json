@@ -6598,7 +6598,6 @@
   "portal_maker_page_look_done": "Done choosing",
   "portal_maker_page_look_soon": "You chose a page that is still being made. Until it is ready, this one stands in for it.",
   "portal_maker_page_leaves_out": "Doesn’t show {what}.",
-  "portal_maker_page_none_shows": "None of these pages shows {what} yet. What you wrote is kept.",
   "portal_maker_page_keep_it": "You keep it all.",
   "portal_maker_page_misfit": "This page suits {from} to {to} stages. Yours has {now}.",
   "portal_maker_page_say_line": "the line under its name",

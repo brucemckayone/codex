@@ -9,7 +9,6 @@ import {
   answerOf,
   cardOf,
   leftOutBy,
-  leftOutByAll,
   misfitOf,
   offeredWith,
   questionOf,
@@ -83,10 +82,7 @@ describe('what a page leaves out', () => {
     expect(leftOutBy(today, doc())).toEqual([]);
     expect(leftOutBy(today, doc({ needs: '  ' }))).toEqual([]);
     expect(leftOutBy(today, full)).toEqual(['needs', 'guidePicture']);
-    expect(leftOutBy(through, full)).toEqual(['needs']);
-    expect(leftOutByAll([today, through], full)).toEqual(['needs']);
-    expect(leftOutByAll([today], full)).toEqual(['needs', 'guidePicture']);
-    expect(leftOutByAll([today, through], doc())).toEqual([]);
+    expect(leftOutBy(through, full)).toEqual([]);
   });
 
   it('grows with the stages where a page has room for so many', () => {
@@ -100,7 +96,7 @@ describe('what a page leaves out', () => {
       'stageAbout',
       'stagePicture',
     ]);
-    expect(leftOutBy(through, more)).toEqual(['needs']);
+    expect(leftOutBy(through, more)).toEqual([]);
   });
 
   it('is said in words', () => {
@@ -228,8 +224,9 @@ describe('the parts', () => {
       placesOf(doc(), card).find((place) => place.id === id)?.fields;
     expect(fields('guide')).toEqual(['guide', 'guidePicture']);
     expect(fields('guide', today)).toEqual(['guide']);
-    // No page shows what to have ready yet, so none asks for it.
-    expect(fields('why')).toEqual(['forYou', 'after']);
+    expect(fields('why')).toEqual(['forYou', 'after', 'needs']);
+    // Today's page doesn't say what to have ready, so nobody is asked for it there.
+    expect(fields('why', today)).toEqual(['forYou']);
   });
 
   it('say why nobody sees them', () => {

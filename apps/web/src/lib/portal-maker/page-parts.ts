@@ -3,6 +3,7 @@
  * drawn pages carry the names themselves (`data-part`); today's page has
  * chapters, by the section each was made from.
  */
+import { GO_EVENT } from '$lib/components/portal-page/drawn/props';
 import type { PagePart } from './page-talk';
 
 /** Today's chapters, by their section (`PortalSalesPage`, `data-kind`). */
@@ -67,6 +68,9 @@ export function partOf(on: Element): PagePart | null {
  * a short part that was just gone to would already have given way to the next.
  */
 export function partInView(doc: Document): PagePart | null {
+  // A drawn page knows where it is, also where nothing scrolls.
+  const here = doc.querySelector<HTMLElement>('[data-here]')?.dataset.here;
+  if (here) return here;
   const at = (doc.defaultView?.innerHeight ?? 0) / 4;
   let found: PagePart | null = null;
   for (const el of doc.querySelectorAll('[data-part], .pp-ch')) {
@@ -97,21 +101,16 @@ export function watchParts(
   // Caught on its way down: today's page scrolls in a box of its own.
   doc.addEventListener('scroll', soon, { capture: true, passive: true });
   view.addEventListener('resize', soon);
+  const says = new view.MutationObserver(soon);
+  says.observe(doc.body, { subtree: true, attributeFilter: ['data-here'] });
   soon();
   return () => {
+    says.disconnect();
     view.cancelAnimationFrame(due);
     doc.removeEventListener('scroll', soon, { capture: true });
     view.removeEventListener('resize', soon);
   };
 }
-
-/**
- * Asked of a drawn page (on its `.dp`) before it is scrolled from here. A page
- * whose parts do not lie one under another moves itself and says so with
- * `preventDefault()`. It does not take the keyboard along: somebody is typing
- * beside it.
- */
-export const GO_EVENT = 'portal-go';
 
 /**
  * Bring a part into view. The page moves, and only the page: the browser's own
@@ -123,6 +122,7 @@ export function goToPart(doc: Document, part: PagePart): boolean {
     findPart(doc, part) ?? (BESIDE[part] ? findPart(doc, BESIDE[part]) : null);
   const view = doc.defaultView;
   if (!to || !view) return false;
+  // A page whose parts do not lie one under another goes there itself.
   const asked = new CustomEvent(GO_EVENT, {
     detail: { part: to.dataset.part },
     cancelable: true,

@@ -1,8 +1,8 @@
 /** The parts of a page by one set of names: a drawn page's own, and today's chapters. */
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { GO_EVENT } from '$lib/components/portal-page/drawn/props';
 import {
   findPart,
-  GO_EVENT,
   goToPart,
   partInView,
   partOf,
@@ -138,6 +138,26 @@ describe('the part in view', () => {
     on(TODAY);
     lie({ hero: -900, problem: -100, fold1: 668 });
     expect(partInView(document)).toBe('why');
+  });
+
+  it('is what the page itself says, where it says so', async () => {
+    on(`<div class="dp"><div data-here="start"></div>${DRAWN}</div>`);
+    lie({ start: -700, 'stage-1': 0, after: 768, price: 1536 });
+    const heard: string[] = [];
+    const stop = watchParts(document, (part) => heard.push(part));
+    const frame = () => new Promise((r) => requestAnimationFrame(r));
+    await frame();
+    // Nothing scrolls on such a page: it says so as somebody walks on.
+    const here = document.querySelector<HTMLElement>('[data-here]');
+    if (here) here.dataset.here = 'stage-2';
+    await frame();
+    await frame();
+    expect(heard).toEqual(['start', 'stage-2']);
+    stop();
+    if (here) here.dataset.here = 'price';
+    await frame();
+    await frame();
+    expect(heard).toHaveLength(2);
   });
 
   it('is told once for each, also when the page scrolls in a box of its own', async () => {
