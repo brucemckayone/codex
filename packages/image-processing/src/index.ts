@@ -13,7 +13,11 @@ export {
   validateImageSignature,
   validateImageUpload,
 } from '@codex/validation';
-export { type DraftPicture, draftPictureFiles } from './draft-pictures';
+export {
+  type DraftPicture,
+  draftPictureFiles,
+  ownerOfStill,
+} from './draft-pictures';
 export { ImageUploadError, InvalidImageError } from './errors';
 export {
   type CleanupStats,

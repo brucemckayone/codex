@@ -10,10 +10,9 @@ import {
   courses,
   landingPages,
   mediaItems,
-  portalDrafts,
   subscriptionTiers,
 } from '@codex/database/schema';
-import { pageIdOfPageImageKey } from '@codex/image-processing';
+import { ownerOfStill, pageIdOfPageImageKey } from '@codex/image-processing';
 import {
   BusinessLogicError,
   ConflictError,
@@ -21,7 +20,7 @@ import {
   ValidationError,
 } from '@codex/service-errors';
 import type { PortalDoc, PortalNeed } from '@codex/shared-types';
-import { and, asc, eq, inArray, ne, or, type SQL, sql } from 'drizzle-orm';
+import { and, asc, eq, inArray, ne, or, type SQL } from 'drizzle-orm';
 import { creatorCanBePaid } from '../course-payouts';
 import { holdPieces, piecesHeldBy } from '../portal-gates';
 import type { Tx } from '../portal-path';
@@ -173,9 +172,6 @@ export async function whatItNeeds(
 
 // ── Whose they are ──────────────────────────────────────────────────────────
 
-const OF_A_PORTAL = /^courses\/([0-9a-f-]{36})\/(cover|hero|guide)(?:\/|$)/;
-const OF_A_STAGE = /^course-stages\/([0-9a-f-]{36})\/picture(?:\/|$)/;
-
 /**
  * Its stages and its pictures. The maker can't name another's, so this is said
  * as a failure and not as something its creator could put right. Those of a
@@ -194,14 +190,13 @@ async function isAllOurs(
   await stagesAreItsOwn(tx, portalId, stages);
   const portals = new Set<string>();
   const pages = new Set<string>();
-  const ofStages = new Map<string, string>();
+  const ofStages: { key: string; stage: string }[] = [];
   const elsewhere = new Set<string>();
   for (const { key } of picturesOf(doc)) {
-    const portal = OF_A_PORTAL.exec(key)?.[1];
-    const stage = OF_A_STAGE.exec(key)?.[1];
+    const still = ownerOfStill(key);
     const page = pageIdOfPageImageKey(key);
-    if (portal) portals.add(portal);
-    else if (stage) ofStages.set(key, stage);
+    if (still?.entityType === 'course') portals.add(still.entityId);
+    else if (still) ofStages.push({ key, stage: still.entityId });
     else if (page) pages.add(page);
     else elsewhere.add(key);
   }
@@ -230,16 +225,15 @@ async function isAllOurs(
     : [];
   if (ofPortals.length !== portals.size) throw notOurs('portal');
   if (ofPages.length !== pages.size) throw notOurs('page');
-  // Of a stage that isn't there yet, or any more, the picture is asked for
-  // itself: a document can say any stage is its own.
-  const lost = await ofLostStages(tx, organizationId, ofStages);
+  // A portal's row stays when it is deleted. A stage's may be gone, or not there
+  // yet, and anybody can make one by any id. So what is shown comes first.
   const shown = await shownIn(tx, eq(courses.organizationId, organizationId), [
     ...elsewhere,
-    ...lost,
+    ...ofStages.map(({ key }) => key),
   ]);
   for (const key of elsewhere) if (!shown.has(key)) throw notOurs(key);
-  const unknown = lost.filter((key) => !shown.has(key));
-  if (await anotherNames(tx, organizationId, unknown)) throw notOurs('stage');
+  const others = ofStages.filter(({ key }) => !shown.has(key));
+  if (await isAnothers(tx, organizationId, others)) throw notOurs('stage');
 }
 
 /**
@@ -276,57 +270,36 @@ async function shownIn(
 }
 
 /**
- * The pictures whose stage is nowhere: one that is new has no row yet, and one
- * that was only ever in a draft leaves none when that is thrown away, while a
- * copy goes on naming its picture. One of another space's stage is refused.
+ * Whether another space shows one of these pictures, or has the stage it is
+ * named after. The one question here that looks past this space, and only yes or
+ * no comes of it. One that nobody shows and nobody has the stage of is let
+ * through: it is new, or a copy's, whose first one has let go of it since.
  */
-async function ofLostStages(
+async function isAnothers(
   tx: Tx,
   organizationId: string,
-  stageByKey: ReadonlyMap<string, string>
-): Promise<string[]> {
-  if (stageByKey.size === 0) return [];
-  const rows = await tx
-    .select({ id: courseStages.id, space: courses.organizationId })
-    .from(courseStages)
-    .innerJoin(courses, eq(courses.id, courseStages.courseId))
-    .where(inArray(courseStages.id, [...new Set(stageByKey.values())]));
-  if (rows.some(({ space }) => space !== organizationId))
-    throw notOurs('stage');
-  const known = new Set(rows.map(({ id }) => id));
-  return [...stageByKey].flatMap(([key, id]) => (known.has(id) ? [] : [key]));
-}
-
-/**
- * Whether a portal of another space shows one of these pictures, or a draft of
- * one names it. The one question here that looks past this space, and only yes
- * or no comes of it.
- */
-async function anotherNames(
-  tx: Tx,
-  organizationId: string,
-  keys: readonly string[]
+  pictures: readonly { key: string; stage: string }[]
 ): Promise<boolean> {
-  if (keys.length === 0) return false;
+  if (pictures.length === 0) return false;
   const theirs = ne(courses.organizationId, organizationId);
+  const keys = pictures.map(({ key }) => key);
   const shown = await shownIn(tx, theirs, keys);
   if (keys.some((key) => shown.has(key))) return true;
-  const [draft] = await tx
-    .select({ courseId: portalDrafts.courseId })
-    .from(portalDrafts)
+  const [stage] = await tx
+    .select({ id: courseStages.id })
+    .from(courseStages)
+    .innerJoin(courses, eq(courses.id, courseStages.courseId))
     .where(
       and(
-        ne(portalDrafts.organizationId, organizationId),
-        or(
-          ...keys.map(
-            (key) =>
-              sql`strpos(${portalDrafts.doc}::text, ${JSON.stringify(key)}) > 0`
-          )
+        theirs,
+        inArray(
+          courseStages.id,
+          pictures.map(({ stage }) => stage)
         )
       )
     )
     .limit(1);
-  return draft !== undefined;
+  return stage !== undefined;
 }
 
 const notOurs = (what: string) =>

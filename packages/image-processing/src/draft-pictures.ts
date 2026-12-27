@@ -51,20 +51,33 @@ const STILLS = [
   ['stage_picture', 'course_stage'],
 ] as const;
 
-/** @param drawn Whether it is asked for the drawings beside it. */
-function stillOf(
-  key: string,
-  drawn: boolean
-): Omit<RecordOrphanInput, 'r2Key'> | null {
+type StillOwner = {
+  imageType: (typeof STILLS)[number][0];
+  entityType: (typeof STILLS)[number][1];
+  entityId: string;
+};
+
+/**
+ * Whose upload made this picture, by its key: one exactly as an upload writes
+ * it, and none that only begins so. An address made of a key with `..` in it is
+ * another picture's.
+ */
+export function ownerOfStill(key: string): StillOwner | null {
   const entityId = key.split('/')[1] ?? '';
   if (!uuidSchema.safeParse(entityId).success) return null;
-  for (const [imageType, entityType] of STILLS) {
-    const base = CALLER_OWNED_STILL_BASE[imageType](entityId);
-    // The base itself is a picture from before sized folders: the sweep has no
-    // way to tell whether its row still uses one, so it is never handed over.
-    // Of its drawings it can tell, by the word.
-    if ((drawn || key !== base) && ownedStillFolder(key, base))
+  for (const [imageType, entityType] of STILLS)
+    if (ownedStillFolder(key, CALLER_OWNED_STILL_BASE[imageType](entityId)))
       return { imageType, entityType, entityId };
-  }
   return null;
+}
+
+/** @param drawn Whether it is asked for the drawings beside it. */
+function stillOf(key: string, drawn: boolean): StillOwner | null {
+  const owner = ownerOfStill(key);
+  if (!owner || drawn) return owner;
+  // The base itself is a picture from before sized folders: the sweep has no
+  // way to tell whether its row still uses one, so it is never handed over.
+  // Of its drawings it can tell, by the word.
+  const base = CALLER_OWNED_STILL_BASE[owner.imageType](owner.entityId);
+  return key === base ? null : owner;
 }

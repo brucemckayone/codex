@@ -622,14 +622,15 @@ describe('what is published', () => {
     await maker.discard(world.orgId, live, me, rev, PICTURES);
     const went = await publish(copy.rev, copy.id);
     expect(went.live?.stages[0]?.picture).toEqual(picture);
-    // It is this space's from now on, whoever else writes it down.
+    // It is this space's from now on, whoever else has such a stage by then.
     const other = await anotherSpace();
     try {
-      await db.insert(portalDrafts).values({
+      await db.insert(courseStages).values({
+        id: drafted,
         courseId: other.portal,
-        organizationId: world.id('elsewhere space'),
-        doc: docOf({ stages: [stageOf(drafted, [], { picture })] }),
-        rev: 1,
+        name: 'Taken',
+        sortOrder: 1,
+        pictureKey: picture.key,
       });
       const again = { ...(went.live as PortalDoc), line: 'Again' };
       expect((await put(again, copy.id)).live).toEqual(again);
@@ -1071,11 +1072,10 @@ describe('what stands in the way', () => {
       const picture = (key: string) => ({ key, w: null, h: null });
       const theirs = `${other.portal}/media-thumbnails/one`;
       const theirStage = `${other.portal}/media-thumbnails/two`;
-      // Of stages nobody has any more: a copy shows the one, a draft the other.
-      const [shown, drafted] = ['shown', 'drafted'].map(
-        (name) =>
-          `course-stages/${world.id(`elsewhere ${name}`)}/picture/9x6-0f0f0f0f`
-      ) as [string, string];
+      const at = '9x6-0f0f0f0f';
+      // Of a stage nobody has any more, and a copy shows it.
+      const lost = world.id('elsewhere lost');
+      const shown = `course-stages/${lost}/picture/${at}`;
       await db.insert(courseStages).values(
         [theirStage, shown].map((pictureKey, before) => ({
           courseId: other.portal,
@@ -1084,25 +1084,12 @@ describe('what stands in the way', () => {
           pictureKey,
         }))
       );
-      await db.insert(portalDrafts).values({
-        courseId: other.portal,
-        organizationId: world.id('elsewhere space'),
-        doc: docOf({
-          stages: [
-            stageOf(world.id('elsewhere copy'), [], {
-              picture: picture(drafted),
-            }),
-          ],
-        }),
-        rev: 1,
-      });
       await db
         .update(courses)
         .set({ coverImageKey: theirs })
         .where(eq(courses.id, other.portal));
       const gone = (id: string) => ({ statusCode: 422, needs: [`gone:${id}`] });
       const failure = { statusCode: 400, needs: undefined };
-      const at = '9x6-0f0f0f0f';
       const tries: [
         Partial<PortalDoc>,
         { statusCode: number; needs?: string[] },
@@ -1147,7 +1134,19 @@ describe('what stands in the way', () => {
           },
           failure,
         ],
-        ...[theirStage, shown, drafted].map(
+        // The same picture, by a key that only begins as one of ours.
+        [
+          {
+            cover: {
+              ...picture(
+                `courses/${live}/cover/../../../courses/${other.portal}/cover/${at}`
+              ),
+              drawn: null,
+            },
+          },
+          failure,
+        ],
+        ...[theirStage, shown, shown.replace(at, `./${at}`)].map(
           (key): [Partial<PortalDoc>, { statusCode: number }] => [
             {
               stages: [
@@ -1159,16 +1158,6 @@ describe('what stands in the way', () => {
             failure,
           ]
         ),
-        [
-          {
-            stages: [
-              stageOf(world.id('elsewhere shown'), [world.piece('paid')], {
-                picture: picture(shown),
-              }),
-            ],
-          },
-          failure,
-        ],
         [
           {
             choices: {
@@ -1194,6 +1183,13 @@ describe('what stands in the way', () => {
         ).toEqual(refusal);
         expect({ ...(await rows()), draft: null }).toEqual(before);
       }
+      // Nor once this space has a stage by the id it is named after.
+      const taken = (over: Partial<PortalDoc['stages'][number]>) =>
+        plain({ stages: [stageOf(lost, [world.piece('paid')], over)] });
+      expect((await put(taken({}))).state).toBe('live');
+      await expect(
+        put(taken({ picture: picture(shown) }))
+      ).rejects.toMatchObject({ statusCode: 400 });
       // The only way in is another space's membership: that is none.
       await dropPlansOf(db, [live]);
       const { rev } = await save(
