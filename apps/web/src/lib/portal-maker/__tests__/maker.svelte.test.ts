@@ -289,6 +289,18 @@ describe('publishing', () => {
     expect(portal.desk.canUndo).toBe(false);
   });
 
+  it('writes it over no other that a step back or forward still has', async () => {
+    const { portal } = begin();
+    portal.desk.edit((doc) => {
+      doc.page = 'touch';
+    });
+    portal.desk.undo();
+    await portal.whole.publish();
+    expect(portal.desk.doc.page).toBe('through');
+    portal.desk.redo();
+    expect(portal.desk.doc.page).toBe('touch');
+  });
+
   it('writes no page down on today’s page, or over one that was chosen', async () => {
     const today = begin({}, { ...ORG, slug: 'studio-alpha' });
     await today.portal.whole.publish();

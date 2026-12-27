@@ -14,6 +14,7 @@
  * The OFFER DERIVATION itself is tested at `$lib/page-builder/offer-paths.test.ts`
  * — it is shared with the sell page's `invite` section, which had the same bug.
  */
+import { asSeen } from '@codex/access';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type {
   CourseOffer,
@@ -22,6 +23,7 @@ import type {
   JourneyPageRecord,
 } from '$lib/page-builder';
 import type { FactStage } from '$lib/page-builder/kit/model/facts';
+import { blankPortal } from '$lib/portal-maker/blank';
 import { CACHE_HEADERS } from '$lib/server/cache';
 import { ApiError } from '$lib/server/errors';
 import { deriveCourseSummary } from '../checkout-offer-model';
@@ -275,6 +277,61 @@ describe('journey checkout +page.server load', () => {
     expect(data.priceNote).toBe('VAT included');
     expect(data.testimonial?.authorName).toBe('A member');
     expect(data.preselectedOfferId).toBe('subscription-annual');
+  });
+
+  it('of a portal from the maker says its creator’s own words for the ways in, the line beside them, and a voice', async () => {
+    const OURS = 'A line of ours';
+    const doc = asSeen(
+      {
+        ...blankPortal('Rootwork'),
+        // One of ours stands first, and is nobody's voice.
+        voices: [
+          { text: OURS, by: '' },
+          { text: 'It held me', by: 'Ana' },
+        ],
+        ours: [OURS],
+        price: { once: 2499, monthly: null, yearly: null, memberships: [] },
+        payWords: {
+          ways: {
+            purchase: { name: 'All of it, for good', line: '', points: [] },
+          },
+          best: 'purchase',
+          note: 'Stay as long as you like',
+        },
+      },
+      true
+    );
+    getCoursePageMock.mockResolvedValue({
+      ...MOCK_COURSE_PAGE,
+      page: pageWith([]),
+      testimonials: [],
+      maker: { doc, pictures: {} },
+    });
+    const { load } = await import('../+page.server');
+    const { event } = makeEvent('rootwork');
+    const drawn = {
+      slug: 'of-blood-and-bones',
+      brandFineTune: {
+        tokenOverrides: JSON.stringify({ 'org-look': 'drawn' }),
+      },
+    };
+    const data = (await load({
+      ...event,
+      parent: async () => ({ user: null, org: drawn }),
+    } as never)) as LoadData;
+
+    expect(data.offers[0]).toMatchObject({
+      name: 'All of it, for good',
+      best: true,
+      priceCents: 2499,
+    });
+    expect(data.priceNote).toBe('Stay as long as you like');
+    expect(data.testimonial).toMatchObject({
+      quote: 'It held me',
+      authorName: 'Ana',
+    });
+    expect(getCoursePageMock).toHaveBeenCalledTimes(1);
+    expect(offerMock).toHaveBeenCalledTimes(1);
   });
 
   it('does not hand on what a link to the portal shows: only its own page says it', async () => {

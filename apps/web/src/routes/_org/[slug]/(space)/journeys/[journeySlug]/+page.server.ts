@@ -22,6 +22,7 @@ import { extractPlainText } from '@codex/validation';
 import { error, redirect } from '@sveltejs/kit';
 import { evaluateCourseGate } from '$lib/journeys/gate';
 import { upgradePage } from '$lib/page-builder/kit/model/upgrade';
+import { asPublished, filmsAsPublished } from '$lib/portal-maker/published';
 import { createServerApi } from '$lib/server/api';
 import { CACHE_HEADERS } from '$lib/server/cache';
 import { resolveCourseEntry } from '$lib/server/journeys/round-d-seam';
@@ -51,13 +52,13 @@ export const load: PageServerLoad = async (event) => {
   //   - `cache:org-versions` (the org layout's): its version check re-runs it
   //     when the org's plans, its info or its portals move. This page is a
   //     portal's, and its offer prices the plans that include it.
-  const { user } = await readPlaceOrg(event);
+  const { user, org } = await readPlaceOrg(event);
   depends('cache:org-versions');
   //   - `cache:standing`: bought, or a plan changed, in another tab.
   depends('cache:standing');
 
   // AWAIT: the SEO-critical, first-paint envelope. Null → no PUBLISHED page.
-  let coursePage = await getCoursePage({ slug: params.journeySlug });
+  let read = await getCoursePage({ slug: params.journeySlug });
 
   // Draft live-preview (Codex-isr02 P0b-2): when there's no published page but a
   // user IS signed in, try the management-gated preview read so an org manager
@@ -72,14 +73,17 @@ export const load: PageServerLoad = async (event) => {
   // not sure if live pages are preview pages" (Codex-xzwl5). It is threaded to
   // the view so it can say so, and so a draft is never indexed.
   let draftPreview = false;
-  if (!coursePage && locals.user) {
-    coursePage = await getCoursePagePreview({ slug: params.journeySlug });
-    draftPreview = coursePage !== null;
+  if (!read && locals.user) {
+    read = await getCoursePagePreview({ slug: params.journeySlug });
+    draftPreview = read !== null;
   }
 
-  if (!coursePage) {
+  if (!read) {
     throw error(404, 'This portal could not be found.');
   }
+  // One published from the portal maker comes as its document, and goes on in
+  // the shape every other page has. Nothing else of it is sent to the browser.
+  const coursePage = asPublished(read, org);
 
   // ── UPGRADE AT THE LOAD CHOKE POINT (Codex-61zsk.6 · WP-6, contract §3) ─────
   // A page's stored `sections`/`design` may be in EITHER vocabulary — legacy
@@ -127,7 +131,9 @@ export const load: PageServerLoad = async (event) => {
   const sellPreview = resolveSellPreview({
     pageId: coursePage.page.id,
     courseId: coursePage.course.id,
-  }).catch(() => null);
+  })
+    .then((films) => filmsAsPublished(films, read))
+    .catch(() => null);
 
   // AWAIT the entitlement flag: it now DECIDES THE REDIRECT below (Codex-aectb)
   // — an entitled viewer is sent to their dashboard rather than sold the course

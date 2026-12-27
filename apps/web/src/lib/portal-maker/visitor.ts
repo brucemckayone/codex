@@ -25,6 +25,7 @@ import type {
   PortalChoice,
   PortalDoc,
   PortalPart,
+  VisitorPortal,
 } from '@codex/shared-types';
 import { coverEngravingAt } from '@codex/validation/pure';
 import type { KitSection, SectionTypeId } from '$lib/page-builder/kit';
@@ -190,7 +191,7 @@ function stagesOf(doc: PortalDoc, around: Around): JourneyStageView[] {
 }
 
 /** The creator's own words for the ways to pay, as the checkout reads them. */
-function payWordsOf({ payWords: { ways, best } }: PortalDoc) {
+function payWordsOf({ payWords: { ways, best } }: Pick<PortalDoc, 'payWords'>) {
   const ids = new Set([...Object.keys(ways), ...(best ? [best] : [])]);
   return [...ids].map((id) => {
     const { name = '', line = '', points = [] } = ways[id] ?? {};
@@ -206,18 +207,33 @@ export interface VisitorOptions {
   page: string;
 }
 
-export function salesInputOf(
-  doc: PortalDoc,
-  around: Around,
+/** All that its creator wrote or chose for its page, as that page takes it. */
+export interface PageWords
+  extends Pick<SalesInput, 'sections' | 'testimonials' | 'needs' | 'lettered'> {
+  /** What it is, in a line; '' where this page doesn't say it. */
+  line: string;
+  /** An old page's own first picture, until its creator has chosen. */
+  firstPicture: string | null;
+  /** This page shows a film of the practice. */
+  reel: boolean;
+}
+
+/**
+ * Of a draft beside its creator, and of a portal as its visitors are given it
+ * (`published.ts`): one function, so that the two can't differ.
+ */
+export function pageWordsOf(
+  doc: VisitorPortal['doc'],
+  pictures: Readonly<Record<string, string>>,
   { page }: VisitorOptions
-): SalesInput {
+): PageWords {
   const today = page === TODAY;
   const ours = new Set(doc.ours);
   /** Words as this page shows them: not at all where a drawn page finds ours. */
   const w = (text: string) => (!today && ours.has(text.trim()) ? '' : text);
   const on = (part: PortalPart) => !doc.off.includes(part);
   const own = todayOf(doc);
-  const cover = doc.cover ? (around.pictures[doc.cover.key] ?? null) : null;
+  const reel = today && own.reelOn && !!own.reel;
 
   const sections: KitSection[] = [];
   const add = (type: SectionTypeId, props: Record<string, unknown>) =>
@@ -251,7 +267,7 @@ export function salesInputOf(
     add('benefits', {
       items: own.feels.map(({ title, line }) => ({ title, detail: line })),
     });
-  if (today && own.reelOn && own.reel) add('preview', {});
+  if (reel) add('preview', {});
   if (on('guide'))
     add('instructor', {
       name: w(doc.guide.name),
@@ -277,24 +293,12 @@ export function salesInputOf(
 
   return {
     sections,
-    course: {
-      title: doc.title,
-      lede: null,
-      kicker: null,
-      // An old page's own first picture, until its creator has chosen.
-      heroImageUrl:
-        today && doc.firstPicture
-          ? (around.pictures[doc.firstPicture.key] ?? null)
-          : null,
-      coverImageUrl: cover,
-      coverEngraving: coverEngravingAt(cover, doc.cover?.drawn),
-      filmsAttached: {
-        intro: !!doc.film,
-        hero: false,
-        reel: today && own.reelOn && !!own.reel,
-      },
-    },
-    stages: stagesOf(doc, around),
+    line: w(doc.line),
+    firstPicture:
+      today && doc.firstPicture
+        ? (pictures[doc.firstPicture.key] ?? null)
+        : null,
+    reel,
     // Whole, as today's page shows them: a section's own items are cut.
     testimonials: on('voices')
       ? doc.voices.map(({ text, by }, i) => ({
@@ -307,8 +311,33 @@ export function salesInputOf(
       : [],
     // With who it is for: they are one part, and are left off together.
     needs: on('why') ? w(doc.needs) || null : null,
+    lettered: today && own.lettered,
+  };
+}
+
+export function salesInputOf(
+  doc: PortalDoc,
+  around: Around,
+  options: VisitorOptions
+): SalesInput {
+  const words = pageWordsOf(doc, around.pictures, options);
+  const cover = doc.cover ? (around.pictures[doc.cover.key] ?? null) : null;
+  return {
+    sections: words.sections,
+    course: {
+      title: doc.title,
+      lede: null,
+      kicker: null,
+      heroImageUrl: words.firstPicture,
+      coverImageUrl: cover,
+      coverEngraving: coverEngravingAt(cover, doc.cover?.drawn),
+      filmsAttached: { intro: !!doc.film, hero: false, reel: words.reel },
+    },
+    stages: stagesOf(doc, around),
+    testimonials: words.testimonials,
+    needs: words.needs,
     offer: offerOf(doc, around),
     orgName: around.orgName,
-    lettered: today && own.lettered,
+    lettered: words.lettered,
   };
 }
