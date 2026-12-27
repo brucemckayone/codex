@@ -697,7 +697,7 @@
                     type="button"
                     class="journey-row__action"
                     disabled={statusPending?.pageId === j.id}
-                    title="Take the portal offline — anyone enrolled loses it until you publish again"
+                    title="Take the portal off sale and off your pages — anyone already inside keeps it"
                     onclick={() => requestStatus(j, 'draft')}
                   >
                     {busyLabel(j.id, 'draft', 'Unpublish', 'Unpublishing…')}
