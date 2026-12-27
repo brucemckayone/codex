@@ -3634,6 +3634,7 @@
   "portals_page_clear": "Clear the filters",
   "portals_page_none": "No portals here yet.",
   "portals_page_failed": "The portals did not load. Refresh the page to try again.",
+  "portals_page_access_failed": "What opens each portal couldn’t load just now.",
   "portals_page_next": "Next: {title}",
   "studio_page_editor_dials_reset": "Use {style}’s own for all of these",
   "studio_page_editor_dials_reset_done": "Back to {style}’s own.",

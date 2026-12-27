@@ -25,6 +25,13 @@ const OUTSIDE: ForYouAccess = {
   bought: [],
 };
 const MEMBER: ForYouAccess = { ...OUTSIDE, tierId: 'circle' };
+const read = (value: ForYouAccess) => ({ ok: true as const, value });
+/** Their portals, as read: none of them, unless some are named. */
+const theirs = (...pageIds: string[]) => ({
+  ok: true as const,
+  value: pageIds.map((pageId) => ({ pageId })),
+});
+const UNREAD = { ok: false as const };
 
 const free: TakesItem = { id: 'free', isFree: true };
 const forSale: TakesItem = {
@@ -144,30 +151,52 @@ describe('portalTakesOf: what a portal takes', () => {
   });
 
   it('gives a portal card its words: a price, Members, Bought or the included line', () => {
-    expect(portalCardWords(paid, OUTSIDE, new Set())).toEqual({
+    expect(portalCardWords(paid, read(OUTSIDE), theirs())).toEqual({
       priceCents: 4500,
       membershipLabel: null,
       accessLabel: null,
     });
-    expect(portalCardWords(membership, OUTSIDE, new Set())).toEqual({
+    expect(portalCardWords(membership, read(OUTSIDE), theirs())).toEqual({
       priceCents: null,
       membershipLabel: 'Members',
       accessLabel: null,
     });
     expect(
-      portalCardWords(paid, { ...OUTSIDE, bought: ['c1'] }, new Set())
+      portalCardWords(paid, read({ ...OUTSIDE, bought: ['c1'] }), theirs())
     ).toEqual({
       priceCents: null,
       membershipLabel: null,
       accessLabel: 'Bought',
     });
     // Open on the plan: H's access 'members', so the card sizes its line as H.
-    expect(portalCardWords(hybrid, MEMBER, new Set())).toEqual({
+    expect(portalCardWords(hybrid, read(MEMBER), theirs())).toEqual({
       priceCents: null,
       membershipLabel: null,
       accessLabel: 'Included with membership',
       included: true,
     });
+  });
+
+  // Codex-3p1wp. Read and none are theirs is an answer, and so is a visitor,
+  // of whom nothing is asked: the price stays. Not read is no answer.
+  it('says nothing where what is theirs could not be read', () => {
+    const NOTHING = {
+      priceCents: null,
+      membershipLabel: null,
+      accessLabel: null,
+    };
+    for (const portal of [paid, membership, hybrid]) {
+      expect(portalCardWords(portal, read(OUTSIDE), UNREAD)).toEqual(NOTHING);
+      expect(portalCardWords(portal, UNREAD, theirs())).toEqual(NOTHING);
+      expect(portalCardWords(portal, UNREAD, UNREAD)).toEqual(NOTHING);
+    }
+    const VISITOR = { ...OUTSIDE, following: false };
+    for (const who of [OUTSIDE, VISITOR]) {
+      expect(portalCardWords(paid, read(who), theirs()).priceCents).toBe(4500);
+    }
+    expect(
+      portalCardWords(paid, read(OUTSIDE), theirs(paid.pageId)).priceCents
+    ).toBeNull();
   });
 });
 
@@ -209,10 +238,9 @@ describe('pickWords: a pick’s line and its button', () => {
       includedInTierIds: ['circle'],
     } as never,
   };
-  const read = (value: ForYouAccess) => ({ ok: true as const, value });
 
   it('a piece to buy: a single purchase, locked, and Buy for its price', () => {
-    expect(pickWords(piecePick, read(OUTSIDE), new Set())).toEqual({
+    expect(pickWords(piecePick, read(OUTSIDE), theirs())).toEqual({
       line: 'A single purchase',
       cta: 'Buy for £12.00',
       locked: true,
@@ -221,7 +249,7 @@ describe('pickWords: a pick’s line and its button', () => {
   });
 
   it('a portal to buy: a guided path, locked, and Buy for its price', () => {
-    expect(pickWords(portalPick, read(OUTSIDE), new Set())).toEqual({
+    expect(pickWords(portalPick, read(OUTSIDE), theirs())).toEqual({
       line: 'A guided path',
       cta: 'Buy for £69.00',
       locked: true,
@@ -230,7 +258,7 @@ describe('pickWords: a pick’s line and its button', () => {
   });
 
   it('one the plan opens keeps its verb and says so', () => {
-    expect(pickWords(portalPick, read(MEMBER), new Set())).toEqual({
+    expect(pickWords(portalPick, read(MEMBER), theirs())).toEqual({
       line: 'Included with membership',
       cta: null,
       locked: false,
@@ -246,30 +274,35 @@ describe('pickWords: a pick’s line and its button', () => {
       piece: piece as never,
       topUp: false,
     });
-    expect(pickWords(pick(free), read(OUTSIDE), new Set())?.open).toBe(true);
-    expect(pickWords(pick(onCircle), read(MEMBER), new Set())?.open).toBe(true);
+    expect(pickWords(pick(free), read(OUTSIDE), theirs())?.open).toBe(true);
+    expect(pickWords(pick(onCircle), read(MEMBER), theirs())?.open).toBe(true);
     expect(
-      pickWords(
-        pick(forSale),
-        read({ ...OUTSIDE, bought: ['sale'] }),
-        new Set()
-      )?.open
+      pickWords(pick(forSale), read({ ...OUTSIDE, bought: ['sale'] }), theirs())
+        ?.open
     ).toBe(true);
     // OUTSIDE follows; someone who does not is gated.
     expect(
       pickWords(
         pick(followers),
         read({ ...OUTSIDE, following: false }),
-        new Set()
+        theirs()
       )?.open
     ).toBe(false);
-    expect(pickWords(pick(onCircle), read(OUTSIDE), new Set())?.open).toBe(
+    expect(pickWords(pick(onCircle), read(OUTSIDE), theirs())?.open).toBe(
       false
     );
   });
 
   it('nothing while the access is unread', () => {
-    expect(pickWords(piecePick, { ok: false }, new Set())).toBeNull();
+    expect(pickWords(piecePick, UNREAD, theirs())).toBeNull();
+  });
+
+  // Codex-3p1wp: it may be theirs, so there is no "Buy for £69.00".
+  it('nothing on a portal while which are theirs is unread; a piece is no portal', () => {
+    expect(pickWords(portalPick, read(OUTSIDE), UNREAD)).toBeNull();
+    expect(pickWords(piecePick, read(OUTSIDE), UNREAD)?.cta).toBe(
+      'Buy for £12.00'
+    );
   });
 });
 
@@ -298,9 +331,9 @@ describe('a piece in a portal of theirs', () => {
     // A copy kept from before the read, and a portal that holds another piece.
     expect(say(item, { ...NOBODY, inPortals: ['another'] })).toBe(asks);
 
-    const theirs = { ...NOBODY, inPortals: [item.id] };
-    expect(say(item, theirs)).toBeNull();
-    expect(cardTakes(item, { ok: true, value: theirs })).not.toHaveProperty(
+    const inIt = { ...NOBODY, inPortals: [item.id] };
+    expect(say(item, inIt)).toBeNull();
+    expect(cardTakes(item, { ok: true, value: inIt })).not.toHaveProperty(
       'buy'
     );
   });

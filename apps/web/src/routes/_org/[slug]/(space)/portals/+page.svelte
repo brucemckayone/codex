@@ -13,6 +13,7 @@
   import { browser } from '$app/environment';
   import { followingStore } from '$lib/client/following.svelte';
   import PortalsPage from '$lib/components/portals/PortalsPage.svelte';
+  import { orgCopy } from '$lib/org-copy/org-copy.svelte';
   import { placeSets } from '$lib/org-copy/place-sets';
   import { portalsPageOf } from '$lib/org-copy/views/portals';
   import * as m from '$paraglide/messages';
@@ -35,5 +36,12 @@
 {#if data.drawn}
   <data.drawn.Page data={view} />
 {:else}
-  <PortalsPage data={view} />
+  <PortalsPage
+    data={view}
+    onagain={(unread) =>
+      void orgCopy.refresh(
+        { id: data.org.id, slug: data.org.slug },
+        unread.map((part) => (part === 'yours' ? 'activity' : 'standing'))
+      )}
+  />
 {/if}
