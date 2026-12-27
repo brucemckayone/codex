@@ -22,7 +22,7 @@
     afterPaying,
     holds,
     kindOf,
-    PACE,
+    pace,
     standing,
     STRIPE,
     sum,
@@ -115,6 +115,7 @@
 {#snippet stageOf(stage: DocStage)}
   {@const { i, name, gloss, about, image, practices } = stage}
   {@const { brief, more } = told[i]}
+  {@const held = holds(stage)}
   <section
     id="stage-{i + 1}"
     class="stage"
@@ -127,9 +128,11 @@
     {#if gloss}<p class="on big" data-k="s{i}.gloss" data-word="stages.{i}.gloss">{gloss}</p>{/if}
     <div class="on about" data-k="s{i}.about" data-rest={brief ? '' : undefined} tabindex="-1">
       {#if about}<p data-word="stages.{i}.about">{about}</p>{/if}
-      <p class="sum num">
-        {#if n > 1}Stage {word(i + 1)} of {word(n)}.{' '}{/if}{holds(stage)}.
-      </p>
+      {#if n > 1 || held}
+        <p class="sum num">
+          {#if n > 1}Stage {word(i + 1)} of {word(n)}.{' '}{/if}{held ? `${held}.` : ''}
+        </p>
+      {/if}
     </div>
     {#if i === lowest && doc.guide?.words}{@render guideSays(doc.guide.words, doc.guide.name)}{/if}
     {#if practices.length}
@@ -222,7 +225,7 @@
             <a href="#stage-{i + 1}">
               {#if stage.gloss}<span class="st">{stage.name}</span>{/if}
               <b>{stage.gloss ?? stage.name}</b>
-              <span class="num">{holds(stage)}</span>
+              {#if holds(stage)}<span class="num">{holds(stage)}</span>{/if}
             </a>
           </li>
         {/each}
@@ -323,7 +326,7 @@
     {#if total}
       <div class="on costs num" data-k="costs">
         <p>{total}.</p>
-        <p>{PACE}</p>
+        <p>{pace(doc)}</p>
       </div>
     {/if}
     {#if way}

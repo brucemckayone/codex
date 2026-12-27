@@ -11,7 +11,6 @@
 import { hours } from '../hours';
 import type { DocPractice, PortalDocument, WayId } from './document';
 
-export const PACE = 'Every stage opens at once. Go at your own pace.';
 export const STRIPE =
   'You pay on Stripe’s own page, and a receipt comes by email.';
 export const NOT_YET = 'It is not open yet.';
@@ -79,12 +78,18 @@ export const lasts = (min: number): string =>
 export const kindOf = (practice: DocPractice): string =>
   practice.min ? `${practice.kind}, ${lasts(practice.min)}` : practice.kind;
 
-/** "Two practices, 14 min". */
+/** "Two practices, 14 min". Null while nothing is in it: a stage is never called empty. */
 export const holds = (stage: {
   practices: readonly DocPractice[];
   min: number | null;
-}): string =>
-  `${cap(plural(stage.practices.length, 'practice'))}${stage.min ? `, ${lasts(stage.min)}` : ''}`;
+}): string | null =>
+  stage.practices.length
+    ? `${cap(plural(stage.practices.length, 'practice'))}${stage.min ? `, ${lasts(stage.min)}` : ''}`
+    : null;
+
+/** How they open. With one there is no other to open as well. */
+export const pace = ({ stages }: Pick<PortalDocument, 'stages'>): string =>
+  `${stages.length > 1 ? 'Every stage opens at once. ' : ''}Go at your own pace.`;
 
 /** "Three stages, four practices, 2 h 41 min". Null when there is no curriculum yet; only the stages while nothing is in them. */
 export function sum({ totals }: PortalDocument): string | null {
@@ -143,8 +148,12 @@ export function afterPaying(
   way: WayId
 ): string[] {
   const first = stages.flatMap((stage) => stage.practices)[0];
+  const inside =
+    stages.length > 1
+      ? 'You land inside, with every stage open.'
+      : 'You land inside.';
   return [
-    ...(stages.length ? ['You land inside, with every stage open.'] : []),
+    ...(stages.length ? [inside] : []),
     ...(first
       ? [
           `${first.title} is waiting.${first.min ? ` It takes ${lasts(first.min)}.` : ''}`,

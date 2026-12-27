@@ -27,6 +27,7 @@ import {
 import type { HonoEnv } from '@codex/shared-types';
 import {
   canEnterCourseParamsSchema,
+  canViewEachBodySchema,
   canViewParamsSchema,
   courseFilmParamsSchema,
   courseFilmQuerySchema,
@@ -349,6 +350,35 @@ app.get(
       );
       return { canView };
     },
+  })
+);
+
+/**
+ * POST /api/access/content/can-view
+ *
+ * Which of these pieces (24 at most) the signed-in person may open, for a page
+ * of cards that must not ask a price for them. The same answer as the route
+ * above for each, counted once against their limit. Only about themselves, and
+ * only those they may open are named: one that is not there looks the same as
+ * one that is not theirs. A POST for its list; it writes nothing.
+ * @returns {{ canView: string[] }}
+ */
+app.post(
+  '/content/can-view',
+  procedure({
+    policy: {
+      auth: 'required',
+      rateLimit: 'api',
+    },
+    input: {
+      body: canViewEachBodySchema,
+    },
+    handler: async (ctx): Promise<{ canView: string[] }> => ({
+      canView: await ctx.services.access.listViewable(
+        ctx.user.id,
+        ctx.input.body.contentIds
+      ),
+    }),
   })
 );
 

@@ -24,7 +24,7 @@
     cap,
     holds,
     kindOf,
-    PACE,
+    pace,
     plural,
     standing,
     STRIPE,
@@ -211,7 +211,7 @@
                 <li class="row">
                   <a href="#stage-{i + 1}">
                     <span class="rn">{stage.name}</span>
-                    <span class="rc num">{holds(stage)}</span>
+                    {#if holds(stage)}<span class="rc num">{holds(stage)}</span>{/if}
                   </a>
                 </li>
               {/each}
@@ -235,7 +235,7 @@
           <div class="in">
             {@render bigHead(`n${i + 1}`, stage.name, n > 1 ? `Stage ${i + 1} of ${n}:` : null, `stages.${i}.name`)}
             {#if stage.gloss && i !== low}<p class="gloss" data-word="stages.{i}.gloss">{stage.gloss}</p>{/if}
-            <p class="count num">{holds(stage)}</p>
+            {#if holds(stage)}<p class="count num">{holds(stage)}</p>{/if}
           </div>
         </div>
         {@render work(stage)}
@@ -320,7 +320,7 @@
         {#if ways && way}
           <div class="what">
             <h2 id="pt" class={total ? 'num' : 'vh'}>{total ? `${total}.` : 'The price'}</h2>
-            {#if total}<p class="pace">{PACE}</p>{/if}
+            {#if total}<p class="pace">{pace(doc)}</p>{/if}
           </div>
         {:else if stands}
           {@render bigHead('pt', stands.head, null)}

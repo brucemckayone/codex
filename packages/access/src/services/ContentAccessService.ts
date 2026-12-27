@@ -252,6 +252,9 @@ function heldFrom(grant: AccessGrant): ContentHeld | null {
  * delegates to them, injecting the collaborators (`db`, `obs`, `r2`,
  * `purchaseService`, `revocation`) they need.
  */
+/** How many pieces {@link ContentAccessService.listViewable} decides at once. */
+const VIEWABLE_AT_ONCE = 4;
+
 export class ContentAccessService
   extends BaseService
   implements EntitlementResolver
@@ -290,6 +293,28 @@ export class ContentAccessService
       userId,
       contentId
     );
+  }
+
+  /**
+   * Which of these pieces are open to the user: {@link canView} of each, never
+   * a second copy of its rule. One that is not there and one that is not
+   * theirs are left out alike. A few at a time, so that a page of cards does
+   * not hold the database to itself.
+   */
+  async listViewable(
+    userId: string,
+    contentIds: readonly string[]
+  ): Promise<string[]> {
+    const ids = [...new Set(contentIds)];
+    const open: string[] = [];
+    for (let at = 0; at < ids.length; at += VIEWABLE_AT_ONCE) {
+      const some = ids.slice(at, at + VIEWABLE_AT_ONCE);
+      const answers = await Promise.all(
+        some.map((id) => this.canView(userId, id))
+      );
+      open.push(...some.filter((_, i) => answers[i]));
+    }
+    return open;
   }
 
   /**

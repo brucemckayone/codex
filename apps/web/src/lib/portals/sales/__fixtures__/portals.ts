@@ -177,6 +177,22 @@ export const PORTALS = {
     course: course({ title: 'Stillness', kicker: 'A place to stop' }),
     stages: [],
   },
+  /** One stage: nothing to compare it with. */
+  single: {
+    ...base,
+    course: course({ title: 'Stillness' }),
+    stages: [stage(0, 'Arrive', 'Let the day fall away.', practices(2))],
+  },
+  /** The stages have their names, and nothing is in them yet; the last has not even been told. */
+  hollow: {
+    ...base,
+    course: course({ title: 'Stillness' }),
+    stages: [
+      stage(0, 'Arrive', 'Let the day fall away.', []),
+      stage(1, 'Stay', 'Stay when you want to leave.', []),
+      stage(2, 'Leave', null, []),
+    ],
+  },
   two: {
     ...base,
     course: course({ title: 'Stillness' }),

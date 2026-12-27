@@ -116,6 +116,22 @@ describe.each(Object.keys(PAGES))('%s', (name) => {
       expect(empty.map((el) => el.outerHTML)).toEqual([]);
     });
 
+    it('counts no practices where there are none, and says every stage only of more than one', () => {
+      expect(shown.text()).not.toMatch(/\bno\s+practices/i);
+      const promised = /every stage/i.test(shown.text('#price'));
+      if (input.stages.length < 2) expect(promised).toBe(false);
+      // Nothing is left behind of what is not said: no lone stop, no empty count.
+      const left = shown
+        .all('.num, .count, .pace, .lead')
+        .filter((el) => /^[\s.,]*$/.test(el.textContent ?? ''))
+        // What is said aloud later is empty until then.
+        .filter(
+          (el) => !el.closest('[aria-hidden], [role=status], [aria-live]')
+        )
+        .filter((el) => !el.children.length);
+      expect(left.map((el) => el.outerHTML)).toEqual([]);
+    });
+
     it('prints everything the document holds', () => {
       const doc = portalDocumentOf(input);
       const ways = doc.offer.state === 'open' ? doc.offer.ways : [];

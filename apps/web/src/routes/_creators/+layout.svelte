@@ -10,6 +10,7 @@
   import type { Snippet } from 'svelte';
   import type { LayoutData } from './$types';
   import { page } from '$app/state';
+  import { provideHeldByAsking } from '$lib/for-you/held.svelte';
   import { buildPlatformUrl } from '$lib/utils/subdomain';
   import { signOut } from '$lib/auth/sign-out';
   import { useStudioAccess } from '$lib/utils/studio-access.svelte';
@@ -33,6 +34,10 @@
     { href: buildPlatformUrl(page.url, '/discover'), label: 'Discover' },
     { href: buildPlatformUrl(page.url, '/library'), label: m.nav_library() },
   ]);
+
+  // No card asks somebody the price of what they have. A creator on their own
+  // page sees what they charge, as a visitor does.
+  provideHeldByAsking(() => !!data.user && !isStudio && page.data.creatorProfile?.id !== data.user.id);
 
   const studioAccess = useStudioAccess(() => ({ user: data.user, url: page.url }));
 </script>

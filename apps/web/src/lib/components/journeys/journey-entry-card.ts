@@ -100,6 +100,11 @@ export interface JourneyEntryCardProps {
    * the card styles' access colouring (Codex-7104r).
    */
   membershipAccess?: 'free' | 'members';
+  /**
+   * What it asks (`priceCents`, else `membershipLabel`) is not said: it is
+   * theirs, or may be. Its line is kept, empty, so the card keeps its size.
+   */
+  priceHeld?: boolean;
   /** Access/source chip in the foot ("purchased", "via membership"). */
   accessLabel?: string | null;
   /**
