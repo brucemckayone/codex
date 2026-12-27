@@ -43,7 +43,7 @@
  */
 
 import { CURRENCY, stripeEnvMetadata } from '@codex/constants';
-import type { DatabaseWs } from '@codex/database';
+import { type DatabaseWs, takeOffCourses } from '@codex/database';
 import {
   content,
   contentTierAccess,
@@ -1059,14 +1059,7 @@ export class TierService extends BaseService {
           )
           .returning({ contentId: contentTierAccess.contentId });
         sweptFilms = swept.length;
-        await tx
-          .delete(courseTierAccess)
-          .where(
-            and(
-              eq(courseTierAccess.tierId, tierId),
-              eq(courseTierAccess.organizationId, orgId)
-            )
-          );
+        await takeOffCourses(tx, { organizationId: orgId, tierId });
 
         // h. Dual-write the legacy column (phase 1-2) for every film that had
         //    a tick here: the lowest remaining tick, or — for a film now in no

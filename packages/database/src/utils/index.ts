@@ -10,6 +10,7 @@
 export * from './closed-content';
 // What a portal offers, and what those inside keep of it
 export * from './course-payers';
+export * from './course-ticks';
 // Who an org's public creators list shows
 export * from './creator-listing';
 // Date-window helper

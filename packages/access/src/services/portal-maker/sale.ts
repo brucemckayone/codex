@@ -2,7 +2,6 @@
  * A portal off sale and back on, shown on the space's landing page or not, and
  * deleted. Each at once: none of these is a draft.
  */
-import { practiceOnOffer, stageOnOffer } from '@codex/database';
 import {
   checkoutSessions,
   courseStages,
@@ -10,49 +9,27 @@ import {
   courses,
   courseTierAccess,
   landingPages,
-  stagePractices,
 } from '@codex/database/schema';
 import type { DraftPicture } from '@codex/image-processing';
 import { ConflictError } from '@codex/service-errors';
 import type { PortalDoc, PortalInUse, PortalSale } from '@codex/shared-types';
-import { and, eq, gt, isNull, ne } from 'drizzle-orm';
+import { and, eq, gt, isNull } from 'drizzle-orm';
 import { keepPublicAddresses } from '../portal-addresses';
-import { gatePieces } from '../portal-gates';
+import { gatePieces, holdPieces, piecesHeldBy } from '../portal-gates';
 import type { Tx } from '../portal-path';
 import { draftsOf, lockDraft } from './drafts';
-import { type FoundPortal, isPageUp, stateOf } from './find';
+import { type FoundPortal, isPageUp, otherPageOf, stateOf } from './find';
 import { countInside, countPayers, everybodyIn, NOBODY } from './inside';
 import { picturesOf } from './pictures';
 import { needsFirst, whatItNeeds } from './ready';
 import { namedBy, standingOf } from './standing';
 
-const saleOf = (portal: FoundPortal): PortalSale => ({
+/** What it is now, with the mark that a publish has to send back from now on. */
+const saleOf = async (tx: Tx, portal: FoundPortal): Promise<PortalSale> => ({
   state: stateOf(portal),
   pageUp: isPageUp(portal),
+  liveRev: (await standingOf(tx, portal, null)).liveRev,
 });
-
-/** Another page of the same course, while a course can have two. */
-async function otherPageOf(
-  tx: Tx,
-  { page, course }: FoundPortal,
-  only?: 'public'
-) {
-  if (!course) return null;
-  const [other] = await tx
-    .select({ title: landingPages.title })
-    .from(landingPages)
-    .where(
-      and(
-        eq(landingPages.subjectType, 'course'),
-        eq(landingPages.subjectId, course.id),
-        ne(landingPages.id, page.id),
-        isNull(landingPages.deletedAt),
-        ...(only ? [eq(landingPages.status, 'published')] : [])
-      )
-    )
-    .limit(1);
-  return other ?? null;
-}
 
 /**
  * Today's Unpublish, with its page left up for whoever has a link and for those
@@ -69,7 +46,7 @@ export async function setSale(
   const state = stateOf(portal);
   if (state === 'draft')
     throw new ConflictError('This portal was never published');
-  if ((state === 'live') === on) return saleOf(portal);
+  if ((state === 'live') === on) return saleOf(tx, portal);
   if (!own || !course)
     throw new ConflictError(
       `This page sells the same portal as “${course?.title ?? page.title}”. Change that one.`
@@ -97,7 +74,7 @@ export async function setSale(
     slug: page.slug,
     status,
   });
-  return saleOf({
+  return saleOf(tx, {
     ...portal,
     page: { ...page, status },
     course: { ...course, status, saleEndedAt, slug: page.slug },
@@ -162,7 +139,7 @@ async function inUse(tx: Tx, courseId: string): Promise<PortalInUse> {
     )
     .limit(1);
   return {
-    inside: (await countInside(tx, [courseId])).get(courseId) ?? NOBODY,
+    inside: (await countInside(tx, [courseId], true)).get(courseId) ?? NOBODY,
     payers: await countPayers(tx, courseId),
     checkout: paying !== undefined,
   };
@@ -192,6 +169,8 @@ export async function removePortal(
     return [];
   }
   await lockDraft(tx, id);
+  const held = await piecesHeldBy(tx, id);
+  await holdPieces(tx, organizationId, held);
   // Whoever is given it at this moment waits, and then finds it gone.
   await tx
     .select({ id: courses.id })
@@ -218,13 +197,6 @@ export async function removePortal(
 
   const draft = (await draftsOf(tx, [id])).get(id)?.doc ?? null;
   const { live, oldPage } = await standingOf(tx, portal, draft);
-  const held = await tx
-    .select({ content: stagePractices.contentId })
-    .from(stagePractices)
-    .innerJoin(courseStages, eq(courseStages.id, stagePractices.stageId))
-    .where(
-      and(eq(courseStages.courseId, id), stageOnOffer(), practiceOnOffer())
-    );
   await dropPage();
   await tx
     .update(courses)
@@ -244,10 +216,7 @@ export async function removePortal(
     .update(courseSubscriptionPlans)
     .set({ isActive: false })
     .where(eq(courseSubscriptionPlans.courseId, id));
-  await gatePieces(tx, organizationId, {
-    holds: [],
-    held: [...new Set(held.map(({ content }) => content))],
-  });
+  await gatePieces(tx, organizationId, { holds: [], held });
   return [draft, live, oldPage && namedBy(oldPage)].flatMap((doc) =>
     doc ? picturesOf(doc) : []
   );

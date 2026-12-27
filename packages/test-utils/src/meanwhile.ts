@@ -24,6 +24,8 @@ export async function meanwhile(
 ): Promise<unknown> {
   let other: Promise<unknown> = Promise.resolve();
   await db.transaction(async (tx) => {
+    const { rows } = await tx.execute(sql`SELECT pg_backend_pid() AS pid`);
+    const mine = Number(rows[0]?.pid);
     await first(tx);
     let done = false;
     other = then()
@@ -32,7 +34,7 @@ export async function meanwhile(
         done = true;
       });
     const until = Date.now() + AT_MOST_MS;
-    while (!done && !(await somebodyWaits(db))) {
+    while (!done && !(await somebodyWaitsFor(db, mine))) {
       if (Date.now() > until)
         throw new Error('The second request never met the first');
       await new Promise((resolve) => setTimeout(resolve, 20));
@@ -43,9 +45,10 @@ export async function meanwhile(
 }
 
 /** Asked beside the transaction: within one, the answer would never change. */
-async function somebodyWaits(db: Database): Promise<boolean> {
+async function somebodyWaitsFor(db: Database, pid: number): Promise<boolean> {
   const { rows } = await db.execute(sql`
     SELECT 1 FROM pg_stat_activity
-    WHERE datname = current_database() AND wait_event_type = 'Lock' LIMIT 1`);
+    WHERE datname = current_database() AND wait_event_type = 'Lock'
+      AND ${pid}::int = ANY(pg_blocking_pids(pid)) LIMIT 1`);
   return rows.length > 0;
 }

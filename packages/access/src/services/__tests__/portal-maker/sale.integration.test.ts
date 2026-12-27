@@ -2,6 +2,7 @@
  * A portal off sale and back on, on the landing page, and deleted: what those
  * inside keep, and that none of it happens to somebody who has it.
  */
+
 import { courseRefusesBuyers } from '@codex/constants';
 import {
   checkoutSessions,
@@ -13,7 +14,10 @@ import {
   courseTierAccess,
   entitlements,
   landingPages,
+  organizationMemberships,
   portalAddresses,
+  purchases,
+  stagePractices,
   stripeConnectAccounts,
 } from '@codex/database/schema';
 import type { OrphanedFileService } from '@codex/image-processing';
@@ -25,7 +29,7 @@ import {
   type PortalReadersWorld,
   portalReadersWorld,
 } from '@codex/test-utils/portal-readers-world';
-import { eq } from 'drizzle-orm';
+import { and, eq } from 'drizzle-orm';
 import {
   afterAll,
   afterEach,
@@ -37,6 +41,7 @@ import {
 } from 'vitest';
 import { hasCourseEntitlement } from '../../content-access/entitlements-resolver';
 import { CourseJourneyService } from '../../course-journey-service';
+import { holdPortal } from '../../portal-maker/find';
 import {
   canBePaid,
   docOf,
@@ -113,7 +118,11 @@ describe('off sale', () => {
   it('nobody new can have it, and everybody inside keeps it', async () => {
     const before = await opensFor();
     const publishedAt = (await courseOf())?.publishedAt;
-    expect(await sale(false)).toEqual({ state: 'off', pageUp: true });
+    expect(await sale(false)).toEqual({
+      state: 'off',
+      pageUp: true,
+      liveRev: (await open()).liveRev,
+    });
     expect(await open()).toMatchObject({ state: 'off', pageUp: true });
     expect(await courseOf()).toMatchObject({
       status: 'draft',
@@ -155,7 +164,11 @@ describe('off sale', () => {
     });
     await sale(false);
     expect((await open()).draft).not.toBeNull();
-    expect(await sale(true)).toEqual({ state: 'live', pageUp: true });
+    expect(await sale(true)).toEqual({
+      state: 'live',
+      pageUp: true,
+      liveRev: (await open()).liveRev,
+    });
     const at = { updatedAt: undefined };
     expect({ ...(await courseOf()), ...at }).toEqual({ ...course, ...at });
     expect({ ...(await pageOf()), ...at }).toEqual({ ...page, ...at });
@@ -165,10 +178,18 @@ describe('off sale', () => {
   it('pressed twice is once', async () => {
     await sale(false);
     const since = (await courseOf())?.saleEndedAt;
-    expect(await sale(false)).toEqual({ state: 'off', pageUp: true });
+    expect(await sale(false)).toEqual({
+      state: 'off',
+      pageUp: true,
+      liveRev: (await open()).liveRev,
+    });
     expect((await courseOf())?.saleEndedAt).toEqual(since);
     await sale(true);
-    expect(await sale(true)).toEqual({ state: 'live', pageUp: true });
+    expect(await sale(true)).toEqual({
+      state: 'live',
+      pageUp: true,
+      liveRev: (await open()).liveRev,
+    });
   });
 
   it('writes its address down, which was public', async () => {
@@ -208,7 +229,11 @@ describe('off sale', () => {
       .update(content)
       .set({ deletedAt: null })
       .where(eq(content.id, world.piece('paid')));
-    expect(await sale(true)).toEqual({ state: 'live', pageUp: true });
+    expect(await sale(true)).toEqual({
+      state: 'live',
+      pageUp: true,
+      liveRev: (await open()).liveRev,
+    });
   });
 
   it('is refused while another public page sells the same', async () => {
@@ -243,6 +268,48 @@ describe('off sale', () => {
     const left = world.portal('creatorLeft');
     await expect(sale(true, left)).rejects.toMatchObject({ statusCode: 409 });
     expect((await courseOf(left))?.offSaleAt).toBeInstanceOf(Date);
+  });
+
+  it('waits for whoever made it, who is leaving at that moment, and is refused', async () => {
+    await sale(false);
+    const place = and(
+      eq(organizationMemberships.organizationId, world.orgId),
+      eq(organizationMemberships.userId, world.person('creator'))
+    );
+    // As a removal does it: their place in the team, and later their courses.
+    const came = await meanwhile(
+      db,
+      (tx) =>
+        tx
+          .update(organizationMemberships)
+          .set({ status: 'inactive' })
+          .where(place),
+      () => sale(true),
+      (tx) =>
+        tx
+          .update(courses)
+          .set({ offSaleAt: new Date(), saleEndedAt: null })
+          .where(eq(courses.id, live))
+    );
+    expect(came).toMatchObject({ statusCode: 409 });
+    expect((await courseOf())?.status).toBe('draft');
+  });
+
+  it('keeps whoever made it in the space until it is done', async () => {
+    let left = false;
+    await meanwhile(
+      db,
+      (tx) => holdPortal(tx, world.orgId, live, { course: true }),
+      async () => {
+        await db
+          .update(organizationMemberships)
+          .set({ updatedAt: new Date() })
+          .where(eq(organizationMemberships.userId, world.person('creator')));
+        left = true;
+      },
+      async () => expect(left).toBe(false)
+    );
+    expect(left).toBe(true);
   });
 
   it('is not back on for whoever can’t be paid', async () => {
@@ -295,6 +362,7 @@ describe('deleted', () => {
     const id = world.portal(name);
     await dropPlansOf(db, [id]);
     await db.delete(entitlements).where(eq(entitlements.courseId, id));
+    await db.delete(purchases).where(eq(purchases.courseId, id));
     await db
       .delete(courseEnrollments)
       .where(eq(courseEnrollments.courseId, id));
@@ -369,7 +437,8 @@ describe('deleted', () => {
     expect(refused).toMatchObject({
       statusCode: 409,
       context: {
-        inside: { bought: 3, given: 1, monthly: 1 },
+        // One of the two by the month is kept out by a dispute for now.
+        inside: { bought: 3, given: 1, monthly: 2 },
         payers: { monthly: 2, yearly: 0 },
         checkout: false,
       },
@@ -384,6 +453,7 @@ describe('deleted', () => {
   ])('is refused for somebody who %s, who can’t even go in', async (_, over) => {
     const id = world.portal('takenDown');
     await db.delete(entitlements).where(eq(entitlements.courseId, id));
+    await db.delete(purchases).where(eq(purchases.courseId, id));
     await db
       .delete(courseEnrollments)
       .where(eq(courseEnrollments.courseId, id));
@@ -429,6 +499,68 @@ describe('deleted', () => {
     await pays(-45, 'open');
     await expect(remove(id)).resolves.toBeUndefined();
     await over();
+  });
+
+  it('is refused while a dispute keeps somebody out, who may have it back', async () => {
+    const id = await emptied();
+    const buyer = world.person('nobody');
+    await db.insert(purchases).values({
+      customerId: buyer,
+      courseId: id,
+      organizationId: world.orgId,
+      amountPaidCents: 4000,
+      organizationFeeCents: 0,
+      platformFeeCents: 0,
+      creatorPayoutCents: 4000,
+      stripePaymentIntentId: `pi_${id}`,
+      status: 'completed',
+      purchasedAt: new Date(),
+      disputedAt: new Date(),
+    });
+    await expect(remove(id)).rejects.toMatchObject({
+      statusCode: 409,
+      context: { inside: { bought: 1, members: 0 } },
+    });
+    await db.delete(purchases).where(eq(purchases.courseId, id));
+    // A member who has been in, and whose own payment is in dispute.
+    await db.insert(courseEnrollments).values({
+      courseId: id,
+      userId: world.person('memberDisputed'),
+      source: 'tier',
+    });
+    await expect(remove(id)).rejects.toMatchObject({
+      context: { inside: { bought: 0, members: 1 } },
+    });
+    // Nobody is counted as inside who can't go in.
+    expect((await open(id)).inside).toMatchObject({ bought: 0, members: 0 });
+    expect((await courseOf(id))?.deletedAt).toBeNull();
+  });
+
+  it('takes its pieces before the course, as a membership that goes does', async () => {
+    const id = await emptied();
+    const [piece] = await db
+      .select({ id: stagePractices.contentId })
+      .from(stagePractices)
+      .innerJoin(courseStages, eq(courseStages.id, stagePractices.stageId))
+      .where(eq(courseStages.courseId, id));
+    const came = await meanwhile(
+      db,
+      (tx) =>
+        tx
+          .select({ id: content.id })
+          .from(content)
+          .where(eq(content.id, piece?.id ?? ''))
+          .for('no key update'),
+      () => remove(id),
+      (tx) =>
+        tx
+          .select({ id: courses.id })
+          .from(courses)
+          .where(eq(courses.id, id))
+          .for('no key update')
+    );
+    expect(came).toBeUndefined();
+    expect((await courseOf(id))?.deletedAt).toBeInstanceOf(Date);
   });
 
   it('waits for somebody who is given it at that moment, and is refused', async () => {

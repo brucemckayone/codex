@@ -7,12 +7,14 @@
  * In the portal `live`, on the 12th: the practice `paid` was taken out, and
  * the whole stage `two` with all it holds.
  */
+import { takeOffCourses } from '@codex/database';
 import {
   categories,
   contentCategories,
   courseEnrollments,
   courseStages,
   courseSubscriptions,
+  courses,
   courseTierAccess,
   entitlements,
   membershipMoves,
@@ -720,6 +722,60 @@ describe('somebody who moved from one membership to another', () => {
     await moves('member', world.tierOther, day(20));
     expect(await enters('member')).toBe(true);
     expect(await keeps('member')).toBe(true);
+  });
+
+  it('loses nothing when the one they left is deleted, or stops opening it', async () => {
+    await db
+      .update(courses)
+      .set({ words: {} as typeof courses.$inferInsert.words })
+      .where(eq(courses.id, live));
+    await moves('member', world.tierOther, day(20));
+    expect(await keeps('member')).toBe(true);
+    await takeOffCourses(db, {
+      organizationId: world.orgId,
+      tierId: world.tierAll,
+    });
+    expect(await enters('member')).toBe(true);
+    expect(await keeps('member')).toBe(true);
+    const left = await db
+      .select({
+        courseId: courseTierAccess.courseId,
+        removedAt: courseTierAccess.removedAt,
+      })
+      .from(courseTierAccess)
+      .where(eq(courseTierAccess.tierId, world.tierAll));
+    // Of every portal that isn't the maker's the row goes, as ever.
+    expect(left).toEqual([{ courseId: live, removedAt: expect.any(Date) }]);
+  });
+
+  it('unticked on the membership’s own page, the day is written down', async () => {
+    await db
+      .update(courses)
+      .set({ words: {} as typeof courses.$inferInsert.words })
+      .where(eq(courses.id, live));
+    await new PlanAccessService({
+      db,
+      environment: 'test',
+      offers: undefined,
+    }).setTierItems(world.orgId, world.tierAll, {
+      add: { contentIds: [], courseIds: [] },
+      remove: { contentIds: [], courseIds: [live, world.portal('second')] },
+    });
+    const left = await db
+      .select({
+        courseId: courseTierAccess.courseId,
+        removed: courseTierAccess.removedAt,
+      })
+      .from(courseTierAccess)
+      .where(
+        and(
+          eq(courseTierAccess.tierId, world.tierAll),
+          inArray(courseTierAccess.courseId, [live, world.portal('second')])
+        )
+      );
+    expect(left).toEqual([{ courseId: live, removed: expect.any(Date) }]);
+    // Its members keep it until they pay again, as when a publish takes it off.
+    expect(await enters('member')).toBe(true);
   });
 
   it('more than once is asked for the one they were on that day', async () => {

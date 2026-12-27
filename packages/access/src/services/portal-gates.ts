@@ -4,7 +4,7 @@
  * and a publish from the portal maker.
  */
 import { closesWhenInPortal } from '@codex/constants';
-import { practiceOnOffer } from '@codex/database';
+import { practiceOnOffer, stageOnOffer } from '@codex/database';
 import {
   content,
   courseStages,
@@ -22,6 +22,48 @@ export const ACCESS_FLAG_COLUMNS = {
   isFollowerGated: content.isFollowerGated,
   isTeamOnly: content.isTeamOnly,
 };
+
+/** The pieces a portal's path has on offer now. */
+export async function piecesHeldBy(
+  tx: Tx,
+  courseId: string
+): Promise<string[]> {
+  const held = await tx
+    .selectDistinct({ id: stagePractices.contentId })
+    .from(stagePractices)
+    .innerJoin(courseStages, eq(courseStages.id, stagePractices.stageId))
+    .where(
+      and(
+        eq(courseStages.courseId, courseId),
+        stageOnOffer(),
+        practiceOnOffer()
+      )
+    );
+  return held.map(({ id }) => id);
+}
+
+/**
+ * Hold pieces until the transaction ends, in the order in which everybody does,
+ * and before any course: a membership that is deleted or changed takes them so.
+ */
+export async function holdPieces(
+  tx: Tx,
+  organizationId: string,
+  ids: readonly string[]
+): Promise<void> {
+  if (ids.length === 0) return;
+  await tx
+    .select({ id: content.id })
+    .from(content)
+    .where(
+      and(
+        inArray(content.id, [...ids]),
+        eq(content.organizationId, organizationId)
+      )
+    )
+    .orderBy(asc(content.id))
+    .for('no key update');
+}
 
 /**
  * @param path - The pieces it holds from now on, and those it held before.

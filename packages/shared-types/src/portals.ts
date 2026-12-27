@@ -448,6 +448,8 @@ export interface PortalNotice {
 export interface PortalSale {
   state: PortalState;
   pageUp: boolean;
+  /** {@link OpenPortal.liveRev} from now on. */
+  liveRev: string;
 }
 
 /** 9. */

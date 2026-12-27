@@ -13,12 +13,13 @@ import type {
   PageSection,
   PageSeo,
   PortalDoc,
+  PortalState,
   SectionDesign,
 } from '@codex/shared-types';
 import { and, asc, eq, isNull } from 'drizzle-orm';
 import type { Tx } from '../portal-path';
 import { emptyDocument, pictureOf } from './document';
-import { type FoundPortal, wasOnSale } from './find';
+import { type FoundPortal, stateOf, wasOnSale } from './find';
 import { publishedOf } from './published';
 import { storedCourses } from './stored';
 
@@ -37,7 +38,8 @@ export async function standingOf(
   draft: PortalDoc | null
 ): Promise<Standing> {
   const live = portal.own ? await publishedOf(db, portal.id) : null;
-  if (live) return { oldPage: null, live, liveRev: await markOf(live) };
+  const state = stateOf(portal);
+  if (live) return { oldPage: null, live, liveRev: await markOf(state, live) };
   const page = await oldPageOf(db, portal);
   // One that was made in the maker has a page as well, with nothing on it, which
   // nobody has ever seen. Today's builder can leave one as empty, and what its
@@ -48,13 +50,23 @@ export async function standingOf(
     oldPage: page,
     live: null,
     // A save gives one that nobody has seen its name, which is no change here.
-    liveRev: await markOf({ ...page, title: page.wasPublic ? page.title : '' }),
+    liveRev: await markOf(state, {
+      ...page,
+      title: page.wasPublic ? page.title : '',
+    }),
   };
 }
 
-/** The same for the same content, and another for any other. */
-async function markOf(standing: OldPortalPage | PortalDoc): Promise<string> {
-  return hexOf(JSON.stringify(standing));
+/**
+ * The same for the same content, and another for any other. On sale or not is
+ * part of it: a publish puts a portal back on, which somebody who has it open as
+ * on sale has to be told first.
+ */
+async function markOf(
+  state: PortalState,
+  standing: OldPortalPage | PortalDoc
+): Promise<string> {
+  return hexOf(JSON.stringify([state, standing]));
 }
 
 async function hexOf(text: string): Promise<string> {

@@ -582,6 +582,30 @@ describe('TierService — plan access (Codex-2hxff.91)', () => {
       expect(await coursesIn(other)).toEqual([]);
     });
 
+    it('has the day its membership was deleted, once it is the portal maker’s', async () => {
+      const orgId = await org('pa-off-makers');
+      const [one, other] = [await tier(orgId, 1), await tier(orgId, 2)];
+      const [makers, builders] = [
+        await course(orgId, [one, other]),
+        await course(orgId, [one, other]),
+      ];
+      await db
+        .update(courses)
+        .set({ words: {} as typeof courses.$inferInsert.words })
+        .where(eq(courses.id, makers));
+      await service.deleteTier(one, orgId);
+      const left = await db
+        .select()
+        .from(courseTierAccess)
+        .where(eq(courseTierAccess.tierId, one));
+      expect(left).toMatchObject([
+        { courseId: makers, removedAt: expect.any(Date) },
+      ]);
+      expect((await coursesIn(other)).sort()).toEqual(
+        [makers, builders].sort()
+      );
+    });
+
     it('does not count as the other membership one is in', async () => {
       const orgId = await org('pa-off-other');
       const [one, other] = [await tier(orgId, 1), await tier(orgId, 2)];

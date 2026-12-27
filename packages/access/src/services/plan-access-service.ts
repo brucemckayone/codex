@@ -24,7 +24,7 @@ import {
   invalidatePlanSubscriberLibraries,
   syncLegacyIncludedInTierId,
 } from '@codex/content';
-import type { dbWs } from '@codex/database';
+import { type dbWs, takeOffCourses } from '@codex/database';
 import {
   content,
   contentTierAccess,
@@ -915,16 +915,11 @@ export class PlanAccessService extends BaseService {
             });
         }
         if (delta.remove.courseIds.length > 0) {
-          await tx
-            .delete(courseTierAccess)
-            .where(
-              and(
-                eq(courseTierAccess.tierId, tierId),
-                eq(courseTierAccess.organizationId, orgId),
-                isNull(courseTierAccess.removedAt),
-                inArray(courseTierAccess.courseId, delta.remove.courseIds)
-              )
-            );
+          await takeOffCourses(tx, {
+            organizationId: orgId,
+            tierId,
+            courseIds: delta.remove.courseIds,
+          });
         }
 
         // The legacy dual-write for every touched film (phase 1-2).

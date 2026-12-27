@@ -412,12 +412,15 @@ describe('a publish', () => {
         status,
       });
     }
-    // It is live, and can't be opened: that isn't known here either.
-    sent = [];
-    answers([200, { data: { notice: null } }], [500, refusal('Down')]);
-    await expect(maker.publishPortal(asked)).rejects.toMatchObject({
-      status: 500,
-    });
+    // It is live, and can't be opened, whatever the reason: a refusal would say
+    // that nothing was published.
+    for (const status of [500, 429, 404, 403]) {
+      sent = [];
+      answers([200, { data: { notice: null } }], [status, refusal('Down')]);
+      await expect(maker.publishPortal(asked)).rejects.toMatchObject({
+        status,
+      });
+    }
   });
 });
 

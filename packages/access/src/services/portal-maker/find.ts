@@ -7,9 +7,14 @@
  * course with that same id when it is first saved. So no id ever changes.
  */
 import type { DatabaseClient } from '@codex/database';
-import { courses, landingPages, portalDrafts } from '@codex/database/schema';
+import {
+  courses,
+  landingPages,
+  organizationMemberships,
+  portalDrafts,
+} from '@codex/database/schema';
 import type { PortalState } from '@codex/shared-types';
-import { and, asc, desc, eq, isNull, type SQL, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, isNull, ne, type SQL, sql } from 'drizzle-orm';
 import type { Tx } from '../portal-path';
 
 const PAGE = {
@@ -98,13 +103,30 @@ export async function findPortal(
 /**
  * As {@link findPortal}, with its page held until the transaction ends. Today's
  * builder writes the same row, so what it did while this waited is read again.
+ *
+ * @param course - Its course is written too. Then whoever made it stays in the
+ *   space until the end: leaving takes their courses off sale, and it takes the
+ *   courses before their pages. Both begin with their place in the team.
  */
 export async function holdPortal(
   tx: Tx,
   organizationId: string,
-  id: string
+  id: string,
+  { course = false } = {}
 ): Promise<FoundPortal | null> {
   let found = await findPortal(tx, organizationId, id);
+  const creatorId = found && course ? creatorOf(found) : null;
+  if (creatorId)
+    await tx
+      .select({ id: organizationMemberships.id })
+      .from(organizationMemberships)
+      .where(
+        and(
+          eq(organizationMemberships.organizationId, organizationId),
+          eq(organizationMemberships.userId, creatorId)
+        )
+      )
+      .for('share');
   while (found) {
     await tx
       .select({ id: landingPages.id })
@@ -165,6 +187,29 @@ async function read(
       draftAt: own ? draftAt : null,
     };
   });
+}
+
+/** Another page of the same course, while a course can have two. */
+export async function otherPageOf(
+  tx: Tx,
+  { page, course }: FoundPortal,
+  only?: 'public'
+): Promise<{ title: string } | null> {
+  if (!course) return null;
+  const [other] = await tx
+    .select({ title: landingPages.title })
+    .from(landingPages)
+    .where(
+      and(
+        eq(landingPages.subjectType, 'course'),
+        eq(landingPages.subjectId, course.id),
+        ne(landingPages.id, page.id),
+        isNull(landingPages.deletedAt),
+        ...(only ? [eq(landingPages.status, 'published')] : [])
+      )
+    )
+    .limit(1);
+  return other ?? null;
 }
 
 /** When it was last written: its page, its course, or the draft of it. */
