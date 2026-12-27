@@ -963,7 +963,9 @@ export function makeScene(of: SceneOf): {
     const top = of.ends;
     const level = go ? go.t + go.h / 2 : price.b - U(phone ? 40 : 70);
     const high = go?.h ?? of.lying;
-    const x = phone ? U(11) - of.lying / 2 : U(36);
+    const heavy = back ? of.lying : me(gathered);
+    // On a phone there is room for its right side only.
+    const x = phone ? U(11) - heavy / 2 : U(36);
     /** Where it hangs from; null: it comes in over the edge. */
     const knot = last && !back ? last.knot : null;
     const from = knot ?? -of.lying * 0.6;
@@ -1008,7 +1010,6 @@ export function makeScene(of: SceneOf): {
           level,
           ease((P[q] - inside + U(30)) / U(phone ? 40 : 120))
         );
-    const heavy = back ? of.lying : me(gathered);
     const pressed = at('press') > 0 ? mix(turns, 1, ease(at('press'))) : 0;
     const tip = Math.max(turns * at('tail'), pressed);
     const far = Math.max(1, level - top);

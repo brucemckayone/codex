@@ -240,8 +240,9 @@ describe('before any stage is written', () => {
 
   /** How much is drawn of the one that is in more than one colour on its way. */
   const toTheButton = () =>
-    document.querySelector('.held g path[fill^="url"]')?.getAttribute('d')
-      ?.length ?? 0;
+    document
+      .querySelector('.held g path[fill="url(#gathering-along)"]')
+      ?.getAttribute('d')?.length ?? 0;
 
   it.each([
     1440, 390,
@@ -286,6 +287,31 @@ describe('before any stage is written', () => {
       small.length
     );
   });
+});
+
+it.each([
+  ['no stage', 0],
+  ['one', 1],
+])('goes down beside the words of a phone where it can be seen, however light it is: %s', (_, n) => {
+  width = 390;
+  apart = 1600;
+  open({ ...PORTALS.full, stages: PORTALS.full.stages.slice(0, n) });
+  top = 40_000;
+  dispatchEvent(new Event('scroll'));
+  rest();
+  const d = document
+    .querySelector('.held g path[fill="url(#gathering-along)"]')
+    ?.getAttribute('d');
+  const at = [...(d ?? '').matchAll(/(-?[\d.]+) (-?[\d.]+)/g)].map(
+    ([, x, y]) => [Number(x), Number(y)]
+  );
+  const foot = Math.max(...at.map(([, y]) => y));
+  const beside = at.filter(([, y]) => y > foot - 500 && y < foot - 300);
+  expect(beside.length).toBeGreaterThan(4);
+  // Its right side is a finger's breadth from the edge, and it never reaches the words.
+  const right = Math.max(...beside.map(([x]) => x));
+  expect(right).toBeGreaterThan(7);
+  expect(right).toBeLessThan(16);
 });
 
 it('takes its drawing away with it', () => {
