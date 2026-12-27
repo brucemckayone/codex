@@ -8,6 +8,7 @@ import {
   courseTierAccess,
   landingPages,
   portalDrafts,
+  stripeConnectAccounts,
 } from '@codex/database/schema';
 import type { OrphanedFileService } from '@codex/image-processing';
 import { setupTestDatabase, teardownTestDatabase } from '@codex/test-utils';
@@ -385,6 +386,28 @@ describe('a second page of one course', () => {
     expect((await open(copy)).rev).toBe(1);
     // By its page's id still, as links from before have it.
     expect((await open(world.id('page live'))).id).toBe(world.portal('live'));
+  });
+
+  it('goes by the payouts of whoever made it, before its first save as after', async () => {
+    const first = world.portal('live');
+    const copy = await duplicate('live');
+    await db.insert(stripeConnectAccounts).values({
+      userId: me,
+      stripeAccountId: world.slug('acct'),
+      status: 'active',
+      chargesEnabled: true,
+      payoutsEnabled: true,
+    });
+    const mine = { payoutsOf: { you: true }, payoutsReady: true };
+    const theFirsts = { payoutsOf: { you: false }, payoutsReady: false };
+    expect(await open(copy)).toMatchObject(mine);
+    expect(await open(first)).toMatchObject(theFirsts);
+    await save(copy, 0);
+    expect(await open(copy)).toMatchObject(mine);
+    // One that is public sells the first one's course.
+    const second = await duplicate('live');
+    await db.transaction((tx) => putUp(tx, second));
+    expect(await open(second)).toMatchObject(theFirsts);
   });
 
   it('that was public once has nothing to go back to after that', async () => {

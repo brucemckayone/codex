@@ -206,6 +206,12 @@ export function isPageUp({ page, course }: FoundPortal): boolean {
   );
 }
 
-/** Who is paid for it, and whose own fee applies to its sales. */
-export const creatorOf = ({ page, course }: FoundPortal): string | null =>
-  course?.creatorId ?? page.creatorId;
+/**
+ * Who is paid for it, and whose own fee applies to its sales. A second page
+ * sells the first one's course while it is public. Until then it is its own
+ * maker's, for its first save makes it a portal of theirs (`ownCourse`).
+ */
+export const creatorOf = ({ page, course, own }: FoundPortal): string | null =>
+  own || page.status === 'published'
+    ? (course?.creatorId ?? page.creatorId)
+    : page.creatorId;
