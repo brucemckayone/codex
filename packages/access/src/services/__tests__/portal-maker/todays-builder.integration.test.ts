@@ -74,7 +74,12 @@ const publish = async () => {
       },
     }),
   });
-  const { liveRev } = await maker.open(org, live, PICTURES);
+  const { liveRev } = await maker.open(
+    org,
+    live,
+    world.person('team'),
+    PICTURES
+  );
   await maker.publish(org, live, world.person('team'), { rev, liveRev });
 };
 const pageOf = async (courseId: string) => {

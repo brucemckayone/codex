@@ -118,7 +118,12 @@ describe.each([
         }),
       }
     );
-    const { liveRev } = await maker.open(world.orgId, portal, PICTURES);
+    const { liveRev } = await maker.open(
+      world.orgId,
+      portal,
+      world.person('team'),
+      PICTURES
+    );
     await maker.publish(world.orgId, portal, world.person('team'), {
       rev,
       liveRev,

@@ -167,6 +167,10 @@ test.describe('Reset Password Form', () => {
   test('a link sets a new password, once, and the old one no longer opens', async ({
     page,
   }) => {
+    // Four pages one after another, each waited for until it is quiet. On a
+    // slow runner that alone took the usual 90 s, with every answer right.
+    test.slow();
+
     const email = `e2e-reset-${Date.now()}@test.codex`;
     const old = 'OldPass123!@#';
     const fresh = 'NewPass456!@#';

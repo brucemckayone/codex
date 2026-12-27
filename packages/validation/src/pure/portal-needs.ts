@@ -26,8 +26,8 @@ export interface PortalAround {
     ready: boolean;
   };
   /**
-   * The fields its page can't do without and that are empty. The web works it
-   * out, for only it knows the pages. None for a portal on its old page.
+   * The fields its page can't do without (`needs` in `PORTAL_PAGES`) and that
+   * are empty. None for a portal on its old page.
    */
   pageLacks: readonly string[];
 }

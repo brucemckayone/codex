@@ -61,6 +61,8 @@ export interface ContentCardInput {
   price?: { amount: number; currency: string } | null;
   purchased?: boolean;
   included?: boolean;
+  /** It has a price that is not said: it is theirs, or may be. Its line is kept. */
+  priceHeld?: boolean;
   contentAccessType?: PriceBadgeAccessType | null;
   isFollower?: boolean;
   tierName?: string | null;
@@ -287,6 +289,7 @@ export function contentToCard(input: ContentCardInput): CardModel {
     price = input.accessLine;
     priceWords = true;
   }
+  if (input.priceHeld) price ??= BLANK;
 
   const meta: CardMetaItem[] = [];
   if (contentType !== 'article' && input.duration && variant !== 'resume') {
@@ -348,6 +351,7 @@ export function contentToCard(input: ContentCardInput): CardModel {
       : null,
     price,
     priceWords,
+    priceHeld: price === BLANK,
     cta: resume
       ? resumeCta(contentType)
       : input.buy
@@ -411,6 +415,9 @@ function statText(stat: {
   return `${stat.value} ${stat.label}`;
 }
 
+/** A line kept for a price that is not said. */
+const BLANK = '\u00a0';
+
 export function journeyToCard(props: JourneyEntryCardProps): CardModel {
   const layout = props.layout ?? 'tile';
   const typed = kindOfKicker(props.kicker);
@@ -422,8 +429,10 @@ export function journeyToCard(props: JourneyEntryCardProps): CardModel {
   const owned = props.priceCents == null && !props.membershipLabel;
   const dimmed = !!props.dimmed;
 
-  const priceText =
-    props.priceCents != null
+  const priceHeld = !!props.priceHeld && !owned;
+  const priceText = priceHeld
+    ? BLANK
+    : props.priceCents != null
       ? formatPrice(props.priceCents)
       : (props.membershipLabel ?? null);
 
@@ -437,7 +446,7 @@ export function journeyToCard(props: JourneyEntryCardProps): CardModel {
   if (dimmed) badge = { label: m.card_badge_paused(), paused: true };
   else if (openLine) badge = null;
   else if (owned && props.accessLabel) badge = { label: props.accessLabel };
-  else if (!owned && priceText) badge = { label: priceText };
+  else if (!owned && priceText && !priceHeld) badge = { label: priceText };
 
   // The access chip says why a paused card is paused.
   const note =
@@ -500,6 +509,7 @@ export function journeyToCard(props: JourneyEntryCardProps): CardModel {
     price: owned ? openLine : priceText,
     // Words, not an amount: an access line, or "Membership" with no price.
     priceWords: owned ? !!openLine : props.priceCents == null && !!priceText,
+    priceHeld,
     cta: props.cta ?? m.card_cta_view_portal(),
   };
 }

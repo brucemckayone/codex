@@ -42,6 +42,22 @@ describe('a portal with little or much in it', () => {
     expect(bar(12)).toEqual([0, 0, 'twelve stages']);
   });
 
+  it('sets a title further apart where a letter hangs over the next line', () => {
+    const close = (title: string) => {
+      const course = { ...PORTALS.two.course, title };
+      const [big] = page({ ...PORTALS.two, course }).all('#start .big');
+      return ['hangs', 'hangs-tall'].map((name) =>
+        big.classList.contains(name)
+      );
+    };
+    expect(close('Bone Deep')).toEqual([false, false]);
+    expect(close('The Decent Into Madness')).toEqual([false, false]);
+    // On a phone each of its words is a line.
+    expect(close('Tending the Grief')[1]).toBe(true);
+    const long = 'A Slow Winter of Tending Everything Your Grandmothers Said';
+    expect(close(long)).toEqual([true, true]);
+  });
+
   it('counts the stages only when there is more than one to count', () => {
     expect(page(PORTALS.two).text('#stage-1 .sum')).toBe(
       'The first of two stages. Two practices.'

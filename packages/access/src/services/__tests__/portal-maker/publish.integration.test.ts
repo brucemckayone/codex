@@ -91,7 +91,7 @@ afterEach(async () => {
 });
 afterAll(teardownTestDatabase);
 
-const open = (id = live) => maker.open(world.orgId, id, PICTURES);
+const open = (id = live) => maker.open(world.orgId, id, me, PICTURES);
 const save = (doc: PortalDoc, rev = 0, id = live) =>
   maker.save(world.orgId, id, me, { rev, doc, changes: 1 });
 /** As the maker does it: with what it was told when it opened the portal. */
@@ -104,7 +104,7 @@ const wentLive = async (
   id = live
 ) => {
   const { notice } = await on.publish(world.orgId, id, me, asked);
-  return { ...(await on.open(world.orgId, id, PICTURES)), notice };
+  return { ...(await on.open(world.orgId, id, me, PICTURES)), notice };
 };
 const put = async (doc: PortalDoc, id = live) => {
   const { rev } = await save(doc, (await open(id)).rev, id);

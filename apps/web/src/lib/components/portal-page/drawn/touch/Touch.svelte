@@ -22,7 +22,7 @@
     holds,
     kindOf,
     ordinal,
-    PACE,
+    pace,
     plural,
     standing,
     STRIPE,
@@ -34,9 +34,11 @@
   import Cover from '../Cover.svelte';
   import { keepDrawn } from '../keep-drawn.svelte';
   import { letterWidth } from '../letters';
+  import Leads from '../Leads.svelte';
   import { type DrawnPageProps, OFFER_PARAM } from '../props';
   import BigWords from './BigWords.svelte';
   import { hex } from '../colour';
+  import { wayIn } from '../way-in.svelte';
   import { touchColours } from './colours';
   import { startTouch } from './touch';
   import TwoInk from './TwoInk.svelte';
@@ -67,8 +69,8 @@
     doc.stages.length === 1 ? (doc.after.length ? 'after' : 'price') : null
   );
 
-  let picked = $state<string | null>(null);
-  const way = $derived(ways?.find((one) => one.pathId === picked) ?? ways?.[0]);
+  const choice = wayIn(() => ways);
+  const way = $derived(choice.way);
 
   /** The part of the page that is being read. */
   let here = $state('');
@@ -79,9 +81,6 @@
     // A portal with no stages yet has no wall to open.
     root: () => (doc.stages.length ? root : null),
     start(on) {
-      // What was chosen before the page was ready counts.
-      const chosen = on.querySelector<HTMLInputElement>(`[name=${OFFER_PARAM}]:checked`);
-      if (chosen) picked = chosen.value;
       return startTouch(on, brand, (part) => {
         here = part;
       });
@@ -111,6 +110,7 @@
   {@const low = overs.indexOf(stage.i)}
   {@const cut = stage.practices.length > FEW + 1 ? FEW : stage.practices.length}
   {@const rest = stage.practices.length - cut}
+  {@const held = holds(stage)}
   <section
     id="stage-{n}"
     class={['stage', wall, sideOf(stage.i, wall)]}
@@ -129,21 +129,24 @@
     <div class="head">
       {#if stage.gloss}
         <h2 class="name" id="n{n}">
-          {#if wall === 'beside'}<TwoInk text={stage.name} />{:else}{stage.name}{/if}
+          {#if wall === 'beside'}<TwoInk text={stage.name} word="stages.{stage.i}.name" />
+          {:else}<span data-word="stages.{stage.i}.name">{stage.name}</span>{/if}
         </h2>
-        <BigWords id="g{n}" tag="p" sentence text={stage.gloss} {track} />
+        <BigWords id="g{n}" tag="p" sentence text={stage.gloss} word="stages.{stage.i}.gloss" {track} />
       {:else}
-        <BigWords id="n{n}" alone text={stage.name} {track} />
+        <BigWords id="n{n}" alone text={stage.name} word="stages.{stage.i}.name" {track} />
       {/if}
       {#if wall === 'shut'}
         <button class="press rest" type="button" data-rest data-hand>Rest your hand here</button>
       {/if}
       <div class="about">
-        {#if stage.about}<p>{stage.about}</p>{/if}
-        <p class="sum num">
-          {#if doc.stages.length > 1}The {ordinal(stage.i)} of {plural(doc.stages.length, 'stage')}.{/if}
-          {holds(stage)}.
-        </p>
+        {#if stage.about}<p data-word="stages.{stage.i}.about">{stage.about}</p>{/if}
+        {#if doc.stages.length > 1 || held}
+          <p class="sum num">
+            {#if doc.stages.length > 1}The {ordinal(stage.i)} of {plural(doc.stages.length, 'stage')}.{/if}
+            {held ? `${held}.` : ''}
+          </p>
+        {/if}
       </div>
     </div>
     {#if cut}{@render practices(stage, 0, cut)}{/if}
@@ -156,11 +159,16 @@
   </section>
 {/snippet}
 
+{#snippet needed()}
+  {#if doc.needs}<p class="needs"><b>Have ready.</b> <span data-word="needs">{doc.needs}</span></p>{/if}
+{/snippet}
+
 {#snippet lifting()}<i class="open" data-open="lifting"></i>{/snippet}
 
 <div
   bind:this={root}
   class={['dp-touch', !doc.stages.length && 'bare']}
+  data-here={here || 'start'}
   style:--wall={hex(colours.wall(0))}
   style:--left={brand.ink}
   style:--words={brand.words}
@@ -182,7 +190,7 @@
     </nav>
     <BigWords id="title" tag="h1" text={doc.title} {track} />
     <div class="under">
-      {#if doc.line}<p class="line"><TwoInk text={doc.line} /></p>{:else}<span></span>{/if}
+      {#if doc.line}<p class="line"><TwoInk text={doc.line} word="line" /></p>{:else}<span></span>{/if}
       <div class="door">
         {#if act}<a class="press go" href="#ways">{act.label}</a>
         {:else if stands}<p><TwoInk text={stands.head} /></p>{/if}
@@ -205,10 +213,13 @@
     </div>
   </section>
 
-  {#if doc.forYou}
+  {#if doc.forYou || (doc.needs && !doc.stages.length)}
     <section id="why" class="why" data-part="why" aria-label="Who it is for" tabindex="-1">
-      <p class="for" class:much={doc.forYou.say.length > 130}>{doc.forYou.say}</p>
-      {#if doc.forYou.more}<p class="more-of">{doc.forYou.more}</p>{/if}
+      {#if doc.forYou}
+        <p class="for" class:much={doc.forYou.say.length > 130} data-word="forYou">{doc.forYou.say}</p>
+        {#if doc.forYou.more}<p class="more-of" data-word="forYou">{doc.forYou.more}</p>{/if}
+      {/if}
+      {#if !doc.stages.length}{@render needed()}{/if}
     </section>
   {/if}
 
@@ -221,12 +232,15 @@
             <a class="press" href="#stage-{i + 1}">
               <span class="an">{stage.name}</span>
               {#if stage.gloss}<span class="ag">{stage.gloss}</span>{/if}
-              <span class="am num">{holds(stage)}</span>
+              {#if holds(stage)}<span class="am num">{holds(stage)}</span>{/if}
             </a>
           </li>
         {/each}
       </ol>
-      <div class="foot"><p class="pace">{PACE}</p></div>
+      <div class="foot">
+        <p class="pace">{pace(doc)}</p>
+        {@render needed()}
+      </div>
     </section>
   {/if}
 
@@ -245,10 +259,10 @@
           <!-- What is painted behind the wall, for a screen reader, and for everybody until it is painted. -->
           <img class="portrait" src={guideImage} alt={doc.guide.name} crossorigin="anonymous" />
         {/if}
-        {#if doc.guide.words}<blockquote><p>{doc.guide.words}</p></blockquote>{:else}<span></span>{/if}
+        {#if doc.guide.words}<blockquote><p data-word="guide.words">{doc.guide.words}</p></blockquote>{:else}<span></span>{/if}
         <div class="by">
-          <h2 id="gn">{doc.guide.name}</h2>
-          <p>{doc.guide.role ? `${doc.guide.role}. ` : ''}Leads you through.</p>
+          <h2 id="gn" data-word="guide.name">{doc.guide.name}</h2>
+          <p><Leads role={doc.guide.role} /></p>
         </div>
       </section>
     {/if}
@@ -257,8 +271,8 @@
   {#if doc.after.length}
     <section id="after" class="after" data-part="after" aria-label="What will be different" tabindex="-1">
       {#if late === 'after'}{@render lifting()}{/if}
-      <ul class:much={doc.after.join('').length > 170}>
-        {#each doc.after as line, i (i)}<li>{line}</li>{/each}
+      <ul class:much={doc.after.map(({ text }) => text).join('').length > 170}>
+        {#each doc.after as { text, at }, i (i)}<li data-word="after.{at}">{text}</li>{/each}
       </ul>
     </section>
   {/if}
@@ -298,8 +312,7 @@
                     type="radio"
                     name={OFFER_PARAM}
                     value={one.pathId}
-                    checked={one === way}
-                    onchange={() => (picked = one.pathId)}
+                    bind:group={choice.id}
                   />
                   <span class="wn">{one.name}</span>
                   <span class="wp num"><b>{one.price}</b> {one.per}</span>
@@ -352,8 +365,8 @@
     <section id="voices" class="voices" data-part="voices" aria-label="What people said" tabindex="-1">
       {#each doc.voices as voice, i (i)}
         <figure>
-          <blockquote>{voice.text}</blockquote>
-          {#if voice.by}<figcaption>{voice.by}</figcaption>{/if}
+          <blockquote data-word="voices.{voice.at}.text">{voice.text}</blockquote>
+          {#if voice.by}<figcaption data-word="voices.{voice.at}.by">{voice.by}</figcaption>{/if}
         </figure>
       {/each}
     </section>
@@ -364,8 +377,8 @@
       <h2 id="ft">Questions</h2>
       {#each doc.faq as asked, i (i)}
         <div>
-          <h3>{asked.q}</h3>
-          <p>{asked.a}</p>
+          <h3 data-word="faq.{asked.at}.question">{asked.q}</h3>
+          <p data-word="faq.{asked.at}.answer">{asked.a}</p>
         </div>
       {/each}
     </section>

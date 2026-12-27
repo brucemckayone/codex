@@ -9,6 +9,7 @@
 
   @prop {Lines} set
   @prop {boolean} [last] - The last word is an element of its own, `.own`
+  @prop {string} [word] - Which of the creator's own words these are, for the maker
 -->
 <script lang="ts">
   import type { Lines } from './letters';
@@ -16,14 +17,16 @@
   interface Props {
     set: Lines;
     last?: boolean;
+    word?: string;
   }
 
-  const { set, last = false }: Props = $props();
+  const { set, last = false, word }: Props = $props();
   const { words, wide, tall } = $derived(set);
 </script>
 
 <span
   class="t"
+  data-word={word}
   style:--em-wide={wide.em.toFixed(3)}
   style:--n-wide={wide.ends.length}
   style:--em-tall={tall.em.toFixed(3)}

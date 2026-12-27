@@ -11,6 +11,7 @@ import {
   mount,
   unmount,
 } from '$tests/utils/component-test-utils.svelte';
+import { watcher } from '../__fixtures__/watcher';
 import { MARROW } from '../brand';
 import type { Picture, TouchView } from './view';
 
@@ -62,13 +63,7 @@ beforeEach(() => {
     matches: true,
     addEventListener() {},
   }));
-  vi.stubGlobal(
-    'ResizeObserver',
-    class {
-      observe() {}
-      disconnect() {}
-    }
-  );
+  vi.stubGlobal('ResizeObserver', watcher());
   // jsdom lays nothing out, and has no word for where letters are.
   Range.prototype.getClientRects = () => [] as unknown as DOMRectList;
   Object.defineProperty(document, 'fonts', {

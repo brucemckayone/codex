@@ -33,6 +33,15 @@
   const uid = $props.id();
 
   const only = $derived(tiers.length === 1);
+  /** For `bind:group`, which keeps a plan pressed before the scripts were there (`checked` would not). */
+  const which = {
+    get id() {
+      return tier.id;
+    },
+    set id(id) {
+      onchoose(id);
+    },
+  };
   const stands = $derived(planState(tier, tiers, till.standing, till.by));
   const word = $derived(standsWords(stands, till.standing.periodEnd));
   const price = $derived(priceHere(tier, till.by, stands, till.standing));
@@ -56,7 +65,7 @@
         <legend class="hid">{m.drawn_plans_which()}</legend>
         {#each tiers as one (one.id)}
           <label>
-            <input type="radio" name="{uid}-plan" value={one.id} checked={one.id === tier.id} onchange={() => onchoose(one.id)} />
+            <input type="radio" name="{uid}-plan" value={one.id} bind:group={which.id} />
             <span class="ink-under">{one.name}</span>
           </label>
         {/each}

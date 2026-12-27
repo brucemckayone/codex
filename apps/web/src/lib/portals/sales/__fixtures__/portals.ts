@@ -121,6 +121,7 @@ export const PORTALS = {
         'Nothing is asked of you yet except to arrive. You learn the breath the rest of the path stands on.',
     })),
     offer: EVERY_WAY,
+    needs: 'A quiet room, and an hour nobody will ask you for.',
     sections: [
       section('hero', {
         eyebrow: 'For the time after',
@@ -176,6 +177,22 @@ export const PORTALS = {
     course: course({ title: 'Stillness', kicker: 'A place to stop' }),
     stages: [],
   },
+  /** One stage: nothing to compare it with. */
+  single: {
+    ...base,
+    course: course({ title: 'Stillness' }),
+    stages: [stage(0, 'Arrive', 'Let the day fall away.', practices(2))],
+  },
+  /** The stages have their names, and nothing is in them yet; the last has not even been told. */
+  hollow: {
+    ...base,
+    course: course({ title: 'Stillness' }),
+    stages: [
+      stage(0, 'Arrive', 'Let the day fall away.', []),
+      stage(1, 'Stay', 'Stay when you want to leave.', []),
+      stage(2, 'Leave', null, []),
+    ],
+  },
   two: {
     ...base,
     course: course({ title: 'Stillness' }),
@@ -216,6 +233,7 @@ export const PORTALS = {
       practices: practices(i === 0 ? 8 : 2, () => ({ title: LONG_NAME })),
     })),
     offer: EVERY_WAY,
+    needs: LONG_LINE,
     sections: [
       section('problem', { heading: LONG_NAME, body: LONG_LINE.repeat(3) }),
       section('transformation', {
@@ -230,6 +248,42 @@ export const PORTALS = {
         items: [{ question: LONG_NAME, answer: LONG_LINE.repeat(3) }],
       }),
     ],
+  },
+  /** Somebody is writing it: an empty one first and one in the middle, in every list. */
+  writing: {
+    ...base,
+    course: course(),
+    stages: THREE.map((s, i) => ({ ...s, name: i ? s.name : '' })),
+    sections: [
+      section('transformation', {
+        after: ['', 'You will know how to go down.', '  ', 'And come back.'],
+      }),
+      section('testimonials', {
+        items: [
+          { quote: '', name: 'Nobody yet' },
+          { quote: 'It is slower than you want it to be.', name: 'A member' },
+          { quote: ' ' },
+          { quote: 'I went back twice.', name: 'Another' },
+        ],
+      }),
+      section('faq', {
+        items: [
+          { question: '', answer: '' },
+          { question: 'Do I need to have done this before?', answer: 'No.' },
+          { question: 'Can I stop?', answer: '' },
+          { question: 'Is it dark?', answer: 'Yes, and then it is not.' },
+        ],
+      }),
+    ],
+    testimonials: ['', 'I was not afraid of it.', '', 'I slept.'].map(
+      (quote, i) => ({
+        id: `t${i}`,
+        quote,
+        authorName: `Walker ${i}`,
+        authorContext: null,
+        sortOrder: i,
+      })
+    ),
   },
   /** Its page was made and nobody has written in it. */
   untouched: { ...base, course: course(), stages: THREE, sections: MADE },

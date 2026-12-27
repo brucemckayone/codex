@@ -1,6 +1,8 @@
 /** One portal opened in the maker, with all that its steps need at once. */
 import type { DatabaseClient } from '@codex/database';
+import { users } from '@codex/database/schema';
 import type { PortalFee, StoredPortal } from '@codex/shared-types';
+import { eq } from 'drizzle-orm';
 import { creatorCanBePaid } from '../course-payouts';
 import { filmsOf, piecesOf } from './document';
 import { draftsOf } from './drafts';
@@ -12,6 +14,8 @@ import { namedBy, standingOf } from './standing';
 import { membershipsOf } from './stored';
 
 export interface OpenDeps {
+  /** Who opens it. */
+  readerId: string;
   pictureBase: string | undefined;
   /** What the platform keeps of a sale by this creator, or null. */
   feeFor(creatorId: string): Promise<PortalFee | null>;
@@ -22,18 +26,19 @@ export async function openPortal(
   db: DatabaseClient,
   organizationId: string,
   portal: FoundPortal,
-  { pictureBase, feeFor, plansReady }: OpenDeps
+  { readerId, pictureBase, feeFor, plansReady }: OpenDeps
 ): Promise<StoredPortal> {
   const creatorId = creatorOf(portal);
   const drafts = await draftsOf(db, [portal.id]);
   const draft = drafts.get(portal.id);
-  const [standing, inside, payers, memberships, payoutsReady, fee] =
+  const [standing, inside, payers, memberships, payoutsReady, payoutsOf, fee] =
     await Promise.all([
       standingOf(db, portal, draft?.doc ?? null),
       portal.own ? countInside(db, [portal.id]) : new Map<string, never>(),
       portal.own ? countPayers(db, portal.id) : { monthly: 0, yearly: 0 },
       membershipsOf(db, organizationId),
       creatorId ? creatorCanBePaid(db, creatorId) : false,
+      whosePayouts(db, creatorId, readerId),
       creatorId ? feeFor(creatorId) : null,
     ]);
   const { oldPage, live, liveRev } = standing;
@@ -78,6 +83,7 @@ export async function openPortal(
     payers,
     memberships,
     payoutsReady,
+    payoutsOf,
     plansReady,
     fee,
     from: oldPage ? 'oldPage' : 'maker',
@@ -86,3 +92,18 @@ export async function openPortal(
 }
 
 const withoutSeconds = ({ seconds: _, ...piece }: NamedPiece) => piece;
+
+async function whosePayouts(
+  db: DatabaseClient,
+  creatorId: string | null,
+  readerId: string
+): Promise<StoredPortal['payoutsOf']> {
+  if (creatorId === readerId) return { you: true };
+  if (!creatorId) return { you: false, name: null };
+  const [creator] = await db
+    .select({ name: users.name })
+    .from(users)
+    .where(eq(users.id, creatorId))
+    .limit(1);
+  return { you: false, name: creator?.name ?? null };
+}

@@ -117,7 +117,7 @@
     Promise.all([data.yours.access, data.yours.portals]).then(
       ([access, yours]) =>
         (pick: ForYouPick) =>
-          pickWords(pick, access, yoursIds(yours))
+          pickWords(pick, access, yours)
     )
   );
 
@@ -334,9 +334,7 @@
         portals={toStart(yours)}
         total={data.fromOrg.portalsAtCap ? null : data.fromOrg.portals.length}
         orgName={org.name}
-        wordsOf={access.ok
-          ? (portal) => portalCardWords(portal, access.value, yoursIds(yours))
-          : undefined}
+        wordsOf={(portal) => portalCardWords(portal, access, yours)}
       />
       {/snippet}
     </Awaits>

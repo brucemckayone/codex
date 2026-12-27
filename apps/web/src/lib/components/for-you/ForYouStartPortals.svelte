@@ -25,10 +25,10 @@
     orgName: string;
     /**
      * Each card's words for this person (`portalCardWords`): never the price
-     * of what was bought or what the plan includes. Left out (the access
-     * unread), each card reads its own price.
+     * of what was bought or what the plan includes, nor any where that could
+     * not be read.
      */
-    wordsOf?: (portal: JourneyCardView) => {
+    wordsOf: (portal: JourneyCardView) => {
       priceCents: number | null;
       membershipLabel: string | null;
       accessLabel: string | null;

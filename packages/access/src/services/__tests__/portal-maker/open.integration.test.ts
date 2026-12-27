@@ -11,6 +11,7 @@ import {
   organizationMemberships,
   practiceCompletions,
   stagePractices,
+  users,
 } from '@codex/database/schema';
 import { setupTestDatabase, teardownTestDatabase } from '@codex/test-utils';
 import {
@@ -49,7 +50,8 @@ beforeEach(async () => {
 afterEach(() => world.clear());
 afterAll(teardownTestDatabase);
 
-const open = (id: string, on = maker) => on.open(world.orgId, id, PICTURES);
+const open = (id: string, on = maker, by = me) =>
+  on.open(world.orgId, id, by, PICTURES);
 
 describe('one opened', () => {
   it('has its old page, and all that its course holds', async () => {
@@ -260,6 +262,28 @@ describe('one opened', () => {
     expect(opened.fee).toBeNull();
     // The fee of whoever is paid for it, not of whoever opens it.
     expect(feeFor).toHaveBeenCalledWith(world.orgId, world.person('creator'));
+  });
+
+  it('says whose payouts they are, by who made it and not by who opens it', async () => {
+    const id = world.portal('live');
+    const creator = world.person('creator');
+    await db
+      .update(users)
+      .set({ name: 'Who made it' })
+      .where(eq(users.id, creator));
+    expect((await open(id, maker, creator)).payoutsOf).toEqual({ you: true });
+    const theirs = { you: false, name: 'Who made it' };
+    expect((await open(id)).payoutsOf).toEqual(theirs);
+    // Whoever saved it last is still not who is paid.
+    await maker.save(world.orgId, id, me, { rev: 0, changes: 1, doc: docOf() });
+    const thrown = maker.discard(world.orgId, id, me, 1, PICTURES);
+    expect((await thrown).payoutsOf).toEqual(theirs);
+    // Nor is whoever its page goes by: its sales go by its course.
+    await db
+      .update(landingPages)
+      .set({ creatorId: me })
+      .where(eq(landingPages.id, world.id('page live')));
+    expect((await open(id)).payoutsOf).toEqual(theirs);
   });
 
   it('that has no course yet opens, and can be saved', async () => {

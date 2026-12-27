@@ -3,6 +3,7 @@
  * stands, and the words on its button. Pure: the prices are the app's
  * (`$lib/pricing/offer`), and so is every standing (`plan-state`).
  */
+import { enoughToCount } from '$lib/front/enough';
 import { andList, priceWords } from '$lib/membership/plan';
 import type { JourneyCardView } from '$lib/page-builder';
 import {
@@ -176,7 +177,7 @@ export const portalWords = (
 
 /**
  * "Twelve films and nine recordings are here so far, on breath and grief."
- * Null when it was not read, there is nothing, or one thing.
+ * Null when it was not read, or there is too little to count.
  */
 export function whatIsHere(
   stats: {
@@ -184,7 +185,7 @@ export function whatIsHere(
     categories: readonly { name: string }[];
   } | null
 ): string | null {
-  if (!stats || stats.content.total < 2) return null;
+  if (!stats || !enoughToCount(stats.content.total)) return null;
   const { video, audio, written } = stats.content;
   const kinds = [
     ...(video > 0 ? [countOf('video', video)] : []),

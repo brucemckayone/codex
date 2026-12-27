@@ -340,7 +340,10 @@ export interface OpenPortal {
   payers: PortalPayers;
   /** The space's memberships, the cheapest first. */
   memberships: PortalMembership[];
+  /** Whether whoever made it can be paid; whose that is, is `payoutsOf`. */
   payoutsReady: boolean;
+  /** Its maker's, and anybody who runs the space can be the one who opens it. */
+  payoutsOf: { you: true } | { you: false; name: string | null };
   /**
    * Whether a publish can set a monthly and a yearly price. Until it can, one
    * that would change them is refused (`plan`). A one-off price always goes.

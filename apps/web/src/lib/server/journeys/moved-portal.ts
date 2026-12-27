@@ -34,6 +34,9 @@ export const movedPortalHook: Handle = async ({ event, resolve }) => {
   for (const cookie of response.headers.getSetCookie()) {
     headers.append('set-cookie', cookie);
   }
+  // The page that was drawn is read by nobody now. A failure to drop it takes
+  // nothing from the visitor.
+  void response.body?.cancel().catch(() => {});
   return new Response(null, { status: 302, headers });
 };
 

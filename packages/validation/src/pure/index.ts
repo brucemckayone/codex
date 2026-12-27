@@ -15,6 +15,7 @@ export * from './image';
 export * from './limits';
 export * from './portal-needs';
 export * from './portal-page';
+export * from './portal-pages';
 export * from './search';
 export * from './settings';
 export * from './topic';
