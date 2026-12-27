@@ -39,8 +39,10 @@ let shown = $state<Room | null>(null);
 let stage: Standing | null = null;
 /** The page of the next piece, once Up next has said which: the room is for that one. */
 let awaited: string | null = null;
-/** The room is empty, and waits. Ends the waiting. */
-let waits: AbortController | null = null;
+/** The room is empty, and waits for this page. */
+let waits = $state<string | null>(null);
+/** Ends the waiting. */
+let ends: AbortController | null = null;
 /** Puts the page as it was. */
 const undo: (() => void)[] = [];
 
@@ -142,10 +144,7 @@ function set(next: Room | null, pulled?: DOMRect): void {
   if (next === 'full' && stage?.film && phonesOwn(stage.el)) return;
   const from = pulled ?? stage?.el.getBoundingClientRect();
   is = shown = next;
-  if (!next) {
-    awaited = null;
-    waits?.abort();
-  }
+  if (!next) taken();
   dress();
   void whole(stage?.film ?? false);
   if (next === 'cinema') scrollTo({ top: 0, behavior: 'instant' });
@@ -153,14 +152,25 @@ function set(next: Room | null, pulled?: DOMRect): void {
   if (stage && from) grow(stage, from);
 }
 
-/** Nobody stands in it, so it hears for itself that they want out. */
-function wait(): void {
-  waits = new AbortController();
-  const on = { signal: waits.signal };
+/** Somebody has come, or nobody is waited for any more. */
+function taken(): void {
+  awaited = waits = null;
+  ends?.abort();
+}
+
+/**
+ * Nobody stands in it, so it hears for itself that they want out, or have gone
+ * somewhere else. That the next one will not come, `Next.svelte` says.
+ */
+function wait(page: string): void {
+  waits = page;
+  ends = new AbortController();
+  const on = { signal: ends.signal };
   const end = () => set(null);
   const late = setTimeout(end, HOLD_MS);
-  waits.signal.addEventListener('abort', () => clearTimeout(late));
+  ends.signal.addEventListener('abort', () => clearTimeout(late));
   addEventListener('keydown', (event) => event.key === 'Escape' && end(), on);
+  addEventListener('popstate', () => location.pathname !== page && end(), on);
   document.addEventListener(
     'fullscreenchange',
     () => !document.fullscreenElement && is === 'full' && end(),
@@ -172,6 +182,10 @@ export const room = {
   get is(): Room | null {
     return shown;
   },
+  /** The page it waits for, with nobody in it; null while it does not. */
+  get waits(): string | null {
+    return waits;
+  },
   set,
   toggle(what: Room): void {
     set(is === what ? null : what);
@@ -182,8 +196,7 @@ export const room = {
     stage = mine;
     // Another page than the one it waited for: they went there themselves.
     const strange = awaited !== null && awaited !== location.pathname;
-    awaited = null;
-    waits?.abort();
+    taken();
     if (strange) set(null);
     // The room of the one before it: a recording has no cinema.
     if (is === 'cinema' && !film) set(null);
@@ -224,7 +237,8 @@ export const room = {
       if (stage !== mine) return;
       stage = null;
       for (const one of undo.splice(0)) one();
-      if (is && awaited) wait();
+      // The address is the next page's by now. Is it another, nobody will come.
+      if (is && awaited === location.pathname) wait(awaited);
       else set(null);
     };
   },

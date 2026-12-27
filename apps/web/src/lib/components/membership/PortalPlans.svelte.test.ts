@@ -108,6 +108,7 @@ describe('PortalPlans', () => {
         orgId: ORG,
         onchangecard: vi.fn(),
         onpaid,
+        reread: vi.fn(async () => true),
         cardOpening: false,
       },
     });
@@ -221,6 +222,7 @@ describe('PortalPlans', () => {
   test('Keep on a portal no longer on sale says why it cannot be kept', async () => {
     remote.reactivateCourseSubscription.mockResolvedValue({
       success: false,
+      code: 'CONFLICT',
       detailsCode: 'COURSE_NOT_ON_SALE',
       status: 409,
     });

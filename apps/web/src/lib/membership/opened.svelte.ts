@@ -20,6 +20,7 @@ import {
   openBillingPortal,
 } from '$lib/remote/account.remote';
 import {
+  getCurrentSubscription,
   getMembershipCards,
   listMembershipInvoices,
   listOrgCoursePlans,
@@ -146,6 +147,20 @@ export function openMembership({
     if (!read.ok) return;
     showAll = false;
     takeInvoices(read);
+  }
+  // A write got no answer, so what is true is read. What stood stays if that
+  // fails too, and whoever asked is told so.
+  async function reread(): Promise<boolean> {
+    const read = await settled('plan', () => getCurrentSubscription(orgId()));
+    if (read.ok) current = read.value;
+    return read.ok;
+  }
+  async function rereadPlans(): Promise<boolean> {
+    const read = await settled('portal plans', () =>
+      listOrgCoursePlans(orgId())
+    );
+    if (read.ok) coursePlans = read;
+    return read.ok;
   }
   async function retryPlans() {
     coursePlans = null;
@@ -283,6 +298,8 @@ export function openMembership({
       current = next;
     },
     paid,
+    reread,
+    rereadPlans,
     get membershipRetry() {
       return membershipRetry;
     },

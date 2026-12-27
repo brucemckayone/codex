@@ -58,6 +58,7 @@
     choose: () => (plan.standing === 'due' ? null : choose),
     onplan: (next) => opened.take(next),
     onpaid: () => void opened.paid(),
+    reread: () => opened.reread(),
     say: formatPriceSaid,
   });
   const { change } = held;

@@ -154,6 +154,8 @@ describe('the page goes', () => {
   /** Up next takes the page along, and the next one's is still to come. */
   const follows = () => {
     dispatchEvent(new CustomEvent('player:follow', { detail: '/content/b' }));
+    // The address is the next page's before this one's stage goes.
+    history.replaceState({}, '', '/content/b');
     leave();
   };
   const comes = (path: string) => {
@@ -197,6 +199,27 @@ describe('the page goes', () => {
     follows();
     comes('/content/b');
     leave();
+    expect(room.is).toBeNull();
+  });
+
+  it('Back while it is still loading, to a page with nothing that plays', () => {
+    page();
+    room.set('cinema');
+    dispatchEvent(new CustomEvent('player:follow', { detail: '/content/b' }));
+    history.replaceState({}, '', '/explore');
+    leave();
+    expect(room.is).toBeNull();
+    expect(html.dataset.room).toBeUndefined();
+  });
+
+  it('Back while the room is empty and waits', () => {
+    page();
+    room.set('full');
+    dispatchEvent(new CustomEvent('player:follow', { detail: '/content/b' }));
+    history.replaceState({}, '', '/content/b');
+    leave();
+    history.replaceState({}, '', '/explore');
+    dispatchEvent(new PopStateEvent('popstate'));
     expect(room.is).toBeNull();
   });
 

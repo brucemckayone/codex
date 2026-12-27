@@ -45,7 +45,8 @@
           {paying ? (preview.takesEffect === 'now' ? m.membership_paying() : m.membership_moving()) : said.button}
         </button>
       {/if}
-      <button type="button" class="mb__q ink-under" onclick={onno}>{m.membership_not_now()}</button>
+      <!-- While it is made it waits with it: put away, nobody would hear what was paid for. -->
+      <button type="button" class="mb__q ink-under" aria-disabled={paying} onclick={() => paying || onno()}>{m.membership_not_now()}</button>
     </div>
   {:else}
     {#if asking}

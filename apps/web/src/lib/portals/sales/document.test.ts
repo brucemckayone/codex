@@ -311,7 +311,7 @@ describe('the ways in', () => {
     for (const sections of [[], [named]]) {
       const held = page(sections, { offer: all });
       const ways = waysSaid(
-        deriveOfferPathsForPage(all, COURSE, held.sections),
+        deriveOfferPathsForPage(all, COURSE, [...held.sections]),
         COURSE
       );
       expect(portalDocumentOf(held).offer).toEqual({ state: 'open', ways });

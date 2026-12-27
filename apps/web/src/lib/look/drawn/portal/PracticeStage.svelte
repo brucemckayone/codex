@@ -12,7 +12,7 @@
 <script lang="ts">
   import { extractPlainText } from '@codex/validation/pure';
   import { untrack } from 'svelte';
-  import { type PlaybackProgress, progressCollection, useLiveQuery } from '$lib/collections';
+  import { progressCollection } from '$lib/collections';
   import { hasPlayerHost } from '$lib/components/player/global-player.svelte';
   import Awaits, { PENDING } from '$lib/components/ui/Skeleton/Awaits.svelte';
   import Skeleton from '$lib/components/ui/Skeleton/Skeleton.svelte';
@@ -78,11 +78,9 @@
   const done = $derived(x.state === 'done');
   const html = $derived(read?.ok ? read.value.bodyHtml : null);
   const length = $derived(html ? x.seconds || readingSeconds(extractPlainText(html)) : 0);
-  // This browser's own place, as it was when they came: from then on it moves with them.
-  const rows = useLiveQuery((q) => q.from({ item: progressCollection }), undefined, { ssrData: [] as PlaybackProgress[] });
-  const came = untrack(
-    () => ((rows.data ?? []) as PlaybackProgress[]).find((row) => row.contentId === x.contentId)?.positionSeconds ?? 0
-  );
+  // This browser's own place, as it was when they came: from then on it moves with them. Asked of the
+  // store itself, for a live query is empty until its component stands. None here: the server's counts.
+  const came = untrack(() => progressCollection?.state.get(x.contentId)?.positionSeconds ?? 0);
   const had = $derived(length && read?.ok ? Math.min(1, Math.max(came, read.value.initialProgressSeconds) / length) : 0);
   // As they came, both: done in here, what is over the words stays, so the words do not move.
   const [wasDone, wasHere] = untrack(() => [done, !!read?.ok]);
@@ -90,14 +88,18 @@
   let words = $state<HTMLElement>();
   // Its id alone: a place that is saved makes the practice anew, and keeping it again would save it again, without end.
   const id = $derived(x.contentId);
+  const offered = $derived(!!place && !wasHere);
+  /** They are in the words: taken to their place, or gone down them. Until then the place they had stands. */
+  let within = $state(false);
   $effect(() => {
-    if (!words || !length || done) return;
+    if (!words || !length || done || (offered && !within)) return;
     return keepReadingPlace(words, id, length);
   });
 
   function readOn(event: MouseEvent) {
     toPlace((event.currentTarget as HTMLElement).closest('.pa-st'), reducedMotion() ? 'instant' : 'smooth');
     words?.focus({ preventScroll: true });
+    within = true;
   }
 
   function lastLine(node: Element) {
@@ -108,6 +110,9 @@
     return () => seen.disconnect();
   }
 </script>
+
+<!-- Before the words are here it is the browser that scrolls, or somebody passing the bones; a new page is put to its top. -->
+<svelte:window onscroll={() => { if (words && scrollY > 4) within = true; }} />
 
 <Awaits value={read ?? PENDING}>
   {#snippet waiting()}
@@ -133,7 +138,7 @@
     {:else if x.kind === 'article'}
       {#if part.value.bodyHtml}
         <div data-far={place}>
-          {#if place && !wasHere}<button class="dr-btn pa-on" type="button" onclick={readOn}>{m.drawn_step_read_on()}</button>{/if}
+          {#if offered}<button class="dr-btn pa-on" type="button" onclick={readOn}>{m.drawn_step_read_on()}</button>{/if}
           <Read html={part.value.bodyHtml} image={x.image} begun={done ? 1 : had} bind:words travels="picture:piece/{x.contentId}" />
         </div>
         <i class="pa-end" aria-hidden="true" {@attach lastLine}></i>

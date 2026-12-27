@@ -65,10 +65,12 @@ describe('the main button', () => {
   it('leads with the first way, and says "from" only when there are others', () => {
     expect(action(selling(once))).toEqual({
       label: 'Begin for £876',
+      brief: 'Begin for £876',
       second: null,
     });
     expect(action(selling(month, member, once))).toEqual({
       label: 'Begin from £7 a month',
+      brief: 'From £7 a month',
       second: 'or £876 once',
     });
     expect(action(selling(month, year))?.second).toBeNull();

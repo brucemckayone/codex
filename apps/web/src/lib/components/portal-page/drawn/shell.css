@@ -15,7 +15,32 @@
   color: inherit;
   font-size: inherit;
   font-style: normal;
+  font-weight: inherit;
   text-align: inherit;
+}
+
+.dp.dp li {
+  margin: 0;
+}
+
+.dp.dp p {
+  max-width: none;
+}
+
+.dp.dp b {
+  font-weight: bolder;
+}
+
+.dp.dp :is(h1, h2, h3) {
+  letter-spacing: var(--track);
+  line-height: 1.02;
+  text-wrap: balance;
+}
+
+/* A link looks like one, unless its page has made something else of it. */
+.dp.dp a {
+  text-decoration: underline;
+  text-underline-offset: auto;
 }
 
 .dp.dp blockquote {
@@ -39,6 +64,11 @@
   box-shadow: none;
 }
 
+/* What the keyboard goes to comes clear of the bars at the top and the foot of the window. */
+.dp.dp :is(a, button, summary, input) {
+  scroll-margin-block: 6rem;
+}
+
 /* Room for a thumb, whatever a page makes of them. */
 .dp.dp :is(a, button, summary) {
   display: inline-flex;
@@ -52,10 +82,27 @@
 /*
   A large word or figure is as large as its page says (--large), and never
   wider than the room it stands in (--room). --em is its own width in its
-  letters' heights: `letters.ts` knows it on the server.
+  letters' heights: `letters.ts` knows it on the server. Three classes, as a
+  page's own rules have: each page says that its `p` is as large as what is
+  round it, and with two this lost to that.
 */
-.dp.dp .dp-fit {
+.dp.dp.dp .dp-fit {
   font-size: min(var(--large), var(--room) / var(--em));
+}
+/*
+  Large words broken into lines (`Lines.svelte`): their size is set on this
+  one, inside the heading. So the space between the letters is too: said on
+  the heading, it is worked out for the heading's small letters and handed
+  down as so many pixels, and the large ones stand too far apart.
+*/
+.dp.dp .t {
+  letter-spacing: var(--track);
+}
+
+/* What is smaller beside a price ("a month"): `letters.ts` has the same share. */
+.dp.dp.dp .dp-fit .per {
+  font-size: 0.44em;
+  letter-spacing: var(--track);
 }
 
 /* A draft, seen by the one who manages it: how to go on writing it. */

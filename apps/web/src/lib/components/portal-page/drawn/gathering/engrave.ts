@@ -6,7 +6,7 @@
  * goes down into the dark with the ground, and in the dark it is a dark
  * picture.
  */
-import { withBitmap } from '../bitmap';
+import { fileFor, withBitmap } from '../bitmap';
 import { type GatheringColours, thin } from './colours';
 import { clamp, ease, hatch, wander } from './lines';
 import type { PictureRole } from './scene';
@@ -185,6 +185,10 @@ function near(light: Float32Array, W: number, H: number): void {
   }
 }
 
+/** How many of the screen's own dots a pixel of it is drawn with. */
+const sharpOf = ({ phone }: Engraving): number =>
+  Math.min(phone ? 3 : 2, devicePixelRatio || 1);
+
 function engraved(
   canvas: HTMLCanvasElement,
   image: ImageBitmap | null,
@@ -195,7 +199,7 @@ function engraved(
   const how = HOW[role];
   const { ground } = how;
   const light = image && lightOf(image, it);
-  const sharp = Math.min(phone ? 3 : 2, devicePixelRatio || 1);
+  const sharp = sharpOf(it);
   canvas.width = Math.round(w * sharp);
   canvas.height = Math.round(h * sharp);
   const c = canvas.getContext('2d');
@@ -270,7 +274,7 @@ export async function engrave(
     return;
   }
   try {
-    await withBitmap(it.src, signal, (image) =>
+    await withBitmap(fileFor(it.src, it.w * sharpOf(it)), signal, (image) =>
       engraved(canvas, image, it, colours)
     );
   } catch {

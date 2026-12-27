@@ -19,6 +19,7 @@ import {
 } from '$tests/utils/component-test-utils.svelte';
 
 const subscription = vi.hoisted(() => ({
+  getCurrentSubscription: vi.fn(),
   getMembershipCards: vi.fn(),
   listMembershipInvoices: vi.fn(),
   listOrgCoursePlans: vi.fn(),
@@ -532,6 +533,62 @@ describe('changing how it is paid', () => {
   });
 });
 
+/** Held open until a test lets it land. */
+function landsLater(command: ReturnType<typeof vi.fn>) {
+  let land: (answer: unknown) => void = () => {};
+  command.mockReturnValue(
+    new Promise((done) => {
+      land = done;
+    })
+  );
+  return async (data: unknown) => {
+    land({ success: true, data });
+    await settle();
+  };
+}
+
+describe('while a payment is out', () => {
+  it('Not now waits with it, and the page shows the plan that was paid for', async () => {
+    subscription.previewSubscriptionTierChange.mockResolvedValue({
+      success: true,
+      data: PREVIEW,
+    });
+    const lands = landsLater(subscription.changeSubscriptionTier);
+    await show(current());
+    await press(/^Move to a year$/);
+    await press(/^Pay £142\.50 and move to yearly$/);
+    const [notNow] = buttons(/^Not now$/);
+    expect(notNow.getAttribute('aria-disabled')).toBe('true');
+    await press(/^Not now$/);
+    expect(buttons(/^Not now$/)).toHaveLength(1);
+    await lands(current({ billingInterval: 'year', amountCents: 15000 }));
+    expect(said()).toContain('£150 a year');
+    expect(toasts.success).toHaveBeenCalledTimes(1);
+    expect(buttons(/^Not now$/)).toHaveLength(0);
+  });
+
+  it('a portal’s plan the same', async () => {
+    subscription.listOrgCoursePlans.mockResolvedValue([plan()]);
+    subscription.previewCoursePlanBillingChange.mockResolvedValue({
+      success: true,
+      data: {
+        ...PREVIEW,
+        amountDueCents: 7227,
+        newRecurringAmountCents: 8000,
+      },
+    });
+    const lands = landsLater(subscription.changeCoursePlanBilling);
+    await show(current());
+    await press(/^Move to a year, Bone Deep$/);
+    await press(/^Pay £72\.27 and move to yearly$/);
+    await press(/^Not now$/);
+    expect(buttons(/^Not now$/)).toHaveLength(1);
+    await lands(plan({ billingInterval: 'year', amountCents: 8000 }));
+    expect(said()).toContain('£80 a year.');
+    expect(buttons(/^Not now$/)).toHaveLength(0);
+  });
+});
+
 describe('stopping', () => {
   it('says what it means first, and only then asks the server', async () => {
     subscription.cancelSubscription.mockResolvedValue({
@@ -564,12 +621,43 @@ describe('stopping', () => {
   });
 
   it('refused: nothing has changed, and it is still open to try again', async () => {
-    subscription.cancelSubscription.mockRejectedValue(new Error('down'));
+    subscription.cancelSubscription.mockResolvedValue({
+      success: false,
+      code: 'CONFLICT',
+    });
     await show(current());
     await press(/^Cancel my membership$/);
     await press(/^Cancel on /);
-    expect(toasts.error).toHaveBeenCalledTimes(1);
+    expect(toasts.error.mock.calls).toEqual([[m.membership_refused()]]);
     expect(buttons(/^Cancel on /)).toHaveLength(1);
+    expect(said()).toContain('It renews on 14 January 2031.');
+  });
+
+  it('not answered, and done all the same: it is read again, and shown as cancelled', async () => {
+    subscription.cancelSubscription.mockRejectedValue(new Error('down'));
+    subscription.getCurrentSubscription.mockResolvedValue(
+      current({ cancelAtPeriodEnd: true })
+    );
+    await show(current());
+    await press(/^Cancel my membership$/);
+    await press(/^Cancel on /);
+    expect(subscription.getCurrentSubscription).toHaveBeenCalledWith('org-1');
+    expect(toasts.error.mock.calls).toEqual([
+      [m.pricing_refusal_change_unconfirmed()],
+    ]);
+    expect(said()).toContain('You cancelled. It ends on 14 January 2031');
+    expect(buttons(/^Keep my membership$/)).toHaveLength(1);
+  });
+
+  it('not answered, and not read again: what stood stays, and a reload is asked for', async () => {
+    subscription.cancelSubscription.mockRejectedValue(new Error('down'));
+    subscription.getCurrentSubscription.mockRejectedValue(new Error('down'));
+    await show(current());
+    await press(/^Cancel my membership$/);
+    await press(/^Cancel on /);
+    expect(toasts.error.mock.calls).toEqual([
+      [m.pricing_refusal_change_unconfirmed_reload()],
+    ]);
     expect(said()).toContain('It renews on 14 January 2031.');
   });
 });
@@ -811,6 +899,23 @@ describe('a portal’s own plan', () => {
     expect(subscription.cancelCourseSubscription).not.toHaveBeenCalled();
     expect(said()).toContain('Your membership is not changed.');
     await press(/^Cancel on 30 January 2031$/);
+    expect(said()).toContain('It stays open until 30 January 2031.');
+    expect(buttons(/^Keep Bone Deep$/)).toHaveLength(1);
+  });
+
+  it('its cancel not answered, and done all the same: read again, and shown so', async () => {
+    subscription.listOrgCoursePlans
+      .mockResolvedValueOnce([plan()])
+      .mockResolvedValueOnce([
+        plan({ cancelAtPeriodEnd: true, canReactivate: true }),
+      ]);
+    subscription.cancelCourseSubscription.mockRejectedValue(new Error('down'));
+    await show(current());
+    await press(/^Cancel, Bone Deep$/);
+    await press(/^Cancel on 30 January 2031$/);
+    expect(toasts.error.mock.calls).toEqual([
+      [m.pricing_refusal_change_unconfirmed()],
+    ]);
     expect(said()).toContain('It stays open until 30 January 2031.');
     expect(buttons(/^Keep Bone Deep$/)).toHaveLength(1);
   });

@@ -3,7 +3,7 @@
  * (`../frame`): five would put the names of each one's files on every page of
  * every space.
  */
-import { sheetIsHere } from '../sheet-is-here';
+import { dressed } from './dressed';
 import End from './frame/End.svelte';
 import Start from './frame/Start.svelte';
 import { groundOf, landOf } from './lands';
@@ -12,10 +12,9 @@ import { Player } from './player/small';
 import { searchMotion } from './search/way';
 import { FONTS, SHEETS } from './sheets';
 
-export async function inside() {
-  return {
+export const inside = dressed(
+  {
     fonts: FONTS,
-    sheets: await Promise.all(SHEETS.map(sheetIsHere)),
     landOf,
     groundOf,
     /** What stands before the page (the panel, the top bar) and after it (the dock, the foot). */
@@ -26,5 +25,6 @@ export async function inside() {
     /** The small player, and Up next. */
     Player,
     searchMotion,
-  };
-}
+  },
+  SHEETS
+);

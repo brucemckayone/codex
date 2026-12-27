@@ -24,11 +24,37 @@ vi.mock('$lib/components/ui/IntroVideoModal/IntroVideoModal.svelte', () => ({
 }));
 
 const { CHECKOUT, serverPage } = await import('./__fixtures__/server-page');
+const { appSays, pageFiles, saidIn, shell } = await import(
+  './__fixtures__/sheets'
+);
 const PAGES: Record<string, Component<DrawnPageProps>> = {
   touch: (await import('./touch/Touch.svelte')).default,
   gathering: (await import('./gathering/Gathering.svelte')).default,
+  around: (await import('./around/Around.svelte')).default,
+  light: (await import('./light/Light.svelte')).default,
+  through: (await import('./through/Through.svelte')).default,
 };
 const STATES = Object.keys(PORTALS) as PortalState[];
+/** What says where a thing stands, and how wide. */
+const PLACE =
+  /^(width|left|right|top|position|display|columns|grid-column|margin-(left|right))$/;
+/** Of the app's own dress, what a drawn page may keep: a colour that changes softly under the pointer. */
+const KEPT = /^(transition|cursor)$/;
+/** What an element has from the one round it. */
+const HANDED_DOWN =
+  /^(font-|line-height$|letter-spacing$|color$|text-(align|wrap)$)/;
+/** All that a rule may call it by: `font` says the weight too. */
+const namesOf = (property: string): string[] => [
+  property,
+  ...(/^(font-|line-height$)/.test(property) ? ['font'] : []),
+  ...(/^(margin|padding|border)-/.test(property)
+    ? [
+        property.split('-')[0],
+        property.replace(/-(left|right)$/, '-inline'),
+        property.replace(/-(top|bottom)$/, '-block'),
+      ]
+    : []),
+];
 
 it('asks this of every page that is offered', () => {
   expect(Object.keys(PAGES)).toEqual(expect.arrayContaining([...DRAWN_PAGES]));
@@ -176,6 +202,187 @@ describe.each(Object.keys(PAGES))('%s', (name) => {
       expect(member.text('#price')).toContain('Soul Path');
     });
 
+    // Four of five pages once had their price in body letters: each page's own `p` weighed more than the shell's rule for large figures.
+    it('says a price as large as its sheet has it, whatever else it says of a paragraph', () => {
+      const sheet = pageFiles.find((one) => one.name === name)?.sheet ?? '';
+      const said = [...saidIn(shell), ...saidIn(sheet)].filter(
+        ({ selector }) => !selector.includes('::')
+      );
+      const large = [PORTALS.full, PORTALS.two].flatMap((input) =>
+        page(input).all('#price .dp-fit')
+      );
+      // Some pages say it large only where there is one way to pay.
+      expect(large.length).toBeGreaterThan(0);
+      for (const price of large) {
+        const about = said.filter(({ selector }) => price.matches(selector));
+        const size = about
+          .filter(({ property }) => /^font(-size)?$/.test(property))
+          .reduce((most, one) => (one.weight >= most.weight ? one : most));
+        expect(size.value).toContain('var(--large)');
+        expect(about.map(({ property }) => property)).toEqual(
+          expect.arrayContaining(['--large', '--room'])
+        );
+      }
+    });
+
+    // The gathering's practices once stood in a column 88 px wide on every phone: the width for a wide window was said with one class more.
+    it('says nothing for a phone that a rule for every window outweighs', () => {
+      const sheet = pageFiles.find((one) => one.name === name)?.sheet ?? '';
+      const said = [...saidIn(shell), ...saidIn(sheet)].filter(
+        ({ selector }) => !selector.includes('::')
+      );
+      const lost = new Set<string>();
+      for (const input of [PORTALS.full, PORTALS.many, PORTALS.two]) {
+        const shown = page(input);
+        const root = shown.document.querySelector(`.dp-${name}`);
+        // As it is while its drawing runs.
+        for (const run of ['placed', 'held', 'run', 'walk'])
+          root?.setAttribute(`data-${run}`, '');
+        const met = new Map<string, Set<Element>>();
+        const of = (selector: string) => {
+          const had = met.get(selector) ?? new Set(shown.all(selector));
+          met.set(selector, had);
+          return had;
+        };
+        const PHONE = /^@media \(max-width: \d+px\)$/;
+        const here = said.filter(
+          ({ media, property }) =>
+            PLACE.test(property) &&
+            (!media.includes('width') || PHONE.test(media))
+        );
+        for (const property of new Set(here.map((one) => one.property)))
+          for (const el of shown.all('.dp *')) {
+            const about = here.filter(
+              (one) => one.property === property && of(one.selector).has(el)
+            );
+            const own = about.filter(({ media }) => PHONE.test(media));
+            if (!own.length) continue;
+            const wins = about.reduce((most, one) =>
+              one.weight >= most.weight ? one : most
+            );
+            if (!wins.media)
+              lost.add(
+                `${property}: ${own[own.length - 1].value} (${own[own.length - 1].selector}) loses to ${wins.value} (${wins.selector})`
+              );
+          }
+      }
+      expect([...lost]).toEqual([]);
+    });
+
+    // On a phone the button at the foot once stood over the link the keyboard had come to, ring and all.
+    it('brings what the keyboard goes to clear of the bars', () => {
+      const sheet = pageFiles.find((one) => one.name === name)?.sheet ?? '';
+      const said = [...saidIn(shell), ...saidIn(sheet)].filter(({ property }) =>
+        /^scroll-margin(-block)?$/.test(property)
+      );
+      const shown = page(PORTALS.full);
+      const under = shown
+        .all('.dp :is(a[href], button, summary, input:not([type=hidden]))')
+        .filter((el) => {
+          const about = said.filter(({ selector }) => el.matches(selector));
+          if (!about.length) return true;
+          const { value } = about.reduce((most, one) =>
+            one.weight >= most.weight ? one : most
+          );
+          const sides = value
+            .split(' ')
+            .map((v) => Number.parseFloat(v) * (v.endsWith('rem') ? 16 : 1));
+          return Math.min(sides[0], sides[2] ?? sides[0]) < 80;
+        });
+      expect(under.map((el) => el.outerHTML.slice(0, 90))).toEqual([]);
+    });
+
+    // The rows of every price list once stood in 500 for 400: the app says that of each label, and nobody had taken it back.
+    it('wears nothing the app says of plain elements, unless it says so itself', () => {
+      const sheet = pageFiles.find((one) => one.name === name)?.sheet ?? '';
+      const asked = new Set(
+        appSays.flatMap(({ property }) => namesOf(property))
+      );
+      const own = [...saidIn(shell), ...saidIn(sheet)].filter(
+        ({ selector, property }) =>
+          asked.has(property) && !selector.includes('::')
+      );
+      const worn = new Set<string>();
+      for (const input of [PORTALS.full, PORTALS.many, PORTALS.two]) {
+        const shown = page(input);
+        const root = shown.document.querySelector('.dp');
+        const known = new Map<Element, Set<string>>();
+        /** What the page itself says of an element. */
+        const mine = (el: Element) => {
+          const had = known.get(el);
+          if (had) return had;
+          const found = own.filter(({ selector }) => el.matches(selector));
+          const said = new Set(found.map(({ property }) => property));
+          known.set(el, said);
+          return said;
+        };
+        const says = (el: Element, property: string) =>
+          namesOf(property).some((one) => mine(el).has(one));
+        const words = shown
+          .all('.dp *')
+          .filter((el) => shown.read(el) && !el.closest('.vh'));
+        for (const el of words) {
+          const bare = [...el.childNodes].some(
+            (node) => node.nodeType === 3 && node.textContent?.trim()
+          );
+          for (const { selector, property, value } of appSays) {
+            if (KEPT.test(property)) continue;
+            // What letters look like comes from the nearest that says it, whoever that is.
+            let at: Element | null = el;
+            if (HANDED_DOWN.test(property)) {
+              if (!bare) continue;
+              while (at && at !== root && !says(at, property)) {
+                if (at.matches(selector)) break;
+                at = at.parentElement;
+              }
+              if (at === root) at = null;
+            }
+            if (at?.matches(selector) && !says(at, property))
+              worn.add(`${at.tagName.toLowerCase()} ${property}: ${value}`);
+          }
+        }
+      }
+      expect([...worn]).toEqual([]);
+    });
+
+    // A space between letters is worked out where it is said, and handed down in pixels: said round the large letters, it is that of small ones.
+    it('says the space between large letters where it says how large they are', () => {
+      const sheet = pageFiles.find((one) => one.name === name)?.sheet ?? '';
+      const said = [...saidIn(shell), ...saidIn(sheet)].filter(
+        ({ selector, value }) => !selector.includes('::') && value !== 'inherit'
+      );
+      /** The nearest one round these letters that says it for itself. */
+      const from = (letters: Element, what: RegExp) => {
+        let el: Element | null = letters;
+        while (
+          el &&
+          !said.some(
+            ({ property, selector }) =>
+              what.test(property) && el?.matches(selector)
+          )
+        )
+          el = el.parentElement;
+        return el;
+      };
+      const shown = page(PORTALS.two);
+      const title = shown.all('h1, h1 *').findLast((el) => {
+        const own = [...el.childNodes].some(
+          (node) => node.nodeType === 3 && node.textContent?.trim()
+        );
+        return own && !el.closest('.vh');
+      });
+      const large = [
+        title,
+        ...shown.all('#price .dp-fit, #price .dp-fit .per'),
+      ];
+      expect(large.length).toBeGreaterThan(1);
+      for (const letters of large) {
+        if (!letters) throw new Error('There is no title');
+        const size = from(letters, /^font(-size)?$/);
+        expect(size?.contains(from(letters, /^letter-spacing$/))).toBe(true);
+      }
+    });
+
     it('knows how wide its price is, so that none runs off a phone', () => {
       const wide = (input: SalesInput) =>
         Number(
@@ -252,6 +459,32 @@ describe.each(Object.keys(PAGES))('%s', (name) => {
         [cover.replace('/md.', '/xl.'), alt, 4, true],
       ]);
       expect(page(PORTALS.two).all('#price img')).toHaveLength(0);
+    });
+
+    it('keeps the room of its cover before it comes, whether or not its address says its size', () => {
+      const room = (coverImageUrl: string, drawn = false) => {
+        const url = 'https://cdn.example/ink1-00000000-paper.webp';
+        const [img] = page({
+          ...PORTALS.two,
+          course: {
+            ...PORTALS.two.course,
+            coverImageUrl,
+            coverEngraving: drawn
+              ? { paper: url, dark: url, inks: 'ink1' }
+              : null,
+          },
+        }).all('#price img');
+        return [
+          img.getAttribute('width'),
+          img.getAttribute('height'),
+          img.getAttribute('style') ?? '',
+        ];
+      };
+      const sized = 'https://cdn.example/c/covers/1600x900-0a1b2c3d/md.webp';
+      const older = 'https://cdn.example/c/covers/0a1b2c3d/md.webp';
+      expect(room(sized)).toEqual(['1600', '900', '']);
+      expect(room(older)).toEqual([null, null, 'aspect-ratio: auto 16 / 9;']);
+      expect(room(older, true)).toEqual(['960', '640', '']);
     });
 
     it('writes what a creator typed as words, never as part of the page', () => {

@@ -11,9 +11,12 @@ import {
   mount,
   unmount,
 } from '$tests/utils/component-test-utils.svelte';
+import Around from './around/Around.svelte';
 import { MARROW } from './brand';
 import Gathering from './gathering/Gathering.svelte';
+import Light from './light/Light.svelte';
 import type { DrawnPageProps } from './props';
+import Through from './through/Through.svelte';
 import Touch from './touch/Touch.svelte';
 
 const picture = vi.hoisted(() => ({
@@ -27,10 +30,16 @@ const drawing = vi.hoisted(() => (...given: unknown[]) => {
 });
 vi.mock('./touch/touch', () => ({ startTouch: drawing }));
 vi.mock('./gathering/gathering', () => ({ startGathering: drawing }));
+vi.mock('./around/around', () => ({ startAround: drawing }));
+vi.mock('./light/light', () => ({ startLight: drawing }));
+vi.mock('./through/through', () => ({ startThrough: drawing }));
 
 const PAGES: [string, Component<DrawnPageProps>][] = [
   ['touch', Touch],
   ['gathering', Gathering],
+  ['around', Around],
+  ['light', Light],
+  ['through', Through],
 ];
 
 let page: ReturnType<typeof mount> | null = null;
@@ -83,6 +92,14 @@ describe.each(PAGES)('%s', (_, Page) => {
     props.doc = portalDocumentOf(PORTALS.full);
     flushSync();
     expect(picture.start).toHaveBeenCalledOnce();
+  });
+
+  it('lets go when the last stage is gone, and is not asked to read what is left', () => {
+    const props = open('full');
+    props.doc = portalDocumentOf(PORTALS.empty);
+    flushSync();
+    expect(picture.destroy).toHaveBeenCalledOnce();
+    expect(picture.refresh).not.toHaveBeenCalled();
   });
 
   it('lets go when the page is left', () => {

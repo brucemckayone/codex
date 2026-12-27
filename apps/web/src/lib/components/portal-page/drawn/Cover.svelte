@@ -6,7 +6,8 @@
   pages keep their own ground in either theme, so the page says which it
   stands on. No size of its own: the page gives it one, and says in `sizes` how
   wide that is, so a phone fetches a phone's photograph. The drawing is one
-  file, with no other to choose.
+  file, with no other to choose. A photograph whose address does not say its
+  size has the room of a usual cover until it comes, so nothing under it jumps.
 
   @prop {PortalDocument['cover']} cover
   @prop {string} title - The portal's, for what is read out
@@ -49,6 +50,7 @@
     {sizes}
     width={cover.width}
     height={cover.height}
+    style:aspect-ratio={cover.width && cover.height ? undefined : 'auto 16 / 9'}
     {alt}
     loading="lazy"
     decoding="async"

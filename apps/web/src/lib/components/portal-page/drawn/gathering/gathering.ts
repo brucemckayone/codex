@@ -84,7 +84,7 @@ function gathering(
 ): Drawing {
   const one = <T extends Element = HTMLElement>(
     query: string,
-    of: ParentNode = root
+    of: Element = root
   ) => of.querySelector<T>(query);
   const all = (query: string) => [...root.querySelectorAll<HTMLElement>(query)];
   /** What the page always has (`Gathering.svelte`). */
@@ -426,10 +426,13 @@ function gathering(
     const { price } = boxes;
     const foot = y + H - 40;
     const back = all_.find((part) => part.way === 'return');
+    // Before the turn it is night, whatever has already come: with less motion that is everything, the dawn too.
+    const waiting =
+      !!back && foot < back.y + turn + 40 && (come.dawn ?? 1) < 0.26;
     const dark =
       scene.night !== null &&
       foot > scene.night &&
-      (!back || (foot < back.y + turn + 40 && (come.dawn ?? 1) < 0.26));
+      (!back || foot < back.y || waiting);
     dock.classList.toggle('night', dark);
     const pays =
       price !== null && y + H > price.t + H * 0.45 && y < price.b - H * 0.2;

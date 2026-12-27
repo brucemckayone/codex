@@ -32,6 +32,7 @@
     plans: () => opened.plansHeld,
     orgId: () => orgId,
     onpaid: () => void opened.paid(),
+    reread: () => opened.rereadPlans(),
     say: formatPriceSaid,
   });
   const { change } = held;

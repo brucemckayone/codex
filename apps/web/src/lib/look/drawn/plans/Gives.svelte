@@ -2,7 +2,8 @@
   @component What a plan gives: the portals that come with it, one to a line,
   each opening its own page; and what there is here to look round. How many
   pieces it opens comes after the page and is never waited for: until then, and
-  where it is not known, the same is said without a number.
+  where it is not known, the same is said without a number. Portals that could
+  not be read are not a plan without any: their place says so.
 
   What waits stands as tall as what most often lands, for the whole rest of the
   page is under it: three portals, with their words as long as most write them.
@@ -14,13 +15,14 @@
   import { buildJourneyUrl } from '$lib/utils/subdomain';
   import * as m from '$paraglide/messages';
   import Engraving from '../parts/Engraving.svelte';
+  import Failed from '../parts/Failed.svelte';
   import type { PlanGives } from './holds';
-  import type { PlansRead } from './read';
+  import type { PlansPortals, PlansRead } from './read';
   import { givesWords, portalsWith, portalWords, whatIsHere } from './words';
 
   interface Props {
     plan: { id: string; name: string };
-    portals: PlansRead['portals'];
+    portals: PlansPortals;
     stats: PlansRead['stats'];
     /** What this plan opens, once that is in; null where it was not read. */
     given: Promise<PlanGives | null>;
@@ -50,7 +52,7 @@
               <h3><Skeleton words={14} order={i} /></h3>
               <div>
                 <p><Skeleton words={90} order={i} /></p>
-                <p><Skeleton words={40} order={i} /></p>
+                <p><Skeleton words={36} order={i} /></p>
               </div>
             </div>
           </li>
@@ -58,8 +60,10 @@
       </ul>
     {/snippet}
     {#snippet children(all)}
-      {@const come = portalsWith(all, plan.id)}
-      {#if come.length > 0}
+      {@const come = portalsWith(all ?? [], plan.id)}
+      {#if !all}
+        <Failed say={m.drawn_gates_failed()} />
+      {:else if come.length > 0}
         <ul class="pn-list">
           {#each come as portal (portal.pageId)}
             <li>

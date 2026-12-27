@@ -18,10 +18,28 @@ vi.mock('$lib/observability', () => ({
 // Which page is chosen is asked here, not what it draws (`Touch.ssr.test.ts`,
 // and the route's own test, read the real ones).
 vi.mock('./SalesPage.svelte', () => ({ default: () => {} }));
-vi.mock('./touch/Touch.svelte', () => ({ default: () => {} }));
+vi.mock('./through/Through.svelte', () => ({
+  default: function through() {},
+}));
+vi.mock('./gathering/Gathering.svelte', () => ({
+  default: function gathering() {},
+}));
+vi.mock('./light/Light.svelte', () => ({
+  default: function light() {},
+}));
+vi.mock('./touch/Touch.svelte', () => ({
+  default: function touch() {},
+}));
+vi.mock('./around/Around.svelte', () => ({
+  default: function around() {},
+}));
 // Vitest reads every stylesheet as nothing, its address too.
 vi.mock('./shell.css?url', () => ({ default: '/shell.css' }));
+vi.mock('./through/through.css?url', () => ({ default: '/through.css' }));
+vi.mock('./gathering/gathering.css?url', () => ({ default: '/gathering.css' }));
+vi.mock('./light/light.css?url', () => ({ default: '/light.css' }));
 vi.mock('./touch/touch.css?url', () => ({ default: '/touch.css' }));
+vi.mock('./around/around.css?url', () => ({ default: '/around.css' }));
 
 const space = (slug: string, look?: string) => ({
   slug,
@@ -49,8 +67,24 @@ describe('who gets a drawn page', () => {
   });
 
   it.each(DRAWN_PAGES)('draws %s itself, not a stand-in', async (page) => {
-    const here = visit(space(MARROW, 'drawn'));
-    expect((await drawnSalesPage(here, { page }))?.id).toBe(page);
+    const drawn = await drawnSalesPage(visit(space(MARROW, 'drawn')), { page });
+    expect(drawn?.id).toBe(page);
+    // Its own parts, and its own stylesheet with them.
+    expect(drawn?.Page.name).toBe(page);
+    expect(drawn?.sheets).toEqual([
+      '/shell.css?again=1',
+      `/${page}.css?again=1`,
+    ]);
+  });
+
+  it.each([
+    ['chose none', {}],
+    ['chose one that is not in the app yet', { page: 'between' }],
+  ])('draws the default for a portal that %s', async (_, design) => {
+    const drawn = await drawnSalesPage(visit(space(MARROW, 'drawn')), design);
+    expect(drawn?.id).toBe('through');
+    expect(drawn?.Page.name).toBe('through');
+    expect(warn).not.toHaveBeenCalled();
   });
 
   it.each([
@@ -82,7 +116,9 @@ describe('who gets a drawn page', () => {
     });
     const later = await import('./index');
     expect(
-      await later.drawnSalesPage(visit(space(MARROW, 'drawn')), {})
+      await later.drawnSalesPage(visit(space(MARROW, 'drawn')), {
+        page: 'touch',
+      })
     ).toBeNull();
     expect(warn).toHaveBeenCalledOnce();
     vi.doUnmock('./touch/Touch.svelte');

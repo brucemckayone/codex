@@ -4,6 +4,8 @@
  * told once. How it is walked is the walk's own test
  * (`$lib/portals/inside/walk.svelte.test.ts`).
  */
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { untrack } from 'svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { PlaybackProgress } from '$lib/collections';
@@ -60,12 +62,26 @@ vi.mock('$app/state', () => ({
 vi.mock('$lib/collections', () => ({
   learnPlace: vi.fn(),
   loadCourseCompletionsFromServer: vi.fn(),
-  progressCollection: {},
-  useLiveQuery: () => ({
-    get data() {
-      return rows;
+  // The store itself: there from the start, and nothing follows it.
+  progressCollection: {
+    get state() {
+      return new Map(
+        untrack(() => rows).map((row) => [row.contentId, row] as const)
+      );
     },
-  }),
+  },
+  // As the real one is: empty while a component is made, and until its effect.
+  useLiveQuery: () => {
+    let held = $state.raw<typeof rows>([]);
+    $effect(() => {
+      held = rows;
+    });
+    return {
+      get data() {
+        return held;
+      },
+    };
+  },
 }));
 vi.mock('$lib/components/player/global-player.svelte', () => ({
   get player() {
@@ -150,12 +166,17 @@ let component: ReturnType<typeof mount> | null = null;
 async function open(
   done: string[],
   at: number | 'home' = 'home',
-  over: Partial<WalkOpened> = {}
+  over: Partial<WalkOpened> = {},
+  /** What this browser has of the others. */
+  begun: Partial<PlaybackProgress>[] = []
 ) {
-  rows = done.map((contentId) => ({
-    contentId,
-    practiceCompletedAt: '2026-12-10T00:00:00Z',
-  }));
+  rows = [
+    ...done.map((contentId) => ({
+      contentId,
+      practiceCompletedAt: '2026-12-10T00:00:00Z',
+    })),
+    ...begun,
+  ];
   // The app's root is a box in the body, and a dialog stands beside it.
   component = mount(Portal, {
     target: document.body.appendChild(document.createElement('div')),
@@ -650,6 +671,16 @@ describe('a read in a portal', () => {
     expect(words(one('.rd h2'))).toBe('One');
   });
 
+  it('has no ring round all its words, which are no stop of the keyboard', async () => {
+    const css = readFileSync(
+      resolve(import.meta.dirname, '../styles/portal.css'),
+      'utf8'
+    );
+    await open(['film'], 3, { viewRead: Promise.resolve(text()) });
+    expect(one('.pa .dr-read').getAttribute('tabindex')).toBe('-1');
+    expect(css).toMatch(/\.pa \.dr-read:focus-visible\{outline:none\}/);
+  });
+
   it('keeps its place, for as long as it is open and not done', async () => {
     const letGo = vi.fn();
     reading.keep.mockReturnValue(letGo);
@@ -663,7 +694,7 @@ describe('a read in a portal', () => {
   it('is kept once, however often its place is saved', async () => {
     const letGo = vi.fn();
     reading.keep.mockReturnValue(letGo);
-    await open(['film'], 0, { nextRead: Promise.resolve(text(150)) });
+    await open(['film'], 0, { nextRead: Promise.resolve(text()) });
     for (const at of [160, 170, 180]) {
       rows = [
         ...rows.filter((row) => row.contentId !== 'read'),
@@ -690,7 +721,7 @@ describe('a read in a portal', () => {
       );
       rows = [...others, { contentId, positionSeconds }];
     });
-    await open(['film'], 0, { nextRead: Promise.resolve(text(150)) });
+    await open(['film'], 0, { nextRead: Promise.resolve(text()) });
     await soon();
     expect(store.write).toHaveBeenCalledTimes(1);
     leave();
@@ -731,6 +762,55 @@ describe('a read in a portal', () => {
     await press(one('.pw-p[data-n="1"] a'));
     expect(went()).toBe(true);
     expect(readOn()).toBeNull();
+  });
+
+  it('opens where they left it, out of it and in again', async () => {
+    await open(['film'], 0, { nextRead: Promise.resolve(text()) });
+    await press(one('.pa-t'));
+    // The server was told nothing yet: this browser alone has it.
+    rows = [...rows, { contentId: 'read', positionSeconds: 150 }];
+    await settle();
+    vi.mocked(scrollTo).mockClear();
+    await press(one('.pw-p[data-n="1"] a'));
+    expect(lastScroll()).toEqual({ top: 0.5, behavior: 'instant' });
+    expect(readOn()).toBeNull();
+  });
+
+  it.each([
+    ['this browser', 240, 150, 0.8],
+    ['the server', 60, 150, 0.5],
+    ['the server, where nothing is held here', null, 150, 0.5],
+    ['this browser, where the server has nothing', 150, 0, 0.5],
+  ])('goes to the furthest there is: %s', async (_whose, here, told, far) => {
+    await open(
+      ['film'],
+      3,
+      { viewRead: Promise.resolve(text(told)) },
+      here === null ? [] : [{ contentId: 'last', positionSeconds: here }]
+    );
+    await press(one('.pa-on'));
+    expect(lastScroll()).toMatchObject({ top: far });
+  });
+
+  it.each([
+    ['press', () => press(one('.pa-on'))],
+    [
+      'go down it by themselves',
+      async () => {
+        vi.stubGlobal('scrollY', 300);
+        dispatchEvent(new Event('scroll'));
+        await settle();
+      },
+    ],
+  ])('keeps the place they had until they %s', async (_how, goes) => {
+    const begun = [{ contentId: 'last', positionSeconds: 150 }];
+    await open(['film'], 3, { viewRead: Promise.resolve(text()) }, begun);
+    // A new page is put to its top: that is nobody going anywhere.
+    dispatchEvent(new Event('scroll'));
+    await settle();
+    expect(reading.keep).not.toHaveBeenCalled();
+    await goes();
+    expect(reading.keep).toHaveBeenCalledTimes(1);
   });
 
   it('whose words come later never moves the page: it is a press', async () => {

@@ -28,6 +28,10 @@ export const hex = (c: Rgb): string =>
         .padStart(2, '0')
     )
     .join('')}`;
+/** As a screen has them, for a shader that works in those; and back. */
+export const coded = (c: Rgb): Rgb =>
+  each(c, (v) => gam(Math.min(1, Math.max(0, v))));
+export const uncoded = (c: Rgb): Rgb => each(c, lin);
 export const lum = (c: Rgb): number =>
   0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
 export const mixed = (a: Rgb, b: Rgb, k: number): Rgb =>

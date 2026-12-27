@@ -374,6 +374,7 @@
       {requestFilm}
       builder={draftPreview ? builderHref : null}
       path={page.url.pathname}
+      world={data.kitPage.design.world}
     />
   {/key}
 {:else if sales}
