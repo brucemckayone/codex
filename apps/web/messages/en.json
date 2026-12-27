@@ -6075,6 +6075,8 @@
   "drawn_paid_read": "Read it",
   "drawn_paid_explore": "See what else is here",
   "drawn_search_ask": "A word, or how you feel",
+  "drawn_search_ask_word": "A word or a name",
+  "drawn_search_ask_word_short": "A word",
   "drawn_search_clear": "Clear",
   "drawn_search_lately": "Lately",
   "drawn_search_forget": "Forget “{q}”",
