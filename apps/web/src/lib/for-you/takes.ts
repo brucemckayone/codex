@@ -22,6 +22,7 @@ import { formatPrice } from '$lib/utils/format';
 import * as m from '$paraglide/messages';
 import { type ForYouPick, pieceKind } from './org';
 import type { ForYouAccess, ForYouRead } from './types';
+import { yoursIds } from './yours';
 
 /** What a card says it takes: nothing (open), or the words for it. */
 export type Takes =
@@ -128,15 +129,31 @@ export function portalAccessLineOf(
     : null;
 }
 
+/** Which portals are theirs, as it was read. */
+type YoursRead = ForYouRead<readonly { pageId: string }[]>;
+
+/** Not known, so not said: left out, a card would read the portal's own price. */
+const NOT_SAID: PortalCardWords = {
+  priceCents: null,
+  membershipLabel: null,
+  accessLabel: null,
+};
+
 /**
  * A portal card's words for this person, as the journey card reads them:
- * a price, Members, or (open) Bought or the included line.
+ * a price, Members, or (open) Bought or the included line. Where what opens
+ * it or which are theirs could not be read, nothing: it may be one they have,
+ * and nobody is shown a price for that (Codex-3p1wp). So it takes the reads
+ * themselves: a list that failed looks like an empty one once it is a set.
  */
 export function portalCardWords(
   portal: PortalItem,
-  access: ForYouAccess,
-  yours: ReadonlySet<string>
+  accessRead: ForYouRead<ForYouAccess>,
+  yoursRead: YoursRead
 ): PortalCardWords {
+  if (!accessRead.ok || !yoursRead.ok) return NOT_SAID;
+  const access = accessRead.value;
+  const yours = yoursIds(yoursRead);
   const takes = portalTakesOf(portal, access, yours);
   if (takes.kind === 'price') {
     return {
@@ -261,9 +278,10 @@ export interface PickWords {
 export function pickWords(
   pick: ForYouPick,
   read: ForYouRead<ForYouAccess>,
-  yours: ReadonlySet<string>
+  yoursRead: YoursRead
 ): PickWords | null {
-  if (!read.ok) return null;
+  if (!read.ok || (pick.kind === 'portal' && !yoursRead.ok)) return null;
+  const yours = yoursIds(yoursRead);
   const takes =
     pick.kind === 'portal'
       ? portalTakesOf(pick.portal, read.value, yours)

@@ -150,15 +150,15 @@ describe('what is here', () => {
     expect(whatIsHere(stats(12, 1, 0))).toBe(
       '12 films and one recording are here so far.'
     );
-    expect(whatIsHere(stats(2, 0, 0, ['Breath', 'Grief']))).toBe(
-      'Two films are here so far, on Breath and Grief.'
+    expect(whatIsHere(stats(6, 0, 0, ['Breath', 'Grief']))).toBe(
+      'Six films are here so far, on Breath and Grief.'
     );
   });
 
-  it('says nothing when it was not read, or there is next to nothing', () => {
+  it('says nothing when it was not read, or there is too little to count', () => {
     expect(whatIsHere(null)).toBeNull();
     expect(whatIsHere(stats(0, 0, 0))).toBeNull();
-    expect(whatIsHere(stats(1, 0, 0))).toBeNull();
+    expect(whatIsHere(stats(3, 1, 1))).toBeNull();
   });
 });
 

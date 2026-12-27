@@ -15,7 +15,7 @@
 -->
 <script lang="ts">
   import { headPicture } from '$lib/utils/image';
-  import { page } from '$app/state';
+  import { navigating, page } from '$app/state';
   import PortalSalesPage from '$lib/components/portal-page/PortalSalesPage.svelte';
   import { resolveWorld } from '$lib/components/ui/PortalWorld';
   import { StructuredData } from '$lib/components/seo';
@@ -30,7 +30,7 @@
   import { offerAsVisitor } from '$lib/page-builder/public-context';
   import { requestCourseFilm } from '$lib/remote/journeys.remote';
   import { buildJourneyUrl } from '$lib/utils/subdomain';
-  import type { PageData } from './$types';
+  import type { PageData, Snapshot } from './$types';
 
   let { data }: { data: PageData } = $props();
 
@@ -122,6 +122,19 @@
   // space's is the creator's sections as chapters (Codex-4mxee.10.2).
   const drawn = $derived(data.drawn ?? null);
   const sales = $derived(drawn ? null : salesPageOf(salesInput));
+  /**
+   * Back from the checkout, the way in they had picked is picked again: the
+   * page is a new one then. Not on a page that is loaded again: there the
+   * browser puts it back, and what is pressed before the scripts are there is
+   * newer than what is kept here.
+   */
+  let drawnPage = $state.raw<ReturnType<typeof import('$lib/components/portal-page/drawn/SalesPage.svelte').default> | null>(null);
+  export const snapshot: Snapshot<string | null> = {
+    capture: () => drawnPage?.chosen() ?? null,
+    restore: (way) => {
+      if (way && navigating.type === 'popstate') drawnPage?.choose(way);
+    },
+  };
   const world = $derived(resolveWorld(data.kitPage.design.world));
   // The checkout, and a way in on it, by the PAGE slug the checkout resolves.
   const checkoutHref = $derived(
@@ -366,6 +379,7 @@
   <!-- A move from one portal to another starts the page afresh: its wall is that portal's. -->
   {#key course.id}
     <DrawnShell
+      bind:this={drawnPage}
       {drawn}
       input={salesInput}
       signedIn={!!data.user}

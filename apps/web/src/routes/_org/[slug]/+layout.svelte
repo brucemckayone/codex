@@ -69,6 +69,7 @@
   import { followLayoutBackground } from '$lib/utils/root-background';
   import { DEFAULT_CARD_STYLE } from '@codex/validation/pure';
   import { setCardStyleContext } from '$lib/card-styles/context';
+  import { provideHeld } from '$lib/for-you/held.svelte';
   import { cardStyleVars, resolveCardStyle } from '$lib/card-styles/resolve';
   import { cardStyleHref } from '$lib/card-styles/stylesheets';
 
@@ -175,6 +176,8 @@
   // dock's places. Everyone else keeps today's shell until the Front (epic 12).
   // Never in the studio, which has its own.
   const inside = $derived(data.inside && !isStudio);
+  // So that no card asks somebody inside the price of what they have.
+  provideHeld({ inside: () => inside, orgId: () => data.org.id });
 
   // ── The browser's copy of the org's sets (Codex-4mxee.10.9) ──────
   // For someone inside, the frame's load brings the org's catalogue and their

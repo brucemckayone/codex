@@ -340,7 +340,8 @@
   h2.small {
     margin-bottom: 1.5rem;
   }
-  .more-of {
+  .more-of,
+  .needs {
     max-width: 36em;
     margin-top: 1.3em;
     font-size: clamp(1.02rem, 0.96rem + 0.22vw, 1.18rem);
@@ -861,7 +862,8 @@
     .led {
       width: 100%;
     }
-    .more-of {
+    .more-of,
+    .needs {
       margin-top: 1em;
     }
     .plan .row {

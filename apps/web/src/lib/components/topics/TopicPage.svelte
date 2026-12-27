@@ -222,10 +222,10 @@
   /**
    * A portal's words for this person, by the pieces' rules (Codex-4mxee.6):
    * never the price of what was bought or what the plan includes. With the
-   * access unread, nothing: the page never guesses.
+   * access unread, or which are theirs, nothing: the page never guesses.
    */
   const portalWords = (portal: TopicPortal) =>
-    data.access.ok ? portalCardWords(portal, data.access.value, yourPages) : null;
+    data.access.ok && yours?.ok ? portalCardWords(portal, data.access, yours) : null;
   /** A rail shares the width four ways (62% of a phone): prototype H's `--n: 4`. */
   const CARD = 'var(--tpg-four)';
   const rowSizes = cappedSizes(62, '18rem');

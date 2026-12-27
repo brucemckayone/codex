@@ -1,8 +1,8 @@
 /**
- * Today's pricing page for a space with everything it has inside portals. What
- * is only in a portal is in no public count and on no public list
- * (Codex-i1o4a), so the band of what is here has nothing to show, and must not
- * stand there to say "0 titles".
+ * Today's pricing page for a space with little, or nothing, outside its
+ * portals. What is only in a portal is in no public count and on no public
+ * list (Codex-i1o4a): with nothing outside there is no band at all, and with
+ * less than the front page would count, the band says no numbers either.
  */
 import { afterEach, expect, test, vi } from 'vitest';
 import {
@@ -92,14 +92,25 @@ async function band(total: number, seconds: number, items: object[]) {
   );
 }
 
-test('a space with a film a visitor can find says how much there is', async () => {
-  const film = {
-    id: 'c1',
-    title: 'Salt Roads',
-    contentType: 'video',
-    thumbnailUrl: null,
-  };
-  expect((await band(1, 7200, [film]))?.[0]).toBe('1');
+const FILM = {
+  id: 'c1',
+  title: 'Salt Roads',
+  contentType: 'video',
+  thumbnailUrl: null,
+};
+
+test('six pieces: it says how much there is', async () => {
+  expect(await band(6, 7200, [FILM])).toEqual(['6', '1', '2']);
+  expect(document.querySelectorAll('.preview [role="list"]')).toHaveLength(1);
+});
+
+test('five: what is here, and the way to it, with no number and nothing where the numbers stood', async () => {
+  expect(await band(5, 7200, [FILM])).toEqual([]);
+  expect(document.querySelector('.preview__stats')).toBeNull();
+  expect(document.querySelector('.preview [role="list"]')).toBeNull();
+  const foot = document.querySelector('.preview__footer');
+  expect(foot?.children).toHaveLength(1);
+  expect(foot?.querySelector('a')?.getAttribute('href')).toBe('/explore');
 });
 
 test('one with everything in portals has no band, and so no nought', async () => {

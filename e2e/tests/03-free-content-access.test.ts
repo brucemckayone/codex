@@ -150,7 +150,14 @@ describe('Free Content Access Flow', () => {
         },
       }
     );
-    expect(progressResponse.status).toBe(204); // No content response
+    await expectSuccessResponse(progressResponse);
+    // It answers where the piece is now, so that a device that is behind can tell.
+    expect((await progressResponse.json()).data).toEqual({
+      kept: true,
+      positionSeconds: 150,
+      completed: false,
+      restarts: 0,
+    });
 
     // Step 5: Retrieve playback progress
     const getProgressResponse = await httpClient.get(

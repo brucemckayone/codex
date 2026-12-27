@@ -202,8 +202,8 @@ describe("a portal page's world (Codex-4mxee.10.1)", () => {
 describe('which sales page a portal draws', () => {
   it('the eight pages, in the order the studio shows them', () => {
     expect(PORTAL_PAGE_IDS).toEqual([
-      'through',
       'gathering',
+      'through',
       'light',
       'touch',
       'around',
@@ -211,7 +211,7 @@ describe('which sales page a portal draws', () => {
       'unfold',
       'letters',
     ]);
-    expect(DEFAULT_PORTAL_PAGE).toBe('through');
+    expect(DEFAULT_PORTAL_PAGE).toBe('gathering');
   });
 
   it.each(PORTAL_PAGE_IDS)('keeps %s', (page) => {

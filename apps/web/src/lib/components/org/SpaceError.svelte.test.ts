@@ -141,7 +141,7 @@ describe('everywhere else', () => {
       m.org_error_not_found()
     );
     expect(document.querySelector('.ow')).toBeNull();
-    expect(document.title).toContain('of-blood-and-bones');
+    expect(document.title).toMatch(/ \| Of Blood and Bones$/);
   });
 });
 

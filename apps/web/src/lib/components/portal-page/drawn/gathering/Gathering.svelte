@@ -9,8 +9,8 @@
   The words are here, whole, from the server: with no script the page reads
   from the title to the price, one part under another, and the way in is a
   form. `gathering.ts` then stands them where the lines leave them room
-  (`[data-placed]`) and draws. A portal with no stages yet has no lines to
-  gather: its words stay on the paper.
+  (`[data-placed]`) and draws. A portal with no stages yet has you, and you
+  become the button: nothing has joined you on the way.
 
   Everything said is in `doc`; what each stage does to the line is worked out
   from how deep it is (`words.ts`).
@@ -23,7 +23,7 @@
     holds,
     kindOf,
     lasts,
-    PACE,
+    pace,
     plural,
     standing,
     STRIPE,
@@ -34,8 +34,10 @@
   import type { DocPractice, DocStage } from '$lib/portals/sales/document';
   import Cover from '../Cover.svelte';
   import { keepDrawn } from '../keep-drawn.svelte';
+  import Leads from '../Leads.svelte';
   import { priceWidth, widestWord } from '../letters';
   import { type DrawnPageProps, OFFER_PARAM } from '../props';
+  import { wayIn } from '../way-in.svelte';
   import { gatheringColours } from './colours';
   import { startGathering } from './gathering';
   import {
@@ -71,8 +73,8 @@
   const doubt = $derived(unsure(doc));
   const ways = $derived(doc.offer.state === 'open' ? doc.offer.ways : null);
 
-  let picked = $state<string | null>(null);
-  const way = $derived(ways?.find((one) => one.pathId === picked) ?? ways?.[0]);
+  const choice = wayIn(() => ways);
+  const way = $derived(choice.way);
 
   /** The part of the page that is being read. */
   let here = $state('');
@@ -88,12 +90,8 @@
   });
   let root: HTMLElement | undefined = $state();
   keepDrawn({
-    // With no stages yet there is nothing to gather.
-    root: () => (n ? root : null),
+    root: () => root,
     start(on) {
-      // What was chosen before the page was ready counts.
-      const chosen = on.querySelector<HTMLInputElement>(`[name=${OFFER_PARAM}]:checked`);
-      if (chosen) picked = chosen.value;
       return startGathering(on, {
         colours,
         tale: () => tale,
@@ -120,15 +118,18 @@
       style:--k={gloss ? undefined : smaller(stage.name, 20).toFixed(2)}
       style:--em={gloss ? undefined : widestWord(stage.name, track).toFixed(2)}
     >
-      {#if night}<span class="vh">Stage {stage.i + 1} of {n}: </span>{/if}{stage.name}
+      {#if night}<span class="vh">Stage {stage.i + 1} of {n}: </span>{/if}<span
+        data-word="stages.{stage.i}.name">{stage.name}</span
+      >
     </h2>
-    {#if gloss}{@render glossOf(gloss, 38)}{/if}
+    {#if gloss}{@render glossOf(stage.i, gloss, 38)}{/if}
   </div>
 {/snippet}
 
-{#snippet glossOf(gloss: string, easy: number)}
+{#snippet glossOf(i: number, gloss: string, easy: number)}
   <p
     class="gloss"
+    data-word="stages.{i}.gloss"
     style:--k={smaller(gloss, easy).toFixed(2)}
     style:--em={widestWord(gloss, track).toFixed(2)}
   >
@@ -137,7 +138,7 @@
 {/snippet}
 
 {#snippet about(stage: DocStage)}
-  {#if stage.about}<div class="say"><p class="about">{stage.about}</p></div>{/if}
+  {#if stage.about}<div class="say"><p class="about" data-word="stages.{stage.i}.about">{stage.about}</p></div>{/if}
 {/snippet}
 
 {#snippet practice(one: DocPractice)}
@@ -174,7 +175,7 @@
 {#snippet changed()}
   {#if doc.after.length}
     <ul class="after">
-      {#each doc.after as line, i (i)}<li>{line}</li>{/each}
+      {#each doc.after as { text, at }, i (i)}<li data-word="after.{at}">{text}</li>{/each}
     </ul>
   {/if}
 {/snippet}
@@ -225,8 +226,8 @@
   {/if}
 {/snippet}
 
-{#snippet lowest(gloss: string | null)}
-  <div class="low">{#if gloss}{@render glossOf(gloss, 26)}{/if}</div>
+{#snippet lowest(i: number, gloss: string | null)}
+  <div class="low">{#if gloss}{@render glossOf(i, gloss, 26)}{/if}</div>
 {/snippet}
 
 {#snippet guideOf()}
@@ -244,12 +245,12 @@
       {/if}
       {#if doc.guide.words}
         <blockquote>
-          <p style:--k={smaller(doc.guide.words, 120).toFixed(2)}>{doc.guide.words}</p>
+          <p style:--k={smaller(doc.guide.words, 120).toFixed(2)} data-word="guide.words">{doc.guide.words}</p>
         </blockquote>
       {/if}
       <p class="by">
-        <b>{doc.guide.name}</b>
-        {doc.guide.role ? `${doc.guide.role}. ` : ''}Leads you through.
+        <b data-word="guide.name">{doc.guide.name}</b>
+        <Leads role={doc.guide.role} />
       </p>
     </section>
   {/if}
@@ -257,7 +258,8 @@
 
 <div
   bind:this={root}
-  class={['dp-gathering', !n && 'bare']}
+  class="dp-gathering"
+  data-here={here || 'start'}
   style:--ink={brand.ink}
   style:--words={brand.words}
   style:--paper={brand.paper}
@@ -299,7 +301,13 @@
     </nav>
     <h1
       id="title"
-      class={[title.one && 'one', title.many && 'many', title.roomy && 'roomy']}
+      class={[
+        title.one && 'one',
+        title.many && 'many',
+        title.roomy && 'roomy',
+        title.hangs.wide && 'hangs',
+        title.hangs.phone && 'hangs-tall',
+      ]}
       style:--wide={title.wide.toFixed(1)}
       style:--phone={title.phone.toFixed(1)}
     >
@@ -314,7 +322,10 @@
     <div class="small">
       <div class="lede">
         {#if doc.line}
-          <p class="line" style:--k={Math.max(0.76, smaller(doc.line, 85)).toFixed(2)}>{doc.line}</p>
+          <p class="line" style:--k={Math.max(0.76, smaller(doc.line, 85)).toFixed(2)}>
+            <!-- A piece of its own: what passes over it lays a pale copy beside it (over.ts). -->
+            <span data-word="line">{doc.line}</span>
+          </p>
         {/if}
         {#if minutes.length}
           <p class="how">
@@ -345,8 +356,8 @@
 
   {#if doc.forYou}
     <section id="why" class="before" data-part="why" aria-label="Who it is for" tabindex="-1">
-      <p class="for" style:--k={smaller(doc.forYou.say, 105).toFixed(2)}>{doc.forYou.say}</p>
-      {#if doc.forYou.more}<p class="more-of">{doc.forYou.more}</p>{/if}
+      <p class="for" style:--k={smaller(doc.forYou.say, 105).toFixed(2)} data-word="forYou">{doc.forYou.say}</p>
+      {#if doc.forYou.more}<p class="more-of" data-word="forYou">{doc.forYou.more}</p>{/if}
     </section>
   {/if}
 
@@ -364,7 +375,7 @@
           <li>
             <a class="band" href="#stage-{i + 1}">
               <b>{stage.name}</b>
-              <span class="num">{holds(stage)}</span>
+              {#if holds(stage)}<span class="num">{holds(stage)}</span>{/if}
               {#if stage.gloss && stage.gloss.length <= SHORT}<em>{stage.gloss}</em>{/if}
             </a>
           </li>
@@ -377,11 +388,11 @@
     {#if i === deepest && told[i - 1]?.role !== 'down'}<div class="fall" aria-hidden="true"></div>{/if}
     {@render stageOf(stage)}
     {#if i === deepest}
-      {@render lowest(stage.gloss)}
+      {@render lowest(i, stage.gloss)}
       {@render guideOf()}
     {:else if night && deepest < 0 && i === 0}
       <div class="fall" aria-hidden="true"></div>
-      {@render lowest(null)}
+      {@render lowest(i, null)}
       {@render guideOf()}
     {/if}
   {/each}
@@ -400,8 +411,8 @@
       <h2 id="vt">What people said</h2>
       {#each doc.voices as voice, i (i)}
         <figure>
-          <blockquote>{voice.text}</blockquote>
-          {#if voice.by}<figcaption>{voice.by}</figcaption>{/if}
+          <blockquote data-word="voices.{voice.at}.text">{voice.text}</blockquote>
+          {#if voice.by}<figcaption data-word="voices.{voice.at}.by">{voice.by}</figcaption>{/if}
         </figure>
       {/each}
     </section>
@@ -426,8 +437,7 @@
                   type="radio"
                   name={OFFER_PARAM}
                   value={one.pathId}
-                  checked={one === way}
-                  onchange={() => (picked = one.pathId)}
+                  bind:group={choice.id}
                 />
                 <i aria-hidden="true"></i>
                 <b>{one.name}</b>
@@ -461,7 +471,7 @@
       {#if doc.cover}
         <Cover cover={doc.cover} title={doc.title} sizes="(max-width: 759px) 92vw, 32vw" />
       {/if}
-      {#if total}<p class="num">{total}. {PACE}</p>{/if}
+      {#if total}<p class="num">{total}. {pace(doc)}</p>{/if}
     </div>
     {#if ways && way}
       <div class="told">
@@ -475,13 +485,19 @@
     {/if}
   </section>
 
-  {#if doc.faq.length}
+  {#if doc.faq.length || doc.needs}
     <section id="faq" class="faq" data-part="faq" aria-labelledby="ft" tabindex="-1">
-      <h2 id="ft">Questions</h2>
+      <h2 id="ft">{doc.faq.length ? 'Questions' : 'Before you begin'}</h2>
+      {#if doc.needs}
+        <div>
+          <h3>What do I need?</h3>
+          <p data-word="needs">{doc.needs}</p>
+        </div>
+      {/if}
       {#each doc.faq as asked, i (i)}
         <div>
-          <h3>{asked.q}</h3>
-          <p>{asked.a}</p>
+          <h3 data-word="faq.{asked.at}.question">{asked.q}</h3>
+          <p data-word="faq.{asked.at}.answer">{asked.a}</p>
         </div>
       {/each}
     </section>

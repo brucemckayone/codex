@@ -7,8 +7,8 @@
  * order is the studio's: it is how the choices are shown.
  */
 export const PORTAL_PAGE_IDS = [
-  'through',
   'gathering',
+  'through',
   'light',
   'touch',
   'around',
@@ -19,7 +19,7 @@ export const PORTAL_PAGE_IDS = [
 export type PortalPageId = (typeof PORTAL_PAGE_IDS)[number];
 
 /** The sales page a portal draws until its creator picks one. */
-export const DEFAULT_PORTAL_PAGE: PortalPageId = 'through';
+export const DEFAULT_PORTAL_PAGE: PortalPageId = 'gathering';
 
 export function isPortalPageId(value: unknown): value is PortalPageId {
   return PORTAL_PAGE_IDS.some((id) => id === value);

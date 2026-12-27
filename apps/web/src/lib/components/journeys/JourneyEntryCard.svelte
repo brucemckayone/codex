@@ -103,6 +103,7 @@
     priceCents = null,
     membershipLabel = null,
     membershipAccess,
+    priceHeld = false,
     accessLabel = null,
     included = false,
     // No default here: Today's markup says the agreed name itself, and the
@@ -136,6 +137,7 @@
           priceCents,
           membershipLabel,
           membershipAccess,
+          priceHeld,
           accessLabel,
           included,
           cta,
@@ -340,7 +342,9 @@
     {/if}
 
     <div class="jec__cta">
-      {#if priceLabel}
+      {#if priceHeld && (priceLabel || membershipLabel)}
+        <span class={priceLabel ? 'jec__price' : 'jec__membership'} style:visibility="hidden">&nbsp;</span>
+      {:else if priceLabel}
         <span class="jec__price">{priceLabel}</span>
       {:else if membershipLabel}
         <span class="jec__membership">{membershipLabel}</span>
