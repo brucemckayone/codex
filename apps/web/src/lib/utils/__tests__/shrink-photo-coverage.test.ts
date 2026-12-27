@@ -22,6 +22,8 @@ const NOT_A_STILL: Record<string, string> = {
     'video and audio, which the transcoder handles',
   'lib/components/studio/media-library/MediaPickerDialog.svelte':
     'video and audio only (mediaFileAccept), handed to the upload queue and the transcoder',
+  'lib/components/studio/portal-maker/path/Chooser.svelte':
+    'video and audio only, handed to the upload queue and the transcoder',
   'routes/shader-gallery/+page.svelte': 'an audio file for a dev-only page',
 };
 
@@ -39,6 +41,24 @@ const SHRINKS_FOR_IT: Record<string, { wired: RegExp[]; call: RegExp }> = {
       /\bonchange=\{edit\.picked\}/,
     ],
     call: /\basync function picked\([^)]*\) \{[\s\S]*?\bconst file = await shrinkPhotoInput\(input\);[\s\S]*?\bURL\.createObjectURL\(file\)/,
+  },
+  // A portal's own picture, in the portal maker.
+  'lib/portal-maker/cover.svelte.ts': {
+    wired: [
+      /\bimport type \{ CoverWork \} from '\$lib\/portal-maker\/cover\.svelte'/,
+      /\bif \(file\) void work\.choose\(file\)/,
+      /\bonchange=\{pick\}/,
+    ],
+    call: /\boptions\.shrink \?\? shrinkPhoto;[\s\S]*?\bconst small = await shrink\(file\);[\s\S]*?\.keepPicture\(small, 'cover'\)/,
+  },
+  // Its stages' and its guide's. Whoever draws the box hands on what was picked.
+  'lib/portal-maker/stage-pictures.svelte.ts': {
+    wired: [
+      /\bonchoose: \(file: File\) => void/,
+      /\bif \(file\) onchoose\(file\)/,
+      /\bonchange=\{pick\}/,
+    ],
+    call: /\boptions\.shrink \?\? shrinkPhoto;[\s\S]*?\bawait shrink\(file\)\s*\.then\(\(small\) =>[\s\S]*?\.keepPicture\(small, 'guide'\)[\s\S]*?\.keepPicture\(small, 'stage', stage\)/,
   },
 };
 
