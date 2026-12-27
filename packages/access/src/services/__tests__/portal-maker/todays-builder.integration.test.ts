@@ -256,6 +256,18 @@ it('writes nothing of one that was published from the maker, and says where it i
   });
 });
 
+it('says whose it is as it is opened, so the builder is never drawn for it', async () => {
+  const page = await pageOf(live);
+  const opened = async () => [
+    await journey.getJourneyForBuilder(org, page),
+    await journey.getCourseCurriculumForEditor(org, live),
+  ];
+  for (const one of await opened()) expect(one).not.toHaveProperty('inMaker');
+  await publish();
+  for (const one of await opened())
+    expect(one).toMatchObject({ inMaker: true });
+});
+
 it('refuses an old tab for that, not for being behind', async () => {
   const page = await pageOf(live);
   const tab = await journey.getJourneyForBuilder(org, page);
