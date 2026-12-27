@@ -36,8 +36,8 @@ export function createPeopleRead(server: PeopleServer) {
     // An answer is about the time it was asked for, however late it comes.
     if (answer.ok) answers = { ...answers, [asked]: answer.people };
     if (mine !== turn) return;
-    if (answer.ok) latest = answer.people;
-    else trouble = answer.message ?? '';
+    if (answer.ok === false) trouble = answer.message ?? '';
+    else latest = answer.people;
   }
 
   return {

@@ -154,8 +154,11 @@ describe('the people', () => {
     Element.prototype.scrollIntoView = vi.fn();
     const title = () => line.show.mock.lastCall?.[0].input.course.title;
     expect(title()).toBe('Ash and salt');
-    props.step = 'people';
-    flushSync();
+    // From another place on the page than the one it is brought to.
+    for (const step of ['price', 'people']) {
+      props.step = step;
+      flushSync();
+    }
     goto.mockImplementation(async () => {
       props.step = 'path';
     });
