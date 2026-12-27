@@ -103,13 +103,13 @@ const KINDS: Record<string, Kind> = {
   },
 };
 
-/** "faq.2.answer": the kind it is, and which of them. */
-function read(key: string): { kind: string; n: number } {
-  const [first = '', ...rest] = key.split('.');
-  const n = Number(rest[0]);
-  return Number.isInteger(n) && rest[0] !== ''
-    ? { kind: [first, ...rest.slice(1)].join('.'), n }
-    : { kind: key, n: 0 };
+/** "faq.2.answer": the kind it is, and which of them. Null: it doesn't say. */
+function read(key: string): { kind: string; n: number | null } {
+  const [first = '', n = '', ...rest] = key.split('.');
+  // A page that can't tell which of them it is says -1. That is no place.
+  return /^\d+$/.test(n)
+    ? { kind: [first, ...rest].join('.'), n: Number(n) }
+    : { kind: key, n: null };
 }
 
 /** What holds the text, and under which name. Null when there is none such. */
@@ -123,7 +123,7 @@ function slotOf(
   const held = doc[first] as unknown;
   if (typeof held === 'string') return { on: doc as never, as: first };
   if (Array.isArray(held)) {
-    if (n >= held.length) return null;
+    if (n === null || n >= held.length) return null;
     return field
       ? { on: held[n], as: field }
       : { on: held as never, as: `${n}` };
@@ -159,7 +159,7 @@ export function wordsOn(doc: PortalDoc): PageWords {
       if (!slot) return [];
       const { kind, n } = read(key);
       const { label, ask, limit, lines = false } = KINDS[kind];
-      const name = label(n + 1);
+      const name = label((n ?? 0) + 1);
       return [
         [
           key,
@@ -203,7 +203,14 @@ export function piecesOf(root: ParentNode, key: string): Element[] {
 /** The text under a press, when it is one that may be written. */
 export function wordUnder(on: Element, words: PageWords): string | null {
   const key =
-    on.closest<HTMLElement>('[data-word]')?.dataset.word ??
+    (
+      on.closest<HTMLElement>('[data-word]') ??
+      // "Where you touch" writes a text twice in one place, in two inks, and
+      // marks the first. A press can be on the second.
+      on
+        .closest('.two')
+        ?.querySelector<HTMLElement>('[data-word]')
+    )?.dataset.word ??
     (on.closest('h1') === on.ownerDocument.querySelector('h1') &&
     on.closest('h1')
       ? 'title'

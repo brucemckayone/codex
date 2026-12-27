@@ -64,7 +64,7 @@
   };
   $effect(() => {
     const place = PLACE[step];
-    if (place) untrack(() => visitors?.go(place));
+    if (place) untrack(() => goTo(place));
   });
   // On its own step the page is the work, and as large as it can be. A phone
   // shows it at its own width.
@@ -88,9 +88,27 @@
     return placesOf(doc, cardOf(uses));
   });
   const place = $derived(placeAt(places, at));
+  /**
+   * Where the page was asked to go. What it passes on its way there is not what
+   * somebody looks at. And a short part may end up with the page's own end in
+   * view, which nobody writes: then the one asked for is the one.
+   */
+  let asked: { id: string; until: number } | null = null;
+  const GOING_MS = 3000;
+  function goTo(part: PagePart): void {
+    visitors?.go(part);
+    const to = placeAt(places, part);
+    // Where it is already, it has nothing to say on arriving.
+    if (!to || to.id === place?.id) return;
+    at = part;
+    asked = { id: to.id, until: performance.now() + GOING_MS };
+  }
   /** A page has parts that are nobody's to write, such as its end. */
   function came(part: PagePart): void {
-    if (placeAt(places, part)) at = part;
+    const to = placeAt(places, part);
+    if (!to || (asked && asked.id !== to.id && performance.now() < asked.until)) return;
+    asked = null;
+    at = part;
   }
   function toStage(id: string | undefined): void {
     const at = id ? stageAt(maker.desk.doc, id) : -1;
@@ -191,13 +209,13 @@
       copyAddress={copy}
     />
   {:else if step === 'path'}
-    <ThePath bind:this={path} {maker} onsee={(n) => visitors?.go(`stage-${n}`)} />
+    <ThePath bind:this={path} {maker} onsee={(n) => goTo(`stage-${n}`)} />
   {:else if step === 'page'}
     <ThePage
       bind:this={thePage}
       {maker}
       at={place?.id ?? null}
-      onsee={(part) => visitors?.go(part)}
+      onsee={goTo}
       onshow={() => visitors?.show()}
       onwrite={(part) => void pressed(part)}
       onlook={() => void toLook()}

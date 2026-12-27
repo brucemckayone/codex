@@ -371,4 +371,39 @@ describe('the name over the page', () => {
     at('end');
     expect(over()).toBe('The way in');
   });
+
+  it('is of the part that was asked for, not of those on the way, until somebody reads on', () => {
+    const now = vi.spyOn(performance, 'now').mockReturnValue(1000);
+    const props = show({
+      draft: {
+        ...blankPortal('Ash'),
+        stages: [freshStage('The gate'), freshStage('The sea')],
+      },
+    });
+    props.step = 'page';
+    flushSync();
+    const part = (name: string) =>
+      [...document.querySelectorAll<HTMLElement>('.part button')]
+        .find((b) => b.textContent?.includes(name))
+        ?.click();
+    part('Questions');
+    flushSync();
+    expect(line.go).toHaveBeenLastCalledWith('faq');
+    expect(over()).toBe('Questions');
+    for (const passed of ['stage-1', 'price', 'whole']) at(passed);
+    expect(over()).toBe('Questions');
+    // It is there, and they read on.
+    at('faq');
+    at('price');
+    expect(over()).toBe('The way in');
+    // One it never says it has reached holds the name for a moment only.
+    part('Who leads it');
+    at('whole');
+    at('stage-1');
+    expect(over()).toBe('Who leads it');
+    now.mockReturnValue(4001);
+    at('stage-2');
+    expect(over()).toBe('Stage II, The sea');
+    now.mockRestore();
+  });
 });

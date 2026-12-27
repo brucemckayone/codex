@@ -146,6 +146,19 @@ describe('saving', () => {
   });
 });
 
+describe('a server that cannot be reached', () => {
+  it('is no answer: the words stay here, and nothing of the browser’s is said', async () => {
+    const { desk, send, kept } = setUp();
+    send.mockRejectedValueOnce(new TypeError('Failed to fetch'));
+    type(desk, 'Still');
+    await vi.advanceTimersByTimeAsync(WAIT);
+    expect(desk.saving.status).toBe('error');
+    expect(desk.saving.errorMessage).toBe('');
+    expect(kept()?.doc.title).toBe('Still');
+    expect(desk.unsent).toBe(true);
+  });
+});
+
 describe('undo', () => {
   it('takes back a sentence, not a letter, and puts it back', () => {
     const { desk } = setUp();

@@ -71,6 +71,11 @@ describe('a mark', () => {
       'after.4',
       'voices.9.text',
       'faq.x.answer',
+      'faq.-1.answer',
+      'after.-1',
+      'after',
+      'faq.question',
+      'after.1.5',
       'price.once',
       'ours.0',
       'toString',
@@ -145,6 +150,14 @@ describe('on the page', () => {
     expect(under('#ours')).toBeNull();
     expect(under('#second')).toBeNull();
     expect(under('#gone')).toBeNull();
+  });
+
+  it('a press on the second of its two inks is on the text', () => {
+    document.body.innerHTML = `<p class="two"><span data-word="line">A line</span><i id="ink" aria-hidden="true">A line</i></p>
+      <p class="two"><i id="bare">Ours</i></p><p data-word="faq.-1.answer" id="lost">x</p>`;
+    expect(under('#ink')).toBe('line');
+    expect(under('#bare')).toBeNull();
+    expect(under('#lost')).toBeNull();
   });
 
   it('a text in pieces is all of them in order, without one that is folded away', () => {

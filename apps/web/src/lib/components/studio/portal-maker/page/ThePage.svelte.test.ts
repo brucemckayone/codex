@@ -235,6 +235,34 @@ describe('the parts of the page', () => {
     expect(labels()).toEqual(['Who it is for', 'What to have ready']);
   });
 
+  it('come into view with their first words, and are not gone to again for the next', async () => {
+    const { onsee, doc } = show();
+    await press(part('Questions'));
+    await press(button('Add a question'));
+    onsee.mockClear();
+    const question = box('A question people ask');
+    question.focus();
+    type(question, 'How long?');
+    expect(onsee).not.toHaveBeenCalled();
+    await settle();
+    expect(onsee.mock.calls).toEqual([['faq']]);
+    type(question, 'How long is it?');
+    await settle();
+    expect(onsee).toHaveBeenCalledTimes(1);
+    // Emptied and begun again with the cursor on the page: it stays put.
+    question.blur();
+    for (const words of ['', 'Alone?']) {
+      maker?.desk.edit((d) => {
+        d.faq[0].question = words;
+      });
+      await settle();
+      expect(text(part('Questions')).includes('Not written')).toBe(!words);
+    }
+    await settle();
+    expect(doc().faq[0]?.question).toBe('Alone?');
+    expect(onsee).toHaveBeenCalledTimes(1);
+  });
+
   it('open where a text is written on the page itself, and the cursor stays there', async () => {
     show();
     const before = document.activeElement;

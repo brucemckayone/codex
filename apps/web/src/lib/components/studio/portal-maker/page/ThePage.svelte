@@ -54,6 +54,18 @@
     row.scrollTo({ left: name.offsetLeft - row.offsetLeft - 16, behavior: 'smooth' });
   });
 
+  // The first words of a part bring it onto the page. The page goes there, and
+  // once it has it: it is told of the words after this. Written on the page
+  // itself, they are under the hand already.
+  let waits: string | null = null;
+  $effect(() => {
+    if (!opened) return;
+    const { id: part, missing, on } = opened;
+    const came = waits === part && !missing && on !== false;
+    waits = missing ? part : null;
+    if (came && root?.contains(document.activeElement)) void tick().then(() => onsee(part));
+  });
+
   function press(place: PagePlace): void {
     openId = openId === place.id ? null : place.id;
     // Left off, it is not on the page to go to.

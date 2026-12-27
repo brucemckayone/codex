@@ -152,7 +152,12 @@ export function createDesk<D extends object>(options: DeskOptions<D>): Desk<D> {
     save: async () => {
       if (desk.stale) return { ok: false };
       const upTo = made;
-      const result = await send(desk.rev, copy());
+      // What is thrown is no answer, and its words are the browser's: "Failed to
+      // fetch". That it isn't saved, and where the words are, is said already.
+      const result = await send(desk.rev, copy()).catch(() => ({
+        ok: false as const,
+        message: '',
+      }));
       if (result.ok === false) {
         if (!('stale' in result)) return { ok: false, message: result.message };
         desk.stale = result.stale;
