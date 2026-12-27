@@ -329,7 +329,8 @@ describe('"or its price, to keep"', () => {
       (now) => (name: string) =>
         name === 'activity' ? undefined : now(name as 'standing')
     )(sets.now);
-    await show(plan(), { sets });
+    // Nobody with a plan is told a price for what it opens, so: one without.
+    await show(null, { sets });
     expect(said()).toContain('£12.99');
     expect(said()).not.toContain('£24');
   });
@@ -455,7 +456,10 @@ describe('where a membership stands', () => {
   ])('a move to a cheaper plan waits: says so, and can be called off (%#)', async (tiers) => {
     subscription.keepCurrentPlan.mockResolvedValue({
       success: true,
-      data: current({ tier: DEEP, amountCents: 4000 }),
+      data: current({
+        tier: DEEP,
+        amountCents: 4000,
+      } as Partial<CurrentSubscription>),
     });
     await show(
       current({
