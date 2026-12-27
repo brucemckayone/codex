@@ -103,6 +103,8 @@ export interface OldPageRead {
    * page, whose order was never theirs.
    */
   parts: string[] | null;
+  /** {@link OpenPortal.oldLine}. */
+  oldLine: string | null;
 }
 
 /** @param draws Whether the space's pages are drawn ones, or today's. */
@@ -294,6 +296,7 @@ export function documentOfOldPage(
   // Today's page shows its first picture alone where there is no cover.
   const takes = !old.cover && old.firstPicture && !draws;
 
+  const oldLine = old.wasPublic && lede && lede !== line ? lede : null;
   const doc: PortalDoc = {
     title: old.title,
     line,
@@ -317,7 +320,9 @@ export function documentOfOldPage(
       old.intro ?? (media === 'image' || media === 'none' ? null : old.clip),
     searchWords: {
       title: text(old.seo?.title),
-      line: text(old.seo?.description),
+      // Without words of its own the search result has said what the course says
+      // of itself, which is the line from its first publish on.
+      line: text(old.seo?.description) || (oldLine ? forSearch(oldLine) : ''),
     },
     stages: old.stages,
     price: old.price,
@@ -359,7 +364,18 @@ export function documentOfOldPage(
   ] as const)
     if (words && !inBoxes.has(words) && !known.has(words))
       doc.oldWords.push({ part, title: false, text: words });
-  return { doc, parts: draws ? null : partsOf(old, sections) };
+  return { doc, oldLine, parts: draws ? null : partsOf(old, sections) };
+}
+
+/** What `searchWords.line` can hold. */
+const SEARCH_MOST = 320;
+
+/** Its first whole sentences, or of one that is too long its first words. */
+function forSearch(words: string): string {
+  const { say } = said(words, SEARCH_MOST);
+  return say.length <= SEARCH_MOST
+    ? say
+    : say.slice(0, say.lastIndexOf(' ', SEARCH_MOST) + 1 || SEARCH_MOST).trim();
 }
 
 const asTestimonial = (
@@ -546,12 +562,12 @@ export function openPortalOf(
   { oldPage, ...stored }: StoredPortal,
   draws: boolean
 ): OpenPortal {
-  if (!oldPage) return { ...stored, oldParts: null };
-  const { doc, parts } = documentOfOldPage(oldPage, draws);
+  if (!oldPage) return { ...stored, oldParts: null, oldLine: null };
+  const { doc, parts, oldLine } = documentOfOldPage(oldPage, draws);
   // Of one that was never public nothing is live: it is all still being written.
   return oldPage.wasPublic
-    ? { ...stored, live: doc, oldParts: parts }
-    : { ...stored, draft: stored.draft ?? doc, oldParts: parts };
+    ? { ...stored, live: doc, oldParts: parts, oldLine }
+    : { ...stored, draft: stored.draft ?? doc, oldParts: parts, oldLine };
 }
 
 /**

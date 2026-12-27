@@ -355,6 +355,12 @@ export interface OpenPortal {
    * order; null when it isn't on its old page any more.
    */
   oldParts: string[] | null;
+  /**
+   * What its cards, and the portal inside, say of it now, where its first publish
+   * changes that to the document's line; null when it doesn't, or nobody has
+   * seen it, and once it isn't on its old page any more.
+   */
+  oldLine: string | null;
 }
 
 /**
@@ -362,7 +368,7 @@ export interface OpenPortal {
  * {@link OpenPortal} of it: the rules for reading an old page are there, with
  * the pages that draw one.
  */
-export interface StoredPortal extends Omit<OpenPortal, 'oldParts'> {
+export interface StoredPortal extends Omit<OpenPortal, 'oldParts' | 'oldLine'> {
   /** What it is still drawn from; null once it was published from the maker. */
   oldPage: OldPortalPage | null;
 }

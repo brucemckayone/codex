@@ -205,7 +205,7 @@ export const publishPortal = command(
       }
     );
     if (changed) return { ok: false, reopened: await open() };
-    if (!went.ok) return went;
+    if (went.ok === false) return went;
     // It is live. Whatever is wrong with opening it now is thrown, for a refusal
     // would say that nothing was published.
     return { ok: true, portal: { ...(await open()), notice: went.notice } };

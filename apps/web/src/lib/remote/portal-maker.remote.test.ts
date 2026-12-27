@@ -352,7 +352,7 @@ describe('a publish', () => {
     answers([200, { data: { notice } }], [200, { data: live }]);
     expect(await maker.publishPortal(asked)).toEqual({
       ok: true,
-      portal: { ...shown, notice, oldParts: null },
+      portal: { ...shown, notice, oldParts: null, oldLine: null },
     });
     expect(sent).toMatchObject([
       {
