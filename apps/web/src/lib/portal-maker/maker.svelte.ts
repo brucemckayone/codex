@@ -65,8 +65,8 @@ export interface MakerServer extends PictureServer, PieceServer, PeopleServer {
   /** The portal as it is on the server now. */
   read(): Promise<OpenPortal | null>;
   changeAddress(slug: string): Promise<Kept<{ slug: string }>>;
-  /** Not there: nothing can be published from here yet. */
-  whole?: PublishServer;
+  /** What is done to it as a whole. */
+  whole: PublishServer;
 }
 
 export type MakerOrg = { id: string; name: string } & NonNullable<
@@ -118,8 +118,13 @@ export interface Maker {
   putBack(change: PortalChange): void;
   /** A membership that opens it now wouldn't any more: somebody loses it. */
   readonly takesAway: boolean;
-  /** How many pay for it by the month or the year. */
+  /**
+   * How many pay for it by the month or the year. Not only those inside: one
+   * whose payment is late pays, and may not be able to go in.
+   */
   readonly paying: number;
+  /** A publish can change what they pay. */
+  readonly plansReady: boolean;
   readonly needs: readonly PortalNeed[];
   /** What is missing, said. */
   readonly missing: readonly Check[];
@@ -129,8 +134,8 @@ export interface Maker {
   readonly look: readonly Check[];
   /** What goes with its first publish from here; null when it had one. */
   readonly firstTime: FirstTime | null;
-  /** Published, taken off sale, deleted; null while that can't be done here. */
-  readonly whole: PublishWork | null;
+  /** Published, taken off sale, deleted. */
+  readonly whole: PublishWork;
   /** The steps where something is missing. */
   readonly wants: readonly MakerStep[];
   changeAddress(slug: string): Promise<Kept<{ slug: string }>>;
@@ -178,7 +183,9 @@ export function createMaker(
         doc,
         changes: changesOf(known.live, doc, page).length,
       });
-      return answer.ok ? { ok: true, rev: answer.rev } : answer;
+      if (answer.ok === false) return answer;
+      if (answer.liveRev) learn({ liveRev: answer.liveRev });
+      return { ok: true, rev: answer.rev };
     },
   });
 
@@ -233,19 +240,24 @@ export function createMaker(
         known.memberships.flatMap(({ id, hidden }) => (hidden ? [] : [id]))
       ),
       payoutsReady: known.payoutsReady,
+      plan: {
+        now: known.live?.price ?? { monthly: null, yearly: null },
+        ready: known.plansReady,
+      },
       pageLacks: [],
     });
   });
 
-  /** Counts who gets in by paying for it. Not all who hear of a new price. */
-  const paying = $derived(known.inside.monthly);
-  const around = $derived<Known>({
+  const paying = $derived(known.payers.monthly + known.payers.yearly);
+  const around = $derived<Known & { live: PortalDoc | null }>({
     pieces: pieces.named,
     films: known.films,
     memberships: known.memberships,
     inside: known.inside,
-    paying,
+    // Nobody hears of a price that can't be changed yet.
+    paying: known.plansReady ? paying : 0,
     page,
+    live: known.live,
   });
   const changeList = $derived.by(() => {
     const { live } = known;
@@ -263,15 +275,26 @@ export function createMaker(
     if (portal.pictures) pictures = { ...pictures, ...portal.pictures };
     if (portal.pieces) pieces.learn(portal.pieces);
   }
-  const whole = server.whole
-    ? createPublish({
-        desk,
-        server: server.whole,
-        state: () => known.state,
-        changes: () => changes,
-        learn,
-      })
-    : null;
+  const whole = createPublish({
+    desk,
+    server: server.whole,
+    state: () => known.state,
+    liveRev: () => known.liveRev,
+    changes: () => changes,
+    learn,
+    /*
+     * The page it was shown on, when none was chosen. Left open, a portal that
+     * nobody touches would change on the day the standard page does. Today's
+     * page is no choice, and is written nowhere.
+     */
+    writeDown() {
+      const shows = page(desk.doc);
+      if (desk.doc.page || shows === TODAY) return;
+      desk.learn((doc) => {
+        doc.page ||= shows;
+      });
+    },
+  });
 
   return {
     id: open.id,
@@ -340,6 +363,9 @@ export function createMaker(
     },
     get paying() {
       return paying;
+    },
+    get plansReady() {
+      return known.plansReady;
     },
     get needs() {
       return needs;

@@ -9,11 +9,10 @@
 
   @prop maker     The portal being worked on (`maker.svelte.ts`)
   @prop step      The step that is open
-  @prop acts      What the More menu does with the portal as a whole
-  @prop children  A step that has no work of its own here yet
+  @prop oncopy    Make a copy of it
 -->
 <script lang="ts">
-  import { type Snippet, tick, untrack } from 'svelte';
+  import { tick, untrack } from 'svelte';
   import { MediaQuery } from 'svelte/reactivity';
   import { goto } from '$app/navigation';
   import { page } from '$app/state';
@@ -45,15 +44,9 @@
   interface Props {
     maker: Maker;
     step: MakerStep;
-    acts: {
-      oncopy: () => void;
-      onsale: (on: boolean) => void;
-      onfront: (on: boolean) => void;
-      ondelete: () => void;
-    };
-    children?: Snippet;
+    oncopy: () => void;
   }
-  const { maker, step, acts, children }: Props = $props();
+  const { maker, step, oncopy }: Props = $props();
 
   let visitors: ReturnType<typeof PageBeside> | undefined = $state();
   let about: ReturnType<typeof WhatItIs> | undefined = $state();
@@ -165,9 +158,9 @@
   const toSale = () => void goto(saleHref(maker));
   const toDelete = () => void goto(deleteHref(maker.id));
   async function onfront(on: boolean): Promise<void> {
-    if (await whole?.show(on))
+    if (await whole.show(on))
       toast.success(on ? m.portal_maker_front_on_done() : m.portal_maker_front_off_done());
-    else if (whole?.trouble) toast.error(troubleWords(whole.trouble, maker.state));
+    else if (whole.trouble) toast.error(troubleWords(whole.trouble, maker.state));
   }
   async function toFix({ step: to, stage }: Check): Promise<void> {
     if (!to) return;
@@ -231,8 +224,10 @@
   ontheirs={() => void takeTheirs()}
   onaside={() => maker.bringBack()}
   oncopylink={() => void copyLink()}
-  {...acts}
-  {...whole ? { onsale: toSale, onfront, ondelete: toDelete } : {}}
+  {oncopy}
+  onsale={toSale}
+  onfront={(on) => void onfront(on)}
+  ondelete={toDelete}
 >
   {#if step === 'about'}
     <WhatItIs
@@ -268,7 +263,7 @@
       onsee={toStage}
       oncopy={() => void copyLink()}
     />
-  {:else if whole}
+  {:else}
     <ThePublish
       {maker}
       {whole}
@@ -278,8 +273,6 @@
       oncopy={() => void copyLink()}
       ongone={() => void gone()}
     />
-  {:else}
-    {@render children?.()}
   {/if}
   {#snippet beside()}
     <PageBeside

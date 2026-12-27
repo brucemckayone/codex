@@ -3,11 +3,17 @@
   stays beside it until its last portal has moved.
 -->
 <script lang="ts">
+  import type { PortalRow } from '@codex/shared-types';
   import { goto } from '$app/navigation';
   import { page } from '$app/state';
   import PortalList from '$lib/components/studio/portal-maker/list/PortalList.svelte';
-  import { notHere } from '$lib/portal-maker/not-here';
-  import { listPortals, readPortalEarnings } from '$lib/remote/portal-maker.remote';
+  import { troubleWords } from '$lib/portal-maker/trouble-words';
+  import {
+    listPortals,
+    readPortalEarnings,
+    setPortalOnFront,
+  } from '$lib/remote/portal-maker.remote';
+  import { toast } from '$lib/components/ui/Toast/toast-store';
   import { queryErrorMessage } from '$lib/remote/query-result';
   import * as m from '$paraglide/messages';
 
@@ -35,6 +41,28 @@
 
   const money = $derived(readPortalEarnings('30d'));
 
+  let busy = false;
+  async function onfront({ id, state }: PortalRow, on: boolean): Promise<void> {
+    if (busy) return;
+    busy = true;
+    const answer = await setPortalOnFront({ id, on }).catch(() => null);
+    busy = false;
+    if (answer?.ok) {
+      toast.success(on ? m.portal_maker_front_on_done() : m.portal_maker_front_off_done());
+    } else {
+      toast.error(
+        troubleWords(
+          answer
+            ? { act: 'front', why: 'refused', message: answer.message ?? '' }
+            : { act: 'front', why: 'unknown' },
+          state
+        )
+      );
+    }
+    // Read again after no answer too: the list says whether it was done.
+    if (answer?.ok || !answer) for (const page of answers) void page.refresh();
+  }
+
   const FILTERS = ['live', 'draft', 'off'] as const;
   const filter = $derived(
     FILTERS.find((one) => one === page.url.searchParams.get('show')) ?? 'all'
@@ -58,5 +86,5 @@
       keepFocus: true,
       noScroll: true,
     })}
-  onfront={notHere}
+  onfront={(row, on) => void onfront(row, on)}
 />

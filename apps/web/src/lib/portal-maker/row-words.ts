@@ -5,7 +5,12 @@
  * says one thing to do next and leads to the step where it is done. A portal
  * is made by its name alone, so most of what is unfinished is said here.
  */
-import type { PortalNeed, PortalRow, PortalState } from '@codex/shared-types';
+import type {
+  PortalChangedElsewhere,
+  PortalNeed,
+  PortalRow,
+  PortalState,
+} from '@codex/shared-types';
 import * as m from '$paraglide/messages';
 
 export type MakerStep =
@@ -38,6 +43,25 @@ export function whenOf(iso: string, now = new Date()): string {
     month: 'long',
   });
   return m.portal_maker_when_day({ day, time });
+}
+
+/** Who changed it somewhere else, how, and when. An account may be gone. */
+export function staleWords({ did, by, at }: PortalChangedElsewhere): string {
+  const when = whenOf(at);
+  switch (did) {
+    case 'published':
+      return by
+        ? m.portal_maker_stale_published_by({ name: by, when })
+        : m.portal_maker_stale_published({ when });
+    case 'discarded':
+      return by
+        ? m.portal_maker_stale_thrown_by({ name: by, when })
+        : m.portal_maker_stale_thrown({ when });
+    default:
+      return by
+        ? m.portal_maker_stale_by({ name: by, when })
+        : m.portal_maker_stale({ when });
+  }
 }
 
 export const portalHref = (id: string, step: MakerStep = 'path') =>

@@ -95,6 +95,9 @@ function show(
       { id: 't1', name: 'Circle', monthly: 1500, yearly: 15000, hidden: false },
     ],
     payoutsReady: true,
+    liveRev: 'l1',
+    payers: { monthly: 0, yearly: 0 },
+    plansReady: true,
     fee: null,
     from: 'maker',
     oldParts: null,
@@ -194,7 +197,7 @@ describe('changes that wait', () => {
       d.line = 'Eleven nights';
     });
     await press('Publish it');
-    expect(publish).toHaveBeenCalledWith(5);
+    expect(publish).toHaveBeenCalledWith(5, 'l1');
     expect(text(head())).toBe('It’s live.');
     expect(document.activeElement).toBe(head());
     expect(maker.changes).toBe(0);
@@ -363,6 +366,29 @@ describe('a publish that doesn’t end well', () => {
     );
   });
 
+  it('over a page that was changed meanwhile tells anew what will change', async () => {
+    const now = { ...LIVE, forYou: 'You are tired.' };
+    const { publish } = show(
+      {},
+      {
+        publish: vi.fn(async (rev: number) => ({
+          ok: false as const,
+          reopened: { live: now, liveRev: 'l2', rev } as OpenPortal,
+        })),
+      }
+    );
+    expect(publish).not.toHaveBeenCalled();
+    change();
+    expect(text(head())).toBe('One change is waiting.');
+    await press('Publish it');
+    expect(text(document.querySelector('[role=alert]'))).toBe(
+      'What visitors have was changed somewhere else, so nothing was published. The changes above are from how it is now.'
+    );
+    // What was written over there would go with this publish: it is said.
+    expect(text(head())).toBe('2 changes are waiting.');
+    expect(said()).toContain('Was: You are tired.');
+  });
+
   it('that the server finds something missing in leads to it', async () => {
     const { onfix } = show(
       {},
@@ -469,7 +495,13 @@ describe('off sale', () => {
   });
 
   it('says who keeps it and who goes on being charged, before the press', async () => {
-    show({ inside: { ...NOBODY, bought: 2, monthly: 3 } }, { sell });
+    show(
+      {
+        inside: { ...NOBODY, bought: 2, monthly: 3 },
+        payers: { monthly: 2, yearly: 1 },
+      },
+      { sell }
+    );
     const sale = () => text(document.querySelector('#sale'));
     expect(sale()).toContain('The 5 people inside keep it.');
     expect(sale()).toContain(
@@ -519,6 +551,38 @@ describe('deleting', () => {
     await press('Delete Quiet water for good');
     expect(remove).toHaveBeenCalledTimes(1);
     expect(ongone).toHaveBeenCalledTimes(1);
+  });
+
+  it('is not offered while somebody pays and can’t go in just now', () => {
+    show({ inside: NOBODY, payers: { monthly: 1, yearly: 0 } });
+    expect(document.querySelector('#delete button')).toBeNull();
+    expect(text(document.querySelector('#delete'))).toContain('pays');
+  });
+
+  it('is refused while somebody is at the checkout, and when they have it it isn’t offered', async () => {
+    const payers = { monthly: 0, yearly: 0 };
+    const uses = [
+      { inside: NOBODY, payers, checkout: true },
+      { inside: { ...NOBODY, bought: 1 }, payers, checkout: false },
+    ];
+    show(
+      { inside: NOBODY },
+      {
+        remove: async () => ({
+          ok: false,
+          message: 'Somebody has this portal, so it can’t be deleted',
+          inUse: uses.shift(),
+        }),
+      }
+    );
+    await press('Delete it');
+    await press('Delete Quiet water for good');
+    expect(text(document.querySelector('[role=alert]'))).toBe(
+      'Somebody is at the checkout with it, so it can’t be deleted now. Try again in an hour.'
+    );
+    await press('Delete Quiet water for good');
+    expect(document.querySelector('#delete button')).toBeNull();
+    expect(said()).toContain('One person is inside, so it can’t be deleted.');
   });
 
   it('is not offered while somebody is inside, and says so', () => {

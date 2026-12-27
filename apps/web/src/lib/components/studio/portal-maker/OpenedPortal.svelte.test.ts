@@ -29,7 +29,7 @@ vi.mock('$lib/portal-maker/piece-server', () => ({
 const goto = vi.hoisted(() => vi.fn());
 vi.mock('$app/navigation', () => ({ goto }));
 const shown = vi.hoisted(() => ({
-  props: null as null | { maker: unknown; acts: Record<string, () => void> },
+  props: null as null | { maker: unknown; oncopy: () => void },
   which: '',
 }));
 const screen = vi.hoisted(
@@ -58,6 +58,9 @@ const PORTAL: OpenPortal = {
   inside: { bought: 0, given: 0, monthly: 0, members: 0 },
   memberships: [],
   payoutsReady: true,
+  liveRev: 'l1',
+  payers: { monthly: 0, yearly: 0 },
+  plansReady: true,
   fee: null,
   from: 'maker',
   oldParts: null,
@@ -167,7 +170,7 @@ describe('without a network', () => {
     await settle();
     remote.savePortalDraft.mockResolvedValueOnce({
       ok: false,
-      stale: { rev: 9, by: 'Ana', at: '2026-12-27T03:00:00Z' },
+      stale: { rev: 9, did: 'saved', by: 'Ana', at: '2026-12-27T03:00:00Z' },
     });
     maker().desk.edit((doc) => {
       doc.line = 'Four evenings';
@@ -218,7 +221,7 @@ describe('a copy of it', () => {
     maker().desk.edit((doc) => {
       doc.title = 'Salt and ash';
     });
-    shown.props?.acts.oncopy();
+    shown.props?.oncopy();
     await settle();
     expect(remote.savePortalDraft.mock.invocationCallOrder[0]).toBeLessThan(
       remote.copyPortal.mock.invocationCallOrder[0]
@@ -233,7 +236,7 @@ describe('a copy of it', () => {
     maker().desk.edit((doc) => {
       doc.title = 'Salt and ash';
     });
-    shown.props?.acts.oncopy();
+    shown.props?.oncopy();
     await settle();
     expect(remote.copyPortal).not.toHaveBeenCalled();
     expect(goto).not.toHaveBeenCalled();

@@ -36,7 +36,12 @@
   import * as DropdownMenu from '$lib/components/ui/DropdownMenu';
   import RowActionsMenu from '$lib/components/studio/list-toolbar/RowActionsMenu.svelte';
   import type { Desk } from '$lib/portal-maker/desk.svelte';
-  import { type MakerStep, portalHref, stateWord, whenOf } from '$lib/portal-maker/row-words';
+  import {
+    type MakerStep,
+    portalHref,
+    staleWords,
+    stateWord,
+  } from '$lib/portal-maker/row-words';
   import * as m from '$paraglide/messages';
 
   interface Props {
@@ -311,9 +316,7 @@
       <div class="maker__note" role="alert">
         <p>
           <b>
-            {desk.stale.by
-              ? m.portal_maker_stale_by({ name: desk.stale.by, when: whenOf(desk.stale.at) })
-              : m.portal_maker_stale({ when: whenOf(desk.stale.at) })}
+            {staleWords(desk.stale)}
           </b>
           {m.portal_maker_stale_body()}
         </p>

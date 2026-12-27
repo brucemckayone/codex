@@ -37,7 +37,11 @@ const member = (hidden: boolean) => ({
 });
 
 describe('what stands in the way', () => {
-  const around = { pieces: { a: piece('Breath') }, memberships: [] };
+  const around = {
+    pieces: { a: piece('Breath') },
+    memberships: [],
+    live: null,
+  };
 
   it('is said with where it is put right', () => {
     expect(missingOf('practice', doc(), around)).toMatchObject({
@@ -50,6 +54,25 @@ describe('what stands in the way', () => {
     expect(missingOf('page:line', doc(), around)).toMatchObject({
       step: 'page',
     });
+  });
+
+  it('of a monthly price that can’t be changed yet: says the one people pay, and puts it back', () => {
+    const price = { once: 4900, monthly: 1900, yearly: 19000, memberships: [] };
+    const draft = doc({ price: { ...price } });
+    const live = doc({ price: { ...price, monthly: 1200, yearly: 12000 } });
+    const changed = missingOf('plan', draft, { ...around, live });
+    expect(changed.text).toBe(
+      'The monthly price can’t be changed from here yet. It is £12 a month and £120 a year now.'
+    );
+    changed.mend?.(draft);
+    expect(draft.price).toEqual({ ...price, monthly: 1200, yearly: 12000 });
+    const fresh = missingOf('plan', draft, around);
+    expect(fresh).toMatchObject({
+      text: 'It can’t be sold by the month from here yet.',
+      act: 'Take it off',
+    });
+    fresh.mend?.(draft);
+    expect(draft.price).toEqual({ ...price, monthly: null, yearly: null });
   });
 
   it('names what was deleted, and the stage it is in', () => {

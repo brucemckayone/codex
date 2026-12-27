@@ -54,6 +54,9 @@ const opened = (over: Partial<OpenPortal> = {}): OpenPortal => ({
   inside: { bought: 3, given: 1, monthly: 2, members: 4 },
   memberships: [],
   payoutsReady: true,
+  liveRev: 'l1',
+  payers: { monthly: 0, yearly: 0 },
+  plansReady: true,
   fee: null,
   from: 'maker',
   films: {},
@@ -77,7 +80,11 @@ afterEach(() => {
   maker = null;
   vi.useRealTimers();
 });
-function start(over: Partial<OpenPortal> = {}, org: object = ORG) {
+function start(
+  over: Partial<OpenPortal> = {},
+  org: object = ORG,
+  whole: object = {}
+) {
   const server = {
     save: vi.fn(async ({ rev }: { rev: number }) => ({
       ok: true as const,
@@ -88,6 +95,7 @@ function start(over: Partial<OpenPortal> = {}, org: object = ORG) {
     changeAddress: vi.fn(async (slug: string) => ({ ok: true as const, slug })),
     keepPicture: vi.fn(),
     keepDrawings: vi.fn(),
+    whole,
   };
   const portal = createMaker(
     opened(over),
@@ -254,8 +262,87 @@ describe('beside the draft', () => {
   });
 });
 
+describe('publishing', () => {
+  const begin = (over: Partial<OpenPortal> = {}, org = ORG) => {
+    const publish = vi.fn(async (rev: number, liveRev: string) => ({
+      ok: true as const,
+      portal: {
+        ...opened(over),
+        rev: rev + 1,
+        liveRev: `${liveRev}+`,
+        notice: null,
+      },
+    }));
+    const { portal, server } = start(over, org, { publish });
+    return { portal, server, publish };
+  };
+
+  it('writes down the page it was shown on, which is no change and no step', async () => {
+    const { portal, server, publish } = begin();
+    await portal.whole.publish();
+    expect(server.save.mock.lastCall?.[0]).toMatchObject({
+      changes: 0,
+      doc: { page: 'through' },
+    });
+    expect(publish).toHaveBeenCalledWith(4, 'l1');
+    expect(portal.changes).toBe(0);
+    expect(portal.desk.canUndo).toBe(false);
+  });
+
+  it('writes no page down on today’s page, or over one that was chosen', async () => {
+    const today = begin({}, { ...ORG, slug: 'studio-alpha' });
+    await today.portal.whole.publish();
+    expect(today.server.save).not.toHaveBeenCalled();
+    expect(today.portal.desk.doc.page).toBeNull();
+    const chosen = begin({ live: { ...LIVE, page: 'touch' } });
+    await chosen.portal.whole.publish();
+    expect(chosen.server.save).not.toHaveBeenCalled();
+    expect(chosen.portal.desk.doc.page).toBe('touch');
+  });
+
+  it('is over what visitors have as it was last told: by a save, and by a publish', async () => {
+    const { portal, server, publish } = begin({
+      live: { ...LIVE, page: 'touch' },
+    });
+    server.save.mockResolvedValueOnce({
+      ok: true,
+      rev: 4,
+      savedAt: '',
+      liveRev: 'l2',
+    } as never);
+    portal.desk.edit((doc) => {
+      doc.line = 'Ten nights';
+    });
+    await portal.whole.publish();
+    expect(publish).toHaveBeenLastCalledWith(4, 'l2');
+    await portal.whole.publish();
+    expect(publish).toHaveBeenLastCalledWith(5, 'l2+');
+  });
+
+  it('knows before the press that a monthly price can’t be changed yet', () => {
+    const price = { ...LIVE.price, monthly: 1200, yearly: 12000 };
+    const { portal } = begin({
+      live: { ...LIVE, price },
+      payers: { monthly: 2, yearly: 1 },
+      plansReady: false,
+    });
+    expect(portal.needs).not.toContain('plan');
+    expect(portal.paying).toBe(3);
+    portal.desk.edit((doc) => {
+      doc.price.monthly = 1500;
+    });
+    expect(portal.needs).toContain('plan');
+    expect(portal.wants).toEqual(['price']);
+    // Nobody hears of a price that can't come.
+    expect(portal.changeList.map(({ note }) => note)).toEqual(['']);
+    portal.desk.edit(portal.missing[0]?.mend as never);
+    expect(portal.needs).not.toContain('plan');
+    expect(portal.changes).toBe(0);
+  });
+});
+
 describe('changed somewhere else', () => {
-  const stale = { rev: 9, by: 'Ana', at: '' };
+  const stale = { rev: 9, did: 'saved' as const, by: 'Ana', at: '' };
   async function clash() {
     const { portal, server } = start();
     server.save.mockResolvedValueOnce({ ok: false, stale } as never);

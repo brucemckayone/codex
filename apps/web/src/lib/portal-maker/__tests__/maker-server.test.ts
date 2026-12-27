@@ -14,12 +14,17 @@ vi.mock('$lib/remote/portal-maker.remote', () => {
   const { request } = remote;
   return {
     changePortalAddress: request('address'),
+    deletePortal: request('delete'),
+    discardPortalDraft: request('discard'),
     findPortalPieces: request('pieces'),
     keepPortalDrawings: request('drawings'),
     keepPortalPicture: request('picture'),
     openPortal: request('open'),
+    publishPortal: request('publish'),
     readPortalPeople: request('people'),
     savePortalDraft: request('save'),
+    setPortalOnFront: request('front'),
+    setPortalSale: request('sale'),
   };
 });
 /** A query is asked afresh: an old answer would bring an old draft back. */
@@ -49,6 +54,22 @@ describe('the maker’s server', () => {
     await server().save({ rev: 3, doc, changes: 2 });
     expect(remote.asked).toEqual([
       ['save', { id: 'p1', rev: 3, doc, changes: 2 }],
+    ]);
+  });
+
+  it('does what is done to all of it, each by its own request', async () => {
+    const { whole } = server();
+    await whole.publish(4, 'live 1');
+    await whole.discard(5);
+    await whole.sell(false);
+    await whole.show(true);
+    await whole.remove();
+    expect(remote.asked).toEqual([
+      ['publish', { id: 'p1', rev: 4, liveRev: 'live 1' }],
+      ['discard', { id: 'p1', rev: 5 }],
+      ['sale', { id: 'p1', on: false }],
+      ['front', { id: 'p1', on: true }],
+      ['delete', { id: 'p1' }],
     ]);
   });
 

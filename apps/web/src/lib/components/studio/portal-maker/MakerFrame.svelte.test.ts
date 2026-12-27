@@ -205,7 +205,12 @@ describe('what it says about saving', () => {
 });
 
 describe('changed somewhere else', () => {
-  const stale = { rev: 7, by: 'Ana', at: '2026-12-26T12:00:00Z' };
+  const stale = {
+    rev: 7,
+    did: 'saved' as const,
+    by: 'Ana',
+    at: '2026-12-26T12:00:00Z',
+  };
 
   it('says by whom, never that it is saved, and gives both ways on', () => {
     const { desk, ontheirs } = show(
@@ -221,6 +226,14 @@ describe('changed somewhere else', () => {
     expect(ontheirs).toHaveBeenCalledOnce();
     press('Keep mine');
     expect(desk.keepMine).toHaveBeenCalledOnce();
+  });
+
+  it.each([
+    ['published', 'Ana published this portal somewhere else'],
+    ['discarded', 'Ana threw the changes to this portal away somewhere else'],
+  ])('says what they did: %s', (did, words) => {
+    show({}, {}, deskOf({ stale: { ...stale, did } }));
+    expect(text('[role="alert"]')).toContain(words);
   });
 
   it('has words for an account that is gone', () => {

@@ -45,7 +45,10 @@
   const { maker }: Props = $props();
 
   const price = $derived(maker.desk.doc.price);
-  const { bought, monthly: paying } = $derived(maker.people);
+  const { bought } = $derived(maker.people);
+  const { paying } = $derived(maker);
+  /** They can't be changed from here yet, and were. */
+  const stuck = $derived(maker.missing.find(({ key }) => key === 'plan'));
   const live = $derived(maker.live?.price);
 
   /** What was turned off here, so that it can be turned on again as it was. */
@@ -131,7 +134,14 @@
 </script>
 
 {#snippet payers()}
-  {#if paying && price.monthly === null}
+  {#if stuck}
+    <div class="price__note" role="status">
+      <p>{stuck.text}</p>
+      <button type="button" onclick={() => maker.desk.edit(stuck.mend)}>{stuck.act}</button>
+    </div>
+  {:else if !maker.plansReady}
+    <!-- Nobody hears of a new price, for there can't be one yet. -->
+  {:else if paying && price.monthly === null}
     <p class="price__say">
       {paying === 1
         ? m.portal_maker_price_paying_off_one()
@@ -345,17 +355,24 @@
     color: var(--color-text);
   }
 
-  a {
+  a,
+  button {
     display: inline-flex;
     align-items: center;
     min-height: var(--space-11);
+    padding: 0;
+    border: 0;
+    background: none;
     color: var(--color-text);
+    font: inherit;
     font-weight: var(--font-medium);
+    cursor: pointer;
     text-decoration: underline;
     text-underline-offset: 0.2em;
   }
 
-  a:focus-visible {
+  a:focus-visible,
+  button:focus-visible {
     outline: var(--border-width-thick) solid var(--color-focus);
     outline-offset: var(--space-0-5);
   }

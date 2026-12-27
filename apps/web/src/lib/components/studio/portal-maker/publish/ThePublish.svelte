@@ -23,7 +23,7 @@
   import { toast } from '$lib/components/ui/Toast/toast-store';
   import { type Check, hasAlready } from '$lib/portal-maker/checks';
   import type { Maker } from '$lib/portal-maker/maker.svelte';
-  import type { PublishWork } from '$lib/portal-maker/publish-work.svelte';
+  import type { PublishWork, Trouble } from '$lib/portal-maker/publish-work.svelte';
   import { troubleWords } from '$lib/portal-maker/trouble-words';
   import * as m from '$paraglide/messages';
   import ChangeList from './ChangeList.svelte';
@@ -171,10 +171,11 @@
     // It may have been pressed far below here.
     if (whole.trouble) told?.scrollIntoView({ block: 'nearest' });
   });
-  /** The same press once more. A refusal has said why, so it isn't offered. */
+  /** The same press once more. A refusal that says why would say it again. */
+  const AGAIN: Trouble['why'][] = ['unsent', 'unknown', 'refused'];
   const again = $derived.by(() => {
     const now = whole.trouble;
-    if (!now || now.why === 'needs' || (now.why === 'refused' && now.message)) return null;
+    if (!now || !AGAIN.includes(now.why) || (now.why === 'refused' && now.message)) return null;
     const { act } = now;
     if (act === 'publish') return publish;
     if (act === 'discard') return throwAway;

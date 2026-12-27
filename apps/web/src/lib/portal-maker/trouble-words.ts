@@ -12,6 +12,10 @@ export function troubleWords(trouble: Trouble, state: PortalState): string {
       return isPublish
         ? m.portal_maker_out_trouble_unknown_publish()
         : m.portal_maker_out_trouble_unknown();
+    case 'moved':
+      return m.portal_maker_out_trouble_moved();
+    case 'checkout':
+      return m.portal_maker_out_trouble_checkout();
     case 'needs':
       return m.portal_maker_out_trouble_needs();
     case 'refused':

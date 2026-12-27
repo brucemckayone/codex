@@ -76,6 +76,9 @@ function show(over: Partial<OpenPortal> = {}, server = {}) {
       inside: { bought: 0, given: 0, monthly: 0, members: 0 },
       memberships: [],
       payoutsReady: true,
+      liveRev: 'l1',
+      payers: { monthly: 0, yearly: 0 },
+      plansReady: true,
       fee: null,
       from: 'maker',
       films: {},
@@ -88,12 +91,7 @@ function show(over: Partial<OpenPortal> = {}, server = {}) {
   const props = $state({
     maker,
     step: 'about',
-    acts: {
-      oncopy: vi.fn(),
-      onsale: vi.fn(),
-      onfront: vi.fn(),
-      ondelete: vi.fn(),
-    },
+    oncopy: vi.fn(),
   });
   component = mount(Maker, { target: document.body, props: props as never });
   flushSync();
@@ -451,7 +449,6 @@ describe('the portal as a whole', () => {
     expect(goto).toHaveBeenCalledWith(`/studio/portals/p1/publish#${at}`);
     expect(whole.sell).not.toHaveBeenCalled();
     expect(whole.remove).not.toHaveBeenCalled();
-    expect(props.acts.onsale).not.toHaveBeenCalled();
     props.step = 'publish';
     flushSync();
     expect(document.getElementById(at)).not.toBeNull();

@@ -11,7 +11,12 @@ import { createPublish, type PublishServer } from '../publish-work.svelte';
 const LIVE = { ...blankPortal('Quiet water'), line: 'Ten nights' };
 const open = (over: Partial<OpenPortal> = {}) =>
   ({ state: 'live', rev: 5, live: LIVE, draft: null, ...over }) as OpenPortal;
-const stale = { rev: 8, by: 'Ana', at: '2026-12-27T03:00:00Z' };
+const stale = {
+  rev: 8,
+  did: 'saved' as const,
+  by: 'Ana',
+  at: '2026-12-27T03:00:00Z',
+};
 
 let desk: Desk<PortalDoc>;
 beforeEach(() => {
@@ -24,7 +29,11 @@ afterEach(() => {
 
 function setUp(
   server: Partial<PublishServer>,
-  now: { state?: OpenPortal['state']; changes?: number } = {}
+  now: {
+    state?: OpenPortal['state'];
+    changes?: number;
+    writeDown?: () => void;
+  } = {}
 ) {
   const send = vi.fn(async (rev: number) => ({
     ok: true as const,
@@ -37,6 +46,8 @@ function setUp(
     server: server as PublishServer,
     state: () => now.state ?? 'live',
     changes: () => now.changes ?? 2,
+    liveRev: () => 'live 1',
+    writeDown: now.writeDown,
     learn,
   });
   const type = (line: string) =>
@@ -56,7 +67,7 @@ describe('publishing', () => {
     type('Eleven nights');
     expect(await work.publish()).toBe(true);
     expect(send).toHaveBeenCalledTimes(1);
-    expect(publish).toHaveBeenCalledWith(5);
+    expect(publish).toHaveBeenCalledWith(5, 'live 1');
     expect(desk.rev).toBe(6);
     expect(learn).toHaveBeenCalledWith(expect.objectContaining({ rev: 6 }));
     expect(work.published).toEqual({
@@ -148,6 +159,48 @@ describe('publishing', () => {
     expect(work.trouble).toBeNull();
   });
 
+  it('over something that was changed meanwhile is not done, and what is there now is told', async () => {
+    const reopened = open({ rev: 4, liveRev: 'live 2' });
+    const { work, learn, type } = setUp({
+      publish: async () => ({ ok: false, reopened }),
+    });
+    expect(await work.publish()).toBe(false);
+    expect(learn).toHaveBeenCalledWith(reopened);
+    expect(work.trouble).toEqual({ act: 'publish', why: 'moved' });
+    expect(work.published).toBeNull();
+    // Their own words stand, and are saved as before.
+    expect(desk.rev).toBe(4);
+    expect(desk.stale).toBeNull();
+    type('Eleven nights');
+    expect(work.trouble).toBeNull();
+  });
+
+  it('writes down first what only this screen knows, and sends it', async () => {
+    const seen: string[] = [];
+    const { work, send } = setUp(
+      {
+        publish: async () => {
+          seen.push('publish');
+          return { ok: false };
+        },
+      },
+      {
+        writeDown: () =>
+          desk.learn((doc) => {
+            doc.page = 'through';
+          }),
+      }
+    );
+    send.mockImplementation((async (rev: number, doc: PortalDoc) => {
+      seen.push(`save ${doc.page}`);
+      return { ok: true, rev: rev + 1 };
+    }) as never);
+    await work.publish();
+    expect(seen).toEqual(['save through', 'publish']);
+    // Nothing they did, so nothing to undo.
+    expect(desk.canUndo).toBe(false);
+  });
+
   it('without an answer is not called failed: nobody knows, and the same is asked again', async () => {
     const publish = vi
       .fn()
@@ -164,7 +217,10 @@ describe('publishing', () => {
     work.mended();
     expect(work.trouble).toMatchObject({ why: 'unknown' });
     expect(await work.publish()).toBe(true);
-    expect(publish.mock.calls).toEqual([[4], [4]]);
+    expect(publish.mock.calls).toEqual([
+      [4, 'live 1'],
+      [4, 'live 1'],
+    ]);
     expect(work.trouble).toBeNull();
   });
 
@@ -254,6 +310,33 @@ describe('sale, the landing page, and deleting', () => {
     expect(await work.remove()).toBe(true);
     expect(send).not.toHaveBeenCalled();
     expect(desk.doc.line).toBe('Eleven nights');
+  });
+
+  it('a delete that is refused says who has it, and who is only at the checkout', async () => {
+    const nobody = { bought: 0, given: 0, monthly: 0, members: 0 };
+    const none = { monthly: 0, yearly: 0 };
+    const inUse = [
+      { inside: nobody, payers: none, checkout: true },
+      { inside: { ...nobody, bought: 1 }, payers: none, checkout: true },
+    ];
+    const { work, learn } = setUp({
+      remove: async () => ({
+        ok: false,
+        message: 'Somebody has it',
+        inUse: inUse.shift(),
+      }),
+    });
+    expect(await work.remove()).toBe(false);
+    expect(work.trouble).toEqual({ act: 'delete', why: 'checkout' });
+    await work.remove();
+    expect(work.trouble).toMatchObject({
+      why: 'refused',
+      message: 'Somebody has it',
+    });
+    expect(learn).toHaveBeenLastCalledWith({
+      inside: { ...nobody, bought: 1 },
+      payers: none,
+    });
   });
 
   it('one that is refused or lost says which it was', async () => {

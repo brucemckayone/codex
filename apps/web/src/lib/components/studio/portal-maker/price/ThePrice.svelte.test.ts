@@ -70,6 +70,9 @@ function show(
       inside: { bought: 0, given: 0, monthly: 0, members: 0 },
       memberships: [MEMBER, CIRCLE],
       payoutsReady: true,
+      liveRev: 'l1',
+      payers: { monthly: 0, yearly: 0 },
+      plansReady: true,
       fee: { percent: 1000, least: 25 },
       from: 'maker',
       films: {},
@@ -316,17 +319,21 @@ describe('what comes in', () => {
 });
 
 describe('people who have it', () => {
-  const inside = { bought: 3, given: 0, monthly: 2, members: 0 };
+  const inside = { bought: 3, given: 0, monthly: 1, members: 0 };
+  // One whose payment is late can't go in just now, and hears of a new price.
+  const payers = { monthly: 1, yearly: 1 };
 
   it('are told of beside what they paid for', () => {
-    show({ once: 5000, monthly: 1200, yearly: 12_000 }, { inside });
+    show({ once: 5000, monthly: 1200, yearly: 12_000 }, { inside, payers });
     expect(way(ONCE).textContent).toContain('The 3 people who bought it');
-    expect(way(MONTHLY).textContent).toContain('2 people pay monthly now');
+    expect(way(MONTHLY).textContent).toContain(
+      '2 people pay monthly or yearly now'
+    );
     expect(way(MONTHLY).textContent).toContain('at least 30 days later');
   });
 
   it('by the month keep it when that is turned off, and it says so', () => {
-    show({ monthly: 1200, yearly: 12_000 }, { inside });
+    show({ monthly: 1200, yearly: 12_000 }, { inside, payers });
     turn(MONTHLY);
     expect(words()).toContain(
       'They keep it, and go on paying until they stop.'
@@ -337,16 +344,44 @@ describe('people who have it', () => {
   it('are one person, in words for one', () => {
     show(
       { once: 5000, monthly: 1200, yearly: 12_000 },
-      { inside: { ...inside, bought: 1, monthly: 1 } }
+      {
+        inside: { ...inside, bought: 1 },
+        payers: { monthly: 1, yearly: 0 },
+      }
     );
     expect(words()).toContain('The person who bought it already has it');
-    expect(words()).toContain('One person pays monthly now');
+    expect(words()).toContain('One person pays monthly or yearly now');
   });
 
   it('are not spoken of when there are none', () => {
     show({ once: 5000, monthly: 1200, yearly: 12_000 });
     expect(words()).not.toContain('bought it');
-    expect(words()).not.toContain('monthly now');
+    expect(words()).not.toContain('yearly now');
+  });
+
+  it('are promised nothing while a monthly price can’t be changed, and it is put back by a press', () => {
+    const price = {
+      once: 5000,
+      monthly: 1200,
+      yearly: 12_000,
+      memberships: [],
+    };
+    const { price: now } = show(price, {
+      inside,
+      payers,
+      plansReady: false,
+      live: { ...blankPortal('Salt'), price },
+    });
+    expect(words()).not.toContain('30 days');
+    expect(words()).not.toContain('can’t be changed from here yet');
+    turn(MONTHLY);
+    expect(words()).toContain(
+      'The monthly price can’t be changed from here yet. It is £12 a month and £120 a year now.'
+    );
+    expect(words()).not.toContain('go on paying');
+    press('Put it back');
+    expect(now()).toMatchObject({ monthly: 1200, yearly: 12_000 });
+    expect(isOn(MONTHLY)).toBe(true);
   });
 });
 

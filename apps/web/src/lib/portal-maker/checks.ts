@@ -9,6 +9,7 @@ import type {
   PortalPieceNamed,
 } from '@codex/shared-types';
 import { joinNames } from '$lib/components/studio/plan-picker/select-from-tier';
+import { formatCleanPrice } from '$lib/page-builder/offer-paths';
 import * as m from '$paraglide/messages';
 import { isOurs } from './ours';
 import { stageName } from './path-moves';
@@ -32,6 +33,8 @@ export interface Check {
 interface Around {
   pieces: Readonly<Record<string, PortalPieceNamed>>;
   memberships: readonly PortalMembership[];
+  /** As visitors have it; null when it was never published. */
+  live: PortalDoc | null;
 }
 
 const STANDING = ['name', 'practice', 'way_in', 'price', 'payouts'] as const;
@@ -110,6 +113,26 @@ export function missingOf(
         'price',
         m.portal_maker_act_price()
       );
+    case 'plan': {
+      const now = around.live?.price;
+      return {
+        key: need,
+        text: now?.monthly
+          ? m.portal_maker_check_plan_now({
+              monthly: formatCleanPrice(now.monthly),
+              yearly: formatCleanPrice(now.yearly ?? 0),
+            })
+          : m.portal_maker_check_plan_not(),
+        act: now?.monthly
+          ? m.portal_maker_out_put_back()
+          : m.portal_maker_act_plan_off(),
+        step: 'price',
+        mend: ({ price }) => {
+          price.monthly = now?.monthly ?? null;
+          price.yearly = now?.yearly ?? null;
+        },
+      };
+    }
     case 'payouts':
       return say(
         m.portal_maker_check_payouts_not(),

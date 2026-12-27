@@ -18,7 +18,6 @@
   import { toast } from '$lib/components/ui/Toast/toast-store';
   import { createMaker, type Maker as Opened, type MakerOrg } from '$lib/portal-maker/maker.svelte';
   import { createMakerServer } from '$lib/portal-maker/maker-server';
-  import { notHere } from '$lib/portal-maker/not-here';
   import { type MakerStep, portalHref } from '$lib/portal-maker/row-words';
   import { copyPortal, openPortal } from '$lib/remote/portal-maker.remote';
   import { queryErrorMessage, readFreshQuery } from '$lib/remote/query-result';
@@ -94,16 +93,7 @@
 {#if maker && step === 'see'}
   <SeeIt {maker} />
 {:else if maker && step !== 'see'}
-  <Maker
-    {maker}
-    {step}
-    acts={{ oncopy: () => void copy(), onsale: notHere, onfront: notHere, ondelete: notHere }}
-  >
-    <div class="soon">
-      <h2>{m.portal_maker_publish_soon()}</h2>
-      <p>{m.portal_maker_publish_soon_body()}</p>
-    </div>
-  </Maker>
+  <Maker {maker} {step} oncopy={() => void copy()} />
 {:else if why === 'reading'}
   <div class="opening" data-studio-fullbleed aria-busy="true">
     <p role="status">{m.portal_maker_open_reading()}</p>
@@ -137,9 +127,8 @@
     text-align: center;
   }
 
-  /* With their class: the brand has a rule for headings as strong as `h2` alone. */
-  .opening h1,
-  .soon h2 {
+  /* With its class: the brand has a rule for headings as strong as `h1` alone. */
+  .opening h1 {
     margin: 0;
     font-size: var(--text-xl);
     color: var(--color-text);
@@ -149,11 +138,6 @@
     max-width: 52ch;
     margin: 0;
     color: var(--color-text-secondary);
-  }
-
-  .soon {
-    display: grid;
-    gap: var(--space-2);
   }
 
   :is(.opening button, .opening a) {

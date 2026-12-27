@@ -218,7 +218,12 @@ describe('something done with what the server has', () => {
 
   it('that is refused as somebody else’s says so, and keeps every letter here', async () => {
     const { desk, sent, kept } = setUp();
-    const stale = { rev: 8, by: 'Ana', at: '2026-12-27T03:00:00Z' };
+    const stale = {
+      rev: 8,
+      did: 'saved' as const,
+      by: 'Ana',
+      at: '2026-12-27T03:00:00Z',
+    };
     await desk.alone(async () => ({ stale }));
     expect(desk.stale).toEqual(stale);
     type(desk, 'Still');
@@ -293,7 +298,12 @@ describe('undo', () => {
 });
 
 describe('changed somewhere else', () => {
-  const stale = { rev: 12, by: 'Bruce', at: '2026-12-26T14:00:00Z' };
+  const stale = {
+    rev: 12,
+    did: 'saved' as const,
+    by: 'Bruce',
+    at: '2026-12-26T14:00:00Z',
+  };
 
   it('says so, stops sending, and still keeps every letter here', async () => {
     const { desk, send, kept } = setUp({ answers: [{ ok: false, stale }] });

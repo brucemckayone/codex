@@ -212,7 +212,7 @@ describe('of money', () => {
       {
         was: ['£9 a month, or £90 a year'],
         now: ['£12 a month, or £90 a year'],
-        note: '3 people pay monthly now. They hear of a new price by email, and it begins for them at least 30 days later.',
+        note: '3 people pay monthly or yearly now. They hear of a new price by email, and it begins for them at least 30 days later.',
       },
     ]);
     expect(
@@ -223,7 +223,7 @@ describe('of money', () => {
     ).toMatchObject([
       {
         now: ['Not sold this way'],
-        note: '3 people pay monthly now. They keep it, and go on paying until they stop.',
+        note: '3 people pay monthly or yearly now. They keep it, and go on paying until they stop.',
       },
     ]);
   });

@@ -2,9 +2,11 @@
  * What is done to a portal as a whole: published, taken off sale and put back
  * on, shown on the landing page, its changes thrown away, deleted.
  *
- * ONE AT A TIME, and each ends in one of four ways:
+ * ONE AT A TIME, and each ends in one of five ways:
  * - done;
  * - refused, and then nothing was done, always;
+ * - what visitors have was changed meanwhile, in today's builder or in another
+ *   window: nothing was published, and what will change is told anew first;
  * - somebody else was first, which the draft says (`desk.stale`);
  * - no answer. Then nobody knows whether it was done, so that is what is said,
  *   and it is offered again. That is safe: it is the same revision, and the
@@ -14,11 +16,13 @@ import type {
   OpenPortal,
   PortalChangedElsewhere,
   PortalDoc,
+  PortalInUse,
   PortalNeed,
   PortalState,
   PublishedPortal,
 } from '@codex/shared-types';
 import type { Alone, Desk } from './desk.svelte';
+import { insideOf } from './people-words';
 
 /** Nothing was done. */
 export type Refused =
@@ -26,10 +30,15 @@ export type Refused =
   | { ok: false; message?: string };
 type Late = { ok: false; stale: PortalChangedElsewhere };
 
+/** What visitors have is another than was thought: this. */
+type Reopened = { ok: false; reopened: OpenPortal };
+
 export interface PublishServer {
+  /** The draft of that number, over the portal so marked (`OpenPortal.liveRev`). */
   publish(
-    rev: number
-  ): Promise<{ ok: true; portal: PublishedPortal } | Refused | Late>;
+    rev: number,
+    liveRev: string
+  ): Promise<{ ok: true; portal: PublishedPortal } | Refused | Late | Reopened>;
   /** Back to what visitors have. */
   discard(
     rev: number
@@ -38,7 +47,9 @@ export interface PublishServer {
     on: boolean
   ): Promise<{ ok: true; state: PortalState; pageUp: boolean } | Refused>;
   show(on: boolean): Promise<{ ok: true; onFront: boolean } | Refused>;
-  remove(): Promise<{ ok: true } | Refused>;
+  remove(): Promise<
+    { ok: true } | { ok: false; message?: string; inUse?: PortalInUse }
+  >;
 }
 
 export type Act = 'publish' | 'off' | 'on' | 'discard' | 'front' | 'delete';
@@ -49,6 +60,10 @@ export type Trouble = { act: Act } & (
   /** Nobody knows whether it was done. */
   | { why: 'unknown' }
   | { why: 'needs'; needs: PortalNeed[] }
+  /** What visitors have was changed meanwhile. */
+  | { why: 'moved' }
+  /** Somebody is at the checkout with it. */
+  | { why: 'checkout' }
   | { why: 'refused'; message: string }
 );
 
@@ -65,8 +80,11 @@ export interface PublishOptions {
   desk: Desk<PortalDoc>;
   server: PublishServer;
   state: () => PortalState;
+  liveRev: () => string;
   /** How many changes wait. */
   changes: () => number;
+  /** Before a publish: into the draft, what only this screen knows. */
+  writeDown?(): void;
   /** The portal as it is now, as far as an answer tells. */
   learn(portal: Partial<OpenPortal>): void;
 }
@@ -94,19 +112,24 @@ export function createPublish(options: PublishOptions) {
       busy = null;
     }
   }
-  function refuse(act: Act, answer: Refused): false {
+  function because(why: Trouble): false {
     refusedAt = desk.made;
-    trouble =
-      'needs' in answer
-        ? { act, why: 'needs', needs: answer.needs }
-        : { act, why: 'refused', message: answer.message ?? '' };
+    trouble = why;
     return false;
   }
+  const refuse = (act: Act, answer: Refused): false =>
+    because(
+      'needs' in answer
+        ? { act, why: 'needs', needs: answer.needs }
+        : { act, why: 'refused', message: answer.message ?? '' }
+    );
 
   /** With the draft held still. `done` is told what the server answered. */
   async function onDraft<P extends OpenPortal>(
     act: Act,
-    ask: (rev: number) => Promise<{ ok: true; portal: P } | Refused | Late>,
+    ask: (
+      rev: number
+    ) => Promise<{ ok: true; portal: P } | Refused | Late | Reopened>,
     done: (portal: P) => void
   ): Promise<boolean> {
     let was = false;
@@ -114,7 +137,10 @@ export function createPublish(options: PublishOptions) {
       const answer = await ask(rev);
       if (answer.ok === false) {
         if ('stale' in answer) return { stale: answer.stale };
-        refuse(act, answer);
+        if ('reopened' in answer) {
+          learn(answer.reopened);
+          because({ act, why: 'moved' });
+        } else refuse(act, answer);
         return null;
       }
       was = true;
@@ -152,7 +178,9 @@ export function createPublish(options: PublishOptions) {
     publish: () =>
       doing('publish', () => {
         const [state, changes] = [options.state(), options.changes()];
-        return onDraft('publish', server.publish, (portal) => {
+        options.writeDown?.();
+        const ask = (rev: number) => server.publish(rev, options.liveRev());
+        return onDraft('publish', ask, (portal) => {
           learn(portal);
           published = {
             first: state === 'draft',
@@ -196,7 +224,15 @@ export function createPublish(options: PublishOptions) {
     remove: () =>
       doing('delete', async () => {
         const answer = await server.remove();
-        return answer.ok === false ? refuse('delete', answer) : true;
+        if (answer.ok !== false) return true;
+        const { inUse } = answer;
+        if (!inUse) return refuse('delete', answer);
+        // Then the page itself says who has it.
+        const { inside, payers, checkout } = inUse;
+        learn({ inside, payers });
+        return checkout && !insideOf(inside)
+          ? because({ act: 'delete', why: 'checkout' })
+          : refuse('delete', answer);
       }),
   };
 }

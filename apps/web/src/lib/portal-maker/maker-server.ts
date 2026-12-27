@@ -9,12 +9,17 @@
 import { dataUrlOf } from '$lib/front/front-poster-bake';
 import {
   changePortalAddress,
+  deletePortal,
+  discardPortalDraft,
   findPortalPieces,
   keepPortalDrawings,
   keepPortalPicture,
   openPortal,
+  publishPortal,
   readPortalPeople,
   savePortalDraft,
+  setPortalOnFront,
+  setPortalSale,
 } from '$lib/remote/portal-maker.remote';
 import { readFreshQuery } from '$lib/remote/query-result';
 import type { MakerServer } from './maker.svelte';
@@ -37,5 +42,12 @@ export function createMakerServer(id: string, spaceId: string): MakerServer {
         file: await dataUrlOf(file),
       }),
     keepDrawings: (pair) => keepPortalDrawings({ id, ...pair }),
+    whole: {
+      publish: (rev, liveRev) => publishPortal({ id, rev, liveRev }),
+      discard: (rev) => discardPortalDraft({ id, rev }),
+      sell: (on) => setPortalSale({ id, on }),
+      show: (on) => setPortalOnFront({ id, on }),
+      remove: () => deletePortal({ id }),
+    },
   };
 }
