@@ -176,6 +176,25 @@ const pieceIn = (title: string) =>
   ) as HTMLElement;
 const said = () => el('[aria-live=polite]').textContent;
 
+describe('what the page has no room for', () => {
+  it('is said above the stages, from as many as it takes', () => {
+    const many = (n: number) =>
+      Array.from({ length: n }, (_, i) => ({
+        ...stage(`s${i}`, `S${i}`),
+        about: 'More',
+      }));
+    show(many(6));
+    expect(el('.path__top').textContent).not.toContain('doesn’t show');
+    maker?.desk.edit((doc) => {
+      doc.stages = many(7);
+    });
+    flushSync();
+    expect(el('.path__top').textContent).toContain(
+      'With this many stages, your page doesn’t show the longer words about each stage.'
+    );
+  });
+});
+
 describe('what is on it', () => {
   it('says what a path is while there is none, and asks for the first stage', () => {
     show([]);

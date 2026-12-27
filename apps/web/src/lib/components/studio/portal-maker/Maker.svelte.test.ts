@@ -110,6 +110,27 @@ describe('a press on the page', () => {
     expect(goto).toHaveBeenCalledWith('/studio/portals/p1/price');
   });
 
+  it('opens its part on the page’s own step, and once there leads nowhere else', async () => {
+    const props = show();
+    goto.mockImplementation(async () => {
+      props.step = 'page';
+    });
+    pressed('voices');
+    const open = () =>
+      document.querySelector('.part [aria-expanded=true]')?.textContent?.trim();
+    await vi.waitFor(() => expect(open()).toContain('What people said'));
+    expect(goto.mock.calls).toEqual([['/studio/portals/p1/page']]);
+    // Every part is here. The step its words are on is a press away.
+    for (const [part, name] of [
+      ['price', 'The way in'],
+      ['title', 'The opening'],
+    ]) {
+      pressed(part);
+      await vi.waitFor(() => expect(open()).toContain(name));
+    }
+    expect(goto).toHaveBeenCalledTimes(1);
+  });
+
   it('on a stage opens the path, and that stage on it', async () => {
     const props = show();
     maker.desk.edit((doc) => {

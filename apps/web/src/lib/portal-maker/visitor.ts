@@ -102,6 +102,12 @@ export function todayOf(doc: Pick<PortalDoc, 'choices'>): Today {
   return today as unknown as Today;
 }
 
+/** The light a page was given, for a page that asks for one. */
+export function worldOf(doc: Pick<PortalDoc, 'choices'>, page: string): string {
+  const given = doc.choices[page]?.world;
+  return typeof given === 'string' ? given : '';
+}
+
 /** What surrounds the words: read with the portal, and not a part of it. */
 export type Around = Pick<
   OpenPortal,

@@ -79,6 +79,22 @@ const SIZED_AT_DECLARATION: Record<
       /const STILLS = import\.meta\.glob<string>\('\.\/sales-page-stills\/\*\.webp'/,
     ],
   },
+  // A cover in the portal maker: sized where it is declared, and its red
+  // drawings, one file each (as `Engraving.svelte` says).
+  'lib/components/studio/portal-maker/about/CoverBox.svelte': {
+    shown: [/const shown = \$derived\([^;]*getThumbnailUrl\(address, 'lg'\)/],
+    'drawn[ground]': [
+      {
+        in: 'lib/components/studio/portal-maker/about/WhatItIs.svelte',
+        is: /const drawn = \$derived\(coverEngravingAt\(/,
+      },
+    ],
+  },
+  // The same stills, where the portal maker offers the pages.
+  'lib/components/studio/portal-maker/page/HowItLooks.svelte': {
+    'stillOf(one.id)': [/const STILLS = import\.meta\.glob<string>\(/],
+    'stillOf(card.id)': [/const STILLS = import\.meta\.glob<string>\(/],
+  },
   // You's face (Codex-4mxee.10.7), in today's look and in the drawn one: the
   // saved picture is sized where it is declared, in the module both share;
   // while editing, a picture just chosen is its own local file.

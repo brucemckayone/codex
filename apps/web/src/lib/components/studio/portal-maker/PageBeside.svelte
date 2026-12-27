@@ -124,6 +124,10 @@
     tries += 1;
   }
 
+  /** As this step wants it. A press on the other size holds until the next step. */
+  export function sized(next: Size): void {
+    size = next;
+  }
   export function go(part: PagePart): void {
     line?.go(part);
   }

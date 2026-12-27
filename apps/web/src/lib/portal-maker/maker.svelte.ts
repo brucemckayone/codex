@@ -41,7 +41,7 @@ import {
   createStagePictures,
   type StagePictures,
 } from './stage-pictures.svelte';
-import { salesInputOf, todayOf } from './visitor';
+import { salesInputOf, worldOf } from './visitor';
 
 export interface MakerServer extends PictureServer, PieceServer, PeopleServer {
   save(draft: {
@@ -179,7 +179,7 @@ export function createMaker(
     return {
       input: salesInputOf(doc, around, { page: uses }),
       page: uses,
-      world: todayOf(doc).world,
+      world: worldOf(doc, uses),
       guidePicture: addressOf(doc.guide.picture),
       asks: null,
     };

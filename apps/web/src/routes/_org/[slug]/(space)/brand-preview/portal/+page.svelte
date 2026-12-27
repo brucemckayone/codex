@@ -114,6 +114,7 @@
       {sellPreview}
       builder={null}
       path={page.url.pathname}
+      world={shown?.world}
     />
   {/key}
 {:else if input && sales}

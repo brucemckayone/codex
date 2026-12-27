@@ -6,6 +6,7 @@
  * kept for another page are none, nor is what the maker remembers for itself.
  */
 import type { PortalDoc } from '@codex/shared-types';
+import { answerOf, cardFor } from './page-cards';
 import type { MakerStep } from './row-words';
 
 export interface PortalChange {
@@ -29,6 +30,16 @@ function same(a: unknown, b: unknown): boolean {
 }
 
 const sorted = (list: readonly string[]) => [...list].sort();
+
+/** Without the rows that were only begun: no visitor sees one of those. */
+const begun = (row: unknown): boolean =>
+  typeof row === 'string'
+    ? !row.trim()
+    : !!row &&
+      typeof row === 'object' &&
+      Object.values(row).every((v) => typeof v === 'string' && !v.trim());
+const written = (value: unknown): unknown =>
+  Array.isArray(value) ? value.filter((row) => !begun(row)) : (value ?? null);
 
 function stageChanges(live: PortalDoc, draft: PortalDoc): PortalChange[] {
   const out: PortalChange[] = [];
@@ -75,16 +86,30 @@ export function changesOf(
   if (!live) return [];
   const out: PortalChange[] = [];
   const field = (step: MakerStep, name: keyof PortalDoc) => {
-    if (!same(live[name], draft[name])) out.push({ step, what: name });
+    if (!same(written(live[name]), written(draft[name])))
+      out.push({ step, what: name });
   };
   for (const name of ['title', 'line', 'cover', 'film', 'searchWords'] as const)
     field('about', name);
   const uses = page(draft);
   if (page(live) !== uses) out.push({ step: 'about', what: 'page' });
   else {
-    const [before = {}, after = {}] = [live.choices[uses], draft.choices[uses]];
-    for (const name of new Set([...Object.keys(before), ...Object.keys(after)]))
-      if (!same(before[name] ?? null, after[name] ?? null))
+    // As the page takes them: a switch that was turned off and on again says
+    // what it said before anybody touched it.
+    const card = cardFor(uses);
+    const answered = (doc: PortalDoc, key: string) => {
+      const question = card?.questions.find((one) => one.key === key);
+      const value = question
+        ? answerOf(doc, card, question)
+        : doc.choices[uses]?.[key];
+      const said = written(value);
+      return said === '' || (Array.isArray(said) && !said.length) ? null : said;
+    };
+    const names = [live, draft].flatMap((d) =>
+      Object.keys(d.choices[uses] ?? {})
+    );
+    for (const name of new Set(names))
+      if (!same(answered(live, name), answered(draft, name)))
         out.push({ step: 'page', what: `choice:${name}` });
   }
   out.push(...stageChanges(live, draft));

@@ -26,6 +26,7 @@
   import * as m from '$paraglide/messages';
   import WordBox from '../WordBox.svelte';
   import AddressBox from './AddressBox.svelte';
+  import HowItLooks from '../page/HowItLooks.svelte';
   import CoverBox from './CoverBox.svelte';
 
   interface Props {
@@ -35,10 +36,12 @@
     address: string | null;
     before: string;
     draws: boolean;
+    /** The page that draws it, by its id. */
+    page: string;
     changeAddress: (slug: string) => Promise<{ ok: true } | { ok: false; message?: string }>;
     copyAddress: () => Promise<boolean>;
   }
-  const { desk, cover, portal, address, before, draws, changeAddress, copyAddress }: Props =
+  const { desk, cover, portal, address, before, draws, page, changeAddress, copyAddress }: Props =
     $props();
 
   const doc = $derived(desk.doc);
@@ -54,6 +57,11 @@
   /** The page beside it was pressed there. */
   export function focus(on: 'title' | 'line'): void {
     (on === 'title' ? nameBox : lineBox)?.focus();
+  }
+  let look: ReturnType<typeof HowItLooks> | undefined = $state();
+  /** "Choose another" was pressed on the page's own step. */
+  export function showLook(): void {
+    look?.show();
   }
 
   const write = (field: 'title' | 'line') => (words: string) =>
@@ -121,6 +129,8 @@
         })}
     />
   </section>
+
+  <HowItLooks bind:this={look} {doc} {page} edit={desk.edit} />
 
   <section>
     <h2>{m.portal_maker_about_address()}</h2>

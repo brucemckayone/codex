@@ -628,5 +628,10 @@
       grid-template-columns: minmax(0, 1fr) clamp(20rem, 31vw, 27rem);
       gap: var(--space-8);
     }
+
+    /* On its own step the page is the work: what is written stands beside it. */
+    .maker[data-step='page'] .maker__body[data-beside] {
+      grid-template-columns: clamp(17rem, 24vw, 23rem) minmax(0, 1fr);
+    }
   }
 </style>

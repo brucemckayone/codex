@@ -1,6 +1,6 @@
 /**
- * The pictures of a portal's stages, each from the file somebody picked to the
- * one that is kept. Like the cover, but there is nothing to draw, and there may
+ * The pictures of a portal's stages and of its guide, each from the file
+ * somebody picked to the one that is kept. Like the cover, but there is nothing to draw, and there may
  * be several on their way at once.
  *
  * The draft names a picture only once the server has it, so one that was not
@@ -19,6 +19,9 @@ export interface StagePicturesOptions {
   /** For tests. */
   shrink?: (file: File) => Promise<File>;
 }
+
+/** Where the guide's photograph goes. A stage's id is a uuid, so it is none of them. */
+export const GUIDE = 'guide';
 
 export type StagePictures = ReturnType<typeof createStagePictures>;
 
@@ -43,7 +46,7 @@ export function createStagePictures(options: StagePicturesOptions) {
     picture: PortalDoc['stages'][number]['picture']
   ) =>
     desk.edit((doc) => {
-      const at = doc.stages[stageAt(doc, stage)];
+      const at = stage === GUIDE ? doc.guide : doc.stages[stageAt(doc, stage)];
       if (at) at.picture = picture;
     });
 
@@ -54,7 +57,11 @@ export function createStagePictures(options: StagePicturesOptions) {
       const mine = begin(stage);
       sending = { ...sending, [stage]: true };
       const kept = await shrink(file)
-        .then((small) => server.keepPicture(small, 'stage', stage))
+        .then((small) =>
+          stage === GUIDE
+            ? server.keepPicture(small, 'guide')
+            : server.keepPicture(small, 'stage', stage)
+        )
         .catch(() => ({ ok: false as const, message: undefined }));
       if (turns.get(stage) !== mine) return;
       sending = { ...sending, [stage]: false };

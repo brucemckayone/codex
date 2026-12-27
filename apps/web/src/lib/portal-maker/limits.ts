@@ -11,7 +11,22 @@ export const LIMIT = {
   stage: 60,
   gloss: 90,
   about: 320,
+  forYou: 240,
+  after: 110,
+  needs: 160,
+  guideName: 80,
+  guideRole: 80,
+  guideWords: 280,
+  voice: 500,
+  voiceBy: 80,
+  question: 160,
+  answer: 800,
+  /** One line in a list that only one page asks for, unless that page says. */
+  listed: 160,
 };
+
+/** As many as today's builder takes. No page has room for fewer. */
+export const ROWS = { after: 6, voices: 9, faq: 12 };
 
 /**
  * How many of a thing the server takes (`portalDocSchema`). A path that went

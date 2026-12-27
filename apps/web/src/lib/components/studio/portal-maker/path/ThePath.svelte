@@ -35,6 +35,8 @@
   import { createChooser } from '$lib/portal-maker/chooser.svelte';
   import { glide } from '$lib/portal-maker/glide';
   import type { Maker } from '$lib/portal-maker/maker.svelte';
+  import { cardOf, leftOutBy } from '$lib/portal-maker/page-cards';
+  import { unshownOnPath } from '$lib/portal-maker/page-words';
   import { longestStage, minutesIn, type Spot, stageAt } from '$lib/portal-maker/path';
   import { createMoves, stageName } from '$lib/portal-maker/path-moves';
   import { sizeLine } from '$lib/portal-maker/row-words';
@@ -309,6 +311,10 @@
     },
   };
 
+  /** Some pages have no room for all of it past so many stages. */
+  const unshown = $derived(
+    unshownOnPath(leftOutBy(cardOf(maker.shown.page), desk.doc))
+  );
   const sum = $derived.by(() => {
     if (!stages.length) return m.portal_maker_path_none();
     const minutes = stages.map((stage) => minutesIn(stage, pieces.named));
@@ -363,7 +369,7 @@
 
 <div class="path" bind:this={root} data-carrying={carry.what ? '' : undefined}>
   <div class="path__top">
-    <p>{sum}</p>
+    <p>{[sum, unshown].filter(Boolean).join(' ')}</p>
     {#if stages.length > 1}
       <button type="button" onclick={foldAll}>
         {allOpen ? m.portal_maker_path_fold_all() : m.portal_maker_path_open_all()}

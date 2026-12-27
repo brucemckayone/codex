@@ -54,6 +54,52 @@ describe('nothing changed', () => {
   });
 });
 
+describe('an answer to what a page asks', () => {
+  const today = (before: PortalDoc['choices']['x'], after: typeof before) =>
+    changesOf(
+      { ...LIVE, choices: { today: before } },
+      { ...LIVE, choices: { today: after } },
+      () => 'today'
+    ).map(({ what }) => what);
+
+  it('is none when it says what the page says by itself', () => {
+    expect(
+      today({}, { turn: true, lettered: false, over: '', signs: [] })
+    ).toEqual([]);
+    expect(today({ turn: true }, {})).toEqual([]);
+    expect(today({ reel: null }, {})).toEqual([]);
+  });
+
+  it('is one when it says something else', () => {
+    expect(
+      today({}, { turn: false, lettered: true, over: 'A journey' })
+    ).toEqual(['choice:turn', 'choice:lettered', 'choice:over']);
+    expect(today({ signs: ['a', 'b'] }, { signs: ['b', 'a'] })).toEqual([
+      'choice:signs',
+    ]);
+  });
+});
+
+describe('a row that was only begun', () => {
+  it('is no change until something is in it', () => {
+    expect(
+      told((d) => {
+        d.after = ['', ' '];
+        d.voices = [{ text: '', by: '' }];
+        d.faq = [{ question: '', answer: ' ' }];
+        d.choices.through.rows = [{ title: '', line: '' }];
+        d.choices.through.lines = [''];
+      })
+    ).toEqual([]);
+    expect(
+      told((d) => {
+        d.after = ['', 'Rested'];
+        d.voices = [{ text: '', by: 'Ana' }];
+      })
+    ).toEqual(['page after', 'page voices']);
+  });
+});
+
 describe('a change', () => {
   it('is one for each thing, on the step it was made', () => {
     expect(

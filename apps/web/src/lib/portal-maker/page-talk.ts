@@ -26,7 +26,7 @@ export interface ShownPortal {
   input: SalesInput;
   /** Which page draws it, by its id. */
   page: string;
-  /** The light behind today's page. */
+  /** The light it was given, or '' for a page's own. */
   world: string;
   /** The guide's photograph, by its address. */
   guidePicture: string | null;

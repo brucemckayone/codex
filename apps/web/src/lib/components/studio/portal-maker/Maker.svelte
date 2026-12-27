@@ -14,6 +14,7 @@
 -->
 <script lang="ts">
   import { type Snippet, tick, untrack } from 'svelte';
+  import { MediaQuery } from 'svelte/reactivity';
   import { goto } from '$app/navigation';
   import { page } from '$app/state';
   import { toast } from '$lib/components/ui/Toast/toast-store';
@@ -25,6 +26,7 @@
   import WhatItIs from './about/WhatItIs.svelte';
   import MakerFrame from './MakerFrame.svelte';
   import PageBeside from './PageBeside.svelte';
+  import ThePage from './page/ThePage.svelte';
   import ThePath from './path/ThePath.svelte';
   import ThePeople from './people/ThePeople.svelte';
   import ThePrice from './price/ThePrice.svelte';
@@ -45,6 +47,7 @@
   let visitors: ReturnType<typeof PageBeside> | undefined = $state();
   let about: ReturnType<typeof WhatItIs> | undefined = $state();
   let path: ReturnType<typeof ThePath> | undefined = $state();
+  let thePage: ReturnType<typeof ThePage> | undefined = $state();
 
   const link = $derived(`${page.url.origin}/journeys/${maker.slug}`);
 
@@ -60,6 +63,13 @@
     const place = PLACE[step];
     if (place) untrack(() => visitors?.go(place));
   });
+  // On its own step the page is the work, and as large as it can be. A phone
+  // shows it at its own width.
+  const wide = new MediaQuery('(min-width: 64rem)');
+  $effect(() => {
+    const size = step === 'page' && wide.current ? 'desktop' : 'phone';
+    untrack(() => visitors?.sized(size));
+  });
 
   /**
    * Of the people, everything is said of the portal as visitors have it. A
@@ -73,6 +83,8 @@
   function onpressed(part: PagePart): void {
     const [, n] = /^stage-(\d+)$/.exec(part) ?? [];
     if (isLive && n) toStage(maker.shownLive.input.stages[Number(n) - 1]?.id);
+    // On the page's own step every part of it is there, so nobody is led away.
+    else if (step === 'page') void thePage?.open(part);
     else void pressed(part);
   }
 
@@ -85,6 +97,12 @@
     }
     if (to === 'about' && here) about?.focus(part === 'title' ? 'title' : 'line');
     if (to === 'path') void path?.show(Number(part.slice('stage-'.length)));
+    if (to === 'page') void thePage?.open(part);
+  }
+  async function toLook(): Promise<void> {
+    await goto(portalHref(maker.id, 'about'));
+    await tick();
+    about?.showLook();
   }
 
   async function copy(): Promise<boolean> {
@@ -133,11 +151,20 @@
       address={maker.coverAddress}
       before="{page.url.host}/journeys/"
       draws={maker.draws}
+      page={maker.shown.page}
       changeAddress={maker.changeAddress}
       copyAddress={copy}
     />
   {:else if step === 'path'}
     <ThePath bind:this={path} {maker} onsee={(n) => visitors?.go(`stage-${n}`)} />
+  {:else if step === 'page'}
+    <ThePage
+      bind:this={thePage}
+      {maker}
+      onsee={(part) => visitors?.go(part)}
+      onwrite={(part) => void pressed(part)}
+      onlook={() => void toLook()}
+    />
   {:else if step === 'price'}
     <ThePrice {maker} />
   {:else if step === 'people'}
