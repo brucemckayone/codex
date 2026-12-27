@@ -25,13 +25,6 @@ const DRAWN = [
   'routes/_creators',
   'routes/_org/[slug]/(space)',
 ];
-/** Still to be mended. A line goes out with its mend: the test fails if it is left here. */
-const WAITING = [
-  'lib/look/drawn/pages/PortalCheckout.svelte',
-  'lib/look/drawn/plans/Heart.svelte',
-  'lib/look/drawn/plans/Prices.svelte',
-  'routes/_org/[slug]/(space)/journeys/[journeySlug]/checkout/+page.svelte',
-];
 
 /** Each `<input type="radio">` as it is written. An arrow in it (`() => …`) does not end it. */
 const radiosIn = (text: string): string[] =>
@@ -61,7 +54,7 @@ it('knows a radio that is kept from one that is not', () => {
        onchange={() => (picked = one.id)}
      />
      <input type="text" checked />
-     <input type="radio" bind:group={() => id, (to) => choose(to)} {checked}>`
+     <input type="radio" bind:group={ways.id} {checked}>`
   );
   expect([bound, written, both].map((one) => kept(one ?? ''))).toEqual([
     true,
@@ -74,12 +67,6 @@ it('finds the pages that have a choice', () => {
   expect(files.length).toBeGreaterThan(8);
 });
 
-it.each(files)('keeps a choice made early: $path', ({ path, radios }) => {
-  expect(radios.every(kept)).toBe(!WAITING.includes(path));
-});
-
-it('waits for nothing that is not there', () => {
-  expect(files.map(({ path }) => path)).toEqual(
-    expect.arrayContaining(WAITING)
-  );
+it.each(files)('keeps a choice made early: $path', ({ radios }) => {
+  expect(radios.every(kept)).toBe(true);
 });

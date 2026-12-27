@@ -5,6 +5,15 @@
 
   const { by, onby }: { by: BillingInterval; onby: (by: BillingInterval) => void } = $props();
   const uid = $props.id();
+  /** For `bind:group`, which keeps the one pressed before the scripts were there (`checked` would not). */
+  const shown = {
+    get by() {
+      return by;
+    },
+    set by(way) {
+      onby(way);
+    },
+  };
   const WAYS = [
     ['month', m.drawn_mb_offer_a_month],
     ['year', m.drawn_mb_offer_a_year],
@@ -15,7 +24,7 @@
   <legend class="hid">{m.drawn_mb_offer_by()}</legend>
   {#each WAYS as [way, words] (way)}
     <label>
-      <input type="radio" name="{uid}-by" value={way} checked={by === way} onchange={() => onby(way)} />
+      <input type="radio" name="{uid}-by" value={way} bind:group={shown.by} />
       <span class="ink-under">{words()}</span>
     </label>
   {/each}
