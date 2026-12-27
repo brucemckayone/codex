@@ -66,8 +66,10 @@ export function createHeld(deps: HeldDeps) {
   const options = $derived(optionsOf(deps.plan(), deps.tiers(), say));
   const foot = $derived(footOf(deps.plan(), say));
   const cancelLine = $derived(cancelRowLine(deps.plan()));
-  /** Cancelled: it is kept first, and changed after. */
-  const locked = $derived(deps.plan().standing === 'ends');
+  /** Cancelled: it is kept first, and changed after. In dispute: not at all. */
+  const locked = $derived(
+    deps.plan().standing === 'ends' || deps.plan().disputed
+  );
 
   let open = $state<HeldPart>('');
   let busy = $state<'' | 'cancel' | 'keep' | 'stay'>('');

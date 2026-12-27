@@ -16,8 +16,17 @@
 import { subscriptionStatusGrantsAccess } from '@codex/constants';
 import type { YearSaving } from '$lib/for-you/types';
 import { yearSaving } from '$lib/for-you/yours';
-import type { CurrentSubscription, SubscriptionTier } from '$lib/types';
+import type {
+  CurrentSubscription,
+  PendingTierChange,
+  SubscriptionTier,
+} from '$lib/types';
 import { formatPrice, formatSentenceDate } from '$lib/utils/format';
+import {
+  waitingMoveBody,
+  waitingMoveKeepLabel,
+  waitingMoveTitle,
+} from '$lib/utils/plan-label';
 import * as m from '$paraglide/messages';
 
 export type Interval = 'month' | 'year';
@@ -28,6 +37,11 @@ export type Standing = 'renews' | 'ends' | 'due';
 export interface MemberPlan {
   kind: 'member';
   standing: Standing;
+  /**
+   * A payment for it is in dispute. What it opens is closed until that is
+   * settled, and the server refuses a change of plan; it can still be stopped.
+   */
+  disputed: boolean;
   tierId: string;
   tierName: string;
   interval: Interval;
@@ -39,6 +53,8 @@ export interface MemberPlan {
   periodEnd: string | null;
   /** A move to monthly billing waiting for the year's end. */
   toMonthly: { amountCents: number; effectiveAt: string } | null;
+  /** A move to another plan waiting for the renewal. */
+  toPlan: PendingTierChange | null;
   /** Monthly, with a yearly price that saves: the year's saving. */
   saving: YearSaving | null;
 }
@@ -95,6 +111,7 @@ export function planOf(read: MembershipPlanRead): MembershipPlan {
     return {
       kind: 'member',
       standing: standingOf(current),
+      disputed: !!current.disputedAt,
       tierId: current.tier.id,
       tierName: current.tier.name,
       interval,
@@ -109,6 +126,7 @@ export function planOf(read: MembershipPlanRead): MembershipPlan {
               effectiveAt: waiting.effectiveAt,
             }
           : null,
+      toPlan: waiting && waiting.kind !== 'billing' ? waiting : null,
       saving:
         interval === 'month'
           ? yearSaving(current.tier.priceMonthly, current.tier.priceAnnual)
@@ -157,10 +175,15 @@ export function headLine(plan: MembershipPlan, boughtHere: boolean): string {
   }
   const tier = plan.tierName;
   const price = priceWords(plan.priceCents, plan.interval);
+  if (plan.disputed) return m.membership_line_disputed({ tier, price });
   if (plan.standing === 'ends') {
     return m.membership_line_ends({ tier, date: dateOf(plan.periodEnd) });
   }
   if (plan.standing === 'due') return m.membership_line_due({ tier, price });
+  if (plan.toPlan) {
+    const move = waitingMoveTitle(plan.toPlan, formatSentenceDate);
+    return m.membership_line_moves({ tier, price, move });
+  }
   return m.membership_line_renews({
     tier,
     price,
@@ -177,6 +200,7 @@ export function statusLine(
   retryAt: string | null,
   say: SayPrice = formatPrice
 ): string {
+  if (plan.disputed) return m.membership_status_disputed();
   if (plan.standing === 'ends') {
     return m.membership_status_ends({ date: dateOf(plan.periodEnd) });
   }
@@ -184,6 +208,9 @@ export function statusLine(
     return retryAt
       ? m.membership_status_due({ date: dateOf(retryAt) })
       : m.membership_status_due_soon();
+  }
+  if (plan.toPlan) {
+    return `${waitingMoveTitle(plan.toPlan, formatSentenceDate)}. ${waitingMoveBody(plan.toPlan, plan.tierName, formatSentenceDate, say)}`;
   }
   if (plan.toMonthly) {
     return m.membership_status_to_monthly({
@@ -197,15 +224,15 @@ export function statusLine(
 export type FootAction = 'year' | 'stay' | 'keep';
 
 /**
- * The plan card's foot: the year's saving with Switch to yearly; Stay yearly
- * while a move to monthly waits; Keep my membership while it ends. Nothing
- * while a payment is due (no Switch to yearly then, U2).
+ * The plan card's foot: the year's saving with Switch to yearly; the way to
+ * stay (`stayWords`) while a move waits; Keep my membership while it ends.
+ * Nothing while a payment is due (no Switch to yearly then, U2) or in dispute.
  */
 export function footOf(
   plan: MemberPlan,
   say: SayPrice = formatPrice
 ): { text: string; action: FootAction } | null {
-  if (plan.standing === 'due') return null;
+  if (plan.disputed || plan.standing === 'due') return null;
   if (plan.standing === 'ends') {
     return {
       text: m.membership_foot_keep({
@@ -214,6 +241,9 @@ export function footOf(
       }),
       action: 'keep',
     };
+  }
+  if (plan.toPlan) {
+    return { text: m.membership_foot_call_off(), action: 'stay' };
   }
   if (plan.toMonthly) {
     return { text: m.membership_foot_waits(), action: 'stay' };
@@ -230,6 +260,10 @@ export function footOf(
   return null;
 }
 
+/** What calls a waiting move off: the plan they are on, or its year. */
+export const stayWords = ({ toPlan }: Pick<MemberPlan, 'toPlan'>): string =>
+  toPlan ? waitingMoveKeepLabel(toPlan) : m.membership_stay_yearly();
+
 /** The Change plan row's line. */
 export function changeRowLine(plan: MemberPlan): string {
   if (plan.interval === 'year') return m.membership_change_year();
@@ -245,7 +279,10 @@ export function changeRowLine(plan: MemberPlan): string {
  */
 export function cancelRowLine(plan: MemberPlan): string | null {
   if (plan.standing !== 'renews') return null;
-  return m.membership_cancel_row_line({ date: dateOf(plan.periodEnd) });
+  const date = dateOf(plan.periodEnd);
+  return plan.disputed
+    ? m.membership_cancel_ends({ date })
+    : m.membership_cancel_row_line({ date });
 }
 
 /** One plan the member can move to: a tier on one billing. */
@@ -321,7 +358,9 @@ export function cancelTicks(
 ): string[] {
   const date = dateOf(plan.periodEnd);
   return [
-    m.membership_cancel_tick_open({ date }),
+    plan.disputed
+      ? m.membership_cancel_tick_ends({ date })
+      : m.membership_cancel_tick_open({ date }),
     m.membership_cancel_tick_close(),
     ...(boughtTitles.length > 0
       ? [m.membership_cancel_tick_bought({ titles: andList(boughtTitles) })]

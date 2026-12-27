@@ -30,10 +30,12 @@
     would?: boolean;
     /** They have just joined: each picture opens in its turn, and how many was said above. */
     joined?: boolean;
+    /** Theirs, and closed for now: nothing says that it is open for as long as they stay. */
+    closed?: boolean;
     id: string;
   }
 
-  const { sets, tier, org, would = false, joined = false, id }: Props = $props();
+  const { sets, tier, org, would = false, joined = false, closed = false, id }: Props = $props();
 
   const SHOWN = 12;
   let all = $state(false);
@@ -80,15 +82,17 @@
       {:else if holds.portals.length + holds.pieces.length === 0}
         <p class="mb__s">{m.drawn_mb_opens_none({ tier: tier.name })}</p>
       {:else}
-        {@const lead = would || joined ? '' : memberLead(catalogue, tier.id)}
+        {@const lead = would || joined || closed ? '' : memberLead(catalogue, tier.id)}
         {@const total = holds.portals.length + holds.pieces.length}
         {@const room = all ? total : SHOWN}
         {#if lead}<p class="mb__s">{lead}</p>{/if}
-        <!-- Every one of them comes with the plan: only the other way to have it is worth saying. -->
+        <!-- Every one of them comes with the plan. The other way to have it is said only to
+             somebody without: no page sells it to a member. What the space holds of them may
+             be from before they joined, so this goes by `would`. -->
         <ul class="mb__all" id="{id}-all">
           {#each holds.portals.slice(0, room) as portal, i (portal.pageId)}
             <li style:--i={joined ? i : undefined}>
-              <PortalCard door={{ portal, mine: yours?.find((one) => one.pageId === portal.pageId) ?? null, how: keepPortal(portal, access, yours) }} />
+              <PortalCard door={{ portal, mine: yours?.find((one) => one.pageId === portal.pageId) ?? null, how: would ? keepPortal(portal, access, yours) : null }} />
             </li>
           {/each}
           {#each holds.pieces.slice(0, Math.max(0, room - holds.portals.length)) as piece, i (piece.id)}
@@ -100,7 +104,7 @@
                 {...drawn}
                 {...saidOf(mine.where, drawn)}
                 {href}
-                how={keepPiece(piece, access)}
+                how={would ? keepPiece(piece, access) : null}
                 sizes="(max-width: 47.99rem) 46vw, 20rem"
               >
                 {#snippet menu()}

@@ -397,6 +397,7 @@ export function readStanding(
             billingInterval: member.billingInterval ?? null,
             currentPeriodEnd: member.currentPeriodEnd ?? null,
             cancelAtPeriodEnd: !!member.cancelAtPeriodEnd,
+            unsettled: !!(member.disputedAt || member.pendingTierChange),
             priceMonthly: member.tier.priceMonthly,
             priceAnnual: member.tier.priceAnnual ?? null,
           }
