@@ -6,6 +6,9 @@
  * read by `requireOrgManagement` and by nothing else: a handler passes on
  * `ctx.organizationId`, and the service finds its portal in that space only.
  *
+ * Publishing one (7) is ecom-api's, `routes/portal-publish.ts`: it will set
+ * prices at the payment provider, whose key this worker is never given.
+ *
  * What each takes is in `@codex/validation`, `schemas/portals.ts`; what it
  * answers, in `@codex/shared-types`, `portals.ts`.
  */
@@ -20,10 +23,12 @@ import type {
   PortalDraftSaved,
   PortalEarnings,
   PortalMade,
+  PortalOnFront,
   PortalPeople,
   PortalPictureKept,
   PortalPiece,
   PortalRow,
+  PortalSale,
   StoredPortal,
 } from '@codex/shared-types';
 import {
@@ -39,10 +44,12 @@ import {
   portalPictureKindQuerySchema,
   portalPiecesQuerySchema,
   portalSpaceQuerySchema,
+  portalSwitchBodySchema,
   SUPPORTED_IMAGE_MIME_TYPES,
   savePortalDraftBodySchema,
 } from '@codex/validation';
 import {
+  bumpOrgContentVersion,
   bumpOrgJourneysVersion,
   multipartProcedure,
   PaginatedResult,
@@ -213,6 +220,95 @@ app.delete(
         ctx.input.query.rev,
         ctx.env.R2_PUBLIC_URL_BASE
       ),
+  })
+);
+
+/** 8. Off sale, or back on, at once. 422 with what it needs, to be put back. */
+app.put(
+  '/:portalId/sale',
+  procedure({
+    policy: {
+      auth: 'required',
+      requireOrgManagement: true,
+      rateLimit: 'api',
+    },
+    input: {
+      params: portalParamsSchema,
+      query: portalSpaceQuerySchema,
+      body: portalSwitchBodySchema,
+    },
+    handler: (ctx): Promise<PortalSale> =>
+      ctx.services.portalMaker
+        .sale(ctx.organizationId, ctx.input.params.portalId, ctx.input.body.on)
+        // Every list of the space's portals. On a failure too, as below.
+        .finally(() =>
+          bumpOrgJourneysVersion(
+            ctx.env,
+            ctx.executionCtx,
+            ctx.organizationId,
+            ctx.obs
+          )
+        ),
+  })
+);
+
+/** 9. Shown on the space's landing page, or not. */
+app.put(
+  '/:portalId/front',
+  procedure({
+    policy: {
+      auth: 'required',
+      requireOrgManagement: true,
+      rateLimit: 'api',
+    },
+    input: {
+      params: portalParamsSchema,
+      query: portalSpaceQuerySchema,
+      body: portalSwitchBodySchema,
+    },
+    handler: (ctx): Promise<PortalOnFront> =>
+      ctx.services.portalMaker
+        .onFront(
+          ctx.organizationId,
+          ctx.input.params.portalId,
+          ctx.input.body.on
+        )
+        .finally(() =>
+          bumpOrgJourneysVersion(
+            ctx.env,
+            ctx.executionCtx,
+            ctx.organizationId,
+            ctx.obs
+          )
+        ),
+  })
+);
+
+/** 12. Delete it. 409 with who has it, while anybody does. */
+app.delete(
+  '/:portalId',
+  procedure({
+    policy: {
+      auth: 'required',
+      requireOrgManagement: true,
+      rateLimit: 'api',
+    },
+    input: { params: portalParamsSchema, query: portalSpaceQuerySchema },
+    successStatus: 204,
+    handler: async (ctx): Promise<null> => {
+      await ctx.services.portalMaker
+        .remove(ctx.organizationId, ctx.input.params.portalId)
+        // Its pieces are open to others again: the space's content as well.
+        .finally(() =>
+          bumpOrgContentVersion(
+            ctx.env,
+            ctx.executionCtx,
+            ctx.organizationId,
+            ctx.obs
+          )
+        );
+      return null;
+    },
   })
 );
 

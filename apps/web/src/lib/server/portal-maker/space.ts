@@ -2,7 +2,12 @@
  * What every request of the portal maker begins with, and how it answers. In a
  * file of its own: a `.remote.ts` may export remote functions alone.
  */
-import type { PortalChangedElsewhere } from '@codex/shared-types';
+import { ERROR_CODES } from '@codex/constants';
+import type {
+  PortalChangedElsewhere,
+  PortalInUse,
+  PortalNeed,
+} from '@codex/shared-types';
 import { error } from '@sveltejs/kit';
 import { getRequestEvent } from '$app/server';
 import { ApiError } from '$lib/api/errors';
@@ -43,6 +48,10 @@ const isRefusal = (cause: unknown): cause is ApiError =>
   // Ours, for a worker that took too long.
   cause.status !== 408;
 
+/** A publish that failed, where the server is certain that nothing was done. */
+const isUndone = (cause: unknown): cause is ApiError =>
+  ApiError.isApiError(cause) && cause.code === ERROR_CODES.PORTAL_NOT_PUBLISHED;
+
 /**
  * What a worker's schema refuses has one heading for all of it ("Invalid
  * request data"), and says what is wrong in a list among its details.
@@ -59,17 +68,40 @@ export async function kept<T extends object>(
   try {
     return { ok: true, ...(await work()) };
   } catch (cause) {
-    if (isRefusal(cause)) return { ok: false, message: wordsOf(cause) };
+    if (isRefusal(cause) || isUndone(cause))
+      return { ok: false, message: wordsOf(cause) };
     throw cause;
   }
 }
 
-/** Who saved this portal since it was read here, when that is why it was refused. */
+const detailsOf = (cause: unknown, status: number) =>
+  ApiError.isApiError(cause) && cause.status === status
+    ? ((cause.details ?? {}) as Record<string, unknown>)
+    : null;
+
+/** What it still needs, when that is why it was refused. */
+export function needsOf(cause: unknown): PortalNeed[] | null {
+  const needs = detailsOf(cause, 422)?.needs;
+  return Array.isArray(needs) ? (needs as PortalNeed[]) : null;
+}
+
+/** Who has it, when that is why it was not deleted. */
+export function inUseOf(cause: unknown): PortalInUse | null {
+  const details = detailsOf(cause, 409);
+  return details?.inside ? (details as unknown as PortalInUse) : null;
+}
+
+/** What visitors have was changed since it was read here. */
+export const changedForVisitors = (cause: unknown): boolean =>
+  typeof detailsOf(cause, 412)?.liveRev === 'string';
+
+/** Who wrote this portal since it was read here, when that is why it was refused. */
 export function changedElsewhere(
   cause: unknown
 ): PortalChangedElsewhere | null {
-  if (!ApiError.isApiError(cause) || cause.status !== 412) return null;
-  const { rev, by, at } = (cause.details ??
+  const { rev, did, by, at } = (detailsOf(cause, 412) ??
     {}) as Partial<PortalChangedElsewhere>;
-  return typeof rev === 'number' ? { rev, by: by ?? null, at: at ?? '' } : null;
+  return typeof rev === 'number'
+    ? { rev, did: did ?? 'saved', by: by ?? null, at: at ?? '' }
+    : null;
 }

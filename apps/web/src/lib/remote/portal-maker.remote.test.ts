@@ -111,6 +111,7 @@ const stored = { id: PORTAL, rev: 0, draft: null, live: null, oldPage };
 interface Sent {
   method: string;
   path: string;
+  worker: 'content' | 'ecom';
   query: Record<string, string>;
   body: unknown;
 }
@@ -123,11 +124,11 @@ function answers(...all: [status: number, body: unknown][]) {
     vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
       const url = new URL(input instanceof Request ? input.url : input);
       const json = (status: number, body: unknown) =>
-        new Response(JSON.stringify(body), {
+        new Response(status === 204 ? null : JSON.stringify(body), {
           status,
           headers: { 'Content-Type': 'application/json' },
         });
-      if (!url.pathname.startsWith('/api/studio/portals'))
+      if (!/^(?:\/api)?\/studio\/portals/.test(url.pathname))
         return json(200, { data: { id: SPACE, slug: 'space', ...space } });
       const [status, body] = all[Math.min(sent.length, all.length - 1)] ?? [
         500,
@@ -135,7 +136,9 @@ function answers(...all: [status: number, body: unknown][]) {
       ];
       sent.push({
         method: init?.method ?? 'GET',
-        path: url.pathname.replace('/api/studio/portals', ''),
+        path: url.pathname.replace(/^(?:\/api)?\/studio\/portals/, ''),
+        // Publishing alone is the worker's that will set prices.
+        worker: url.pathname.startsWith('/api') ? 'content' : 'ecom',
         query: Object.fromEntries(url.searchParams),
         body:
           typeof init?.body === 'string' ? JSON.parse(init.body) : init?.body,
@@ -144,8 +147,8 @@ function answers(...all: [status: number, body: unknown][]) {
     })
   );
 }
-const refusal = (message: string, details?: unknown) => ({
-  error: { code: 'X', message, details },
+const refusal = (message: string, details?: unknown, code = 'X') => ({
+  error: { code, message, details },
 });
 
 beforeEach(() => {
@@ -193,6 +196,20 @@ describe.each([
     [200, { data: { slug: 'bone' } }],
     { method: 'PUT', path: `/${id}/address`, body: { slug: 'bone' } },
     { ok: true, slug: 'bone' },
+  ],
+  [
+    'off sale',
+    () => maker.setPortalSale({ id, on: false }),
+    [200, { data: { state: 'off', pageUp: true } }],
+    { method: 'PUT', path: `/${id}/sale`, body: { on: false } },
+    { ok: true, state: 'off', pageUp: true },
+  ],
+  [
+    'on the landing page',
+    () => maker.setPortalOnFront({ id, on: true }),
+    [200, { data: { onFront: true } }],
+    { method: 'PUT', path: `/${id}/front`, body: { on: true } },
+    { ok: true, onFront: true },
   ],
   [
     'the people',
@@ -301,17 +318,140 @@ describe('a refusal', () => {
   });
 
   it('of a save that came too late says who was first', async () => {
-    const stale = { rev: 5, by: 'Somebody', at: '2026-12-26T10:00:00.000Z' };
+    const stale = {
+      rev: 5,
+      did: 'published',
+      by: 'Somebody',
+      at: '2026-12-26T10:00:00.000Z',
+    };
     answers([412, refusal('This portal was changed somewhere else', stale)]);
     expect(
       await maker.savePortalDraft({ id, rev: 3, doc, changes: 1 })
     ).toEqual({ ok: false, stale });
+    sent = [];
+    expect(await maker.discardPortalDraft({ id, rev: 3 })).toEqual({
+      ok: false,
+      stale,
+    });
     // Any other refusal of it is as every other.
     sent = [];
     answers([409, refusal('Both are public')]);
     expect(
       await maker.savePortalDraft({ id, rev: 3, doc, changes: 1 })
     ).toEqual({ ok: false, message: 'Both are public' });
+  });
+});
+
+describe('a publish', () => {
+  const asked = { id, rev: 3, liveRev: 'm' };
+  const live = { ...stored, rev: 4, oldPage: null, live: doc, liveRev: 'n' };
+
+  it('goes to the worker that sets prices, and the portal is opened after it', async () => {
+    const notice = { people: 2, from: '2027-01-27T00:00:00.000Z' };
+    const { oldPage: _, ...shown } = live;
+    answers([200, { data: { notice } }], [200, { data: live }]);
+    expect(await maker.publishPortal(asked)).toEqual({
+      ok: true,
+      portal: { ...shown, notice, oldParts: null },
+    });
+    expect(sent).toMatchObject([
+      {
+        method: 'POST',
+        worker: 'ecom',
+        path: `/${id}/publish`,
+        query: { organizationId: SPACE },
+        body: { rev: 3, liveRev: 'm' },
+      },
+      { method: 'GET', worker: 'content', path: `/${id}` },
+    ]);
+  });
+
+  it.each<[string, [number, unknown], object]>([
+    [
+      'who was first',
+      [412, refusal('Changed', { rev: 5, did: 'saved', by: null, at: 't' })],
+      { stale: { rev: 5, did: 'saved', by: null, at: 't' } },
+    ],
+    [
+      'what is missing',
+      [422, refusal('Needs', { needs: ['name', 'plan'] })],
+      { needs: ['name', 'plan'] },
+    ],
+    [
+      'anything else, in words',
+      [409, refusal('There is nothing to publish')],
+      { message: 'There is nothing to publish' },
+    ],
+    [
+      'that it failed, where nothing was done',
+      [503, refusal('Nothing was changed.', undefined, 'PORTAL_NOT_PUBLISHED')],
+      { message: 'Nothing was changed.' },
+    ],
+  ])('that is refused says %s', async (_, answer, said) => {
+    answers(answer);
+    expect(await maker.publishPortal(asked)).toEqual({ ok: false, ...said });
+    expect(sent).toHaveLength(1);
+  });
+
+  it('over another portal than was looked at gives it back as it is now', async () => {
+    answers(
+      [412, refusal('Changed since', { liveRev: 'o' })],
+      [200, { data: { ...stored, liveRev: 'o' } }]
+    );
+    expect(await maker.publishPortal(asked)).toMatchObject({
+      ok: false,
+      reopened: { id, liveRev: 'o', live: { title: 'Bone deep' } },
+    });
+  });
+
+  it('that nobody can answer for is thrown, and never called refused', async () => {
+    for (const status of [500, 502, 503, 408]) {
+      sent = [];
+      answers([status, refusal('Down')]);
+      await expect(maker.publishPortal(asked)).rejects.toMatchObject({
+        status,
+      });
+    }
+    // It is live, and can't be opened: that isn't known here either.
+    sent = [];
+    answers([200, { data: { notice: null } }], [500, refusal('Down')]);
+    await expect(maker.publishPortal(asked)).rejects.toMatchObject({
+      status: 500,
+    });
+  });
+});
+
+describe('what is done at once', () => {
+  it('back on sale is refused with what it needs', async () => {
+    answers([422, refusal('Needs', { needs: ['payouts'] })]);
+    expect(await maker.setPortalSale({ id, on: true })).toEqual({
+      ok: false,
+      needs: ['payouts'],
+    });
+  });
+
+  it('a delete is done, or is refused with who has it', async () => {
+    answers([204, null]);
+    expect(await maker.deletePortal({ id })).toEqual({ ok: true });
+    expect(sent[0]).toMatchObject({ method: 'DELETE', path: `/${id}` });
+    const inUse = {
+      inside: { bought: 2, given: 0, monthly: 0, members: 0 },
+      payers: { monthly: 0, yearly: 0 },
+      checkout: false,
+    };
+    sent = [];
+    answers([409, refusal('Somebody has it', inUse)]);
+    expect(await maker.deletePortal({ id })).toEqual({
+      ok: false,
+      message: 'Somebody has it',
+      inUse,
+    });
+    sent = [];
+    answers([409, refusal('A copy shares it')]);
+    expect(await maker.deletePortal({ id })).toEqual({
+      ok: false,
+      message: 'A copy shares it',
+    });
   });
 });
 

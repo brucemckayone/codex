@@ -48,6 +48,7 @@ export {
   InvalidContentTypeError,
   MediaNotFoundError,
   MediaNotReadyForStreamingError,
+  PortalNotPublishedError,
   R2SigningError,
 } from './errors';
 // HLS playlist-proxy helpers (WP-14)

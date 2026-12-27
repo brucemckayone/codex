@@ -37,6 +37,7 @@ import connect from './routes/connect';
 import courseMonetisation from './routes/course-monetisation';
 import courses from './routes/courses';
 import fees from './routes/fees';
+import portalPublish from './routes/portal-publish';
 import purchases from './routes/purchases';
 import sales from './routes/sales';
 import subscriptions from './routes/subscriptions';
@@ -143,6 +144,11 @@ app.route('/courses', courses);
  * `/courses`, which is the public `auth: 'optional'` offer read.
  */
 app.route('/studio/courses', courseMonetisation);
+
+/**
+ * The portal maker's publish.
+ */
+app.route('/studio/portals', portalPublish);
 
 /**
  * Connect routes

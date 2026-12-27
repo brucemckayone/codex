@@ -5,18 +5,21 @@
  * say. A refusal is an answer, `{ ok: false, message }`, in the server's words;
  * what is thrown is a server that can't be reached. No command refreshes a
  * query: the maker holds what it wrote.
- *
- * Nothing here puts a portal on sale, takes one off, or deletes one.
  */
 import type {
   OpenPortal,
   PortalChangedElsewhere,
   PortalDoc,
   PortalDraftSaved,
+  PortalInUse,
   PortalMade,
+  PortalNeed,
+  PortalOnFront,
   PortalPeople,
   PortalPictureKept,
   PortalPiece,
+  PortalSale,
+  PublishedPortal,
 } from '@codex/shared-types';
 import {
   COVER_ENGRAVING_INKS,
@@ -33,12 +36,40 @@ import { drawnPicture, fileFromDataUrl } from '$lib/server/data-url-file';
 import { copyOf, openPortalOf } from '$lib/server/portal-maker/old-page';
 import {
   changedElsewhere,
+  changedForVisitors,
+  inUseOf,
   type Kept,
   kept,
+  needsOf,
   thisSpace,
 } from '$lib/server/portal-maker/space';
 
 type PortalDraftToSave = { rev: number; doc: PortalDoc; changes: number };
+type Late = { ok: false; stale: PortalChangedElsewhere };
+type Lacks = { ok: false; needs: PortalNeed[] };
+
+/** As `kept`, with a refusal for which there is more to say than its words. */
+async function keptOr<T extends object, R extends object>(
+  work: () => Promise<T>,
+  more: (cause: unknown) => R | null
+): Promise<Kept<T> | R> {
+  let said: R | null = null;
+  const answer = await kept(() =>
+    work().catch((cause) => {
+      said = more(cause);
+      throw cause;
+    })
+  );
+  return said ?? answer;
+}
+const late = (cause: unknown): Late | null => {
+  const stale = changedElsewhere(cause);
+  return stale && { ok: false, stale };
+};
+const lacks = (cause: unknown): Lacks | null => {
+  const needs = needsOf(cause);
+  return needs && { ok: false, needs };
+};
 
 const idSchema = z.string().uuid();
 const periodSchema = z.enum(['7d', '30d', '90d', 'all']);
@@ -109,39 +140,116 @@ export const savePortalDraft = command(
     id: idSchema,
     doc: z.custom<PortalDoc>(),
   }),
-  async ({
-    id: portal,
-    ...draft
-  }): Promise<
-    Kept<PortalDraftSaved> | { ok: false; stale: PortalChangedElsewhere }
-  > => {
+  async ({ id: portal, ...draft }): Promise<Kept<PortalDraftSaved> | Late> => {
     const { id, portals } = await thisSpace();
-    let stale: PortalChangedElsewhere | null = null;
-    const saved = await kept(() => {
+    return keptOr(async () => {
       const read = portalDocSchema.safeParse(draft.doc);
       if (!read.success)
         throw new ApiError(400, read.error.issues[0]?.message ?? 'Not saved');
       // The web's types are read without strict nulls, where zod loses which
       // fields must be there. The schema has just seen that they are.
-      return portals
-        .saveDraft(id, portal, draft as PortalDraftToSave)
-        .catch((cause) => {
-          stale = changedElsewhere(cause);
-          throw cause;
-        });
-    });
-    return stale ? { ok: false, stale } : saved;
+      return portals.saveDraft(id, portal, draft as PortalDraftToSave);
+    }, late);
   }
 );
 
 /** Throw the draft away: the portal, as people have it. */
 export const discardPortalDraft = command(
   z.object({ id: idSchema, rev: z.number().int().min(0) }),
-  async ({ id: portal, rev }): Promise<Kept<{ portal: OpenPortal }>> => {
+  async ({ id: portal, rev }): Promise<Kept<{ portal: OpenPortal }> | Late> => {
     const { id, draws, portals } = await thisSpace();
-    return kept(async () => ({
-      portal: openPortalOf(await portals.discardDraft(id, portal, rev), draws),
-    }));
+    return keptOr(
+      async () => ({
+        portal: openPortalOf(
+          await portals.discardDraft(id, portal, rev),
+          draws
+        ),
+      }),
+      late
+    );
+  }
+);
+
+// ── As a whole ──────────────────────────────────────────────────────────────
+
+/**
+ * Put the draft live. Whatever it answers but `ok: true`, nothing was
+ * published. What is thrown leaves that open, and the same asked again says.
+ * `reopened` when what visitors have was changed since `liveRev`: the portal as
+ * it is now, for its creator to look at before they publish over it.
+ */
+export const publishPortal = command(
+  z.object({
+    id: idSchema,
+    rev: z.number().int().min(0),
+    liveRev: z.string().max(64),
+  }),
+  async ({
+    id: portal,
+    ...asked
+  }): Promise<
+    | Kept<{ portal: PublishedPortal }>
+    | Late
+    | Lacks
+    | { ok: false; reopened: OpenPortal }
+  > => {
+    const { id, draws, portals } = await thisSpace();
+    const open = async () =>
+      openPortalOf(await portals.open(id, portal), draws);
+    let changed = false;
+    const answer = await keptOr(
+      async () => {
+        const { notice } = await portals.publish(id, portal, asked);
+        return { portal: { ...(await open()), notice } };
+      },
+      (cause) => {
+        changed = changedForVisitors(cause);
+        return late(cause) ?? lacks(cause);
+      }
+    );
+    return changed ? { ok: false, reopened: await open() } : answer;
+  }
+);
+
+/** Off sale, or back on. */
+export const setPortalSale = command(
+  z.object({ id: idSchema, on: z.boolean() }),
+  async ({ id: portal, on }): Promise<Kept<PortalSale> | Lacks> => {
+    const { id, portals } = await thisSpace();
+    return keptOr(() => portals.sell(id, portal, on), lacks);
+  }
+);
+
+/** On the space's landing page, or not. */
+export const setPortalOnFront = command(
+  z.object({ id: idSchema, on: z.boolean() }),
+  async ({ id: portal, on }): Promise<Kept<PortalOnFront>> => {
+    const { id, portals } = await thisSpace();
+    return kept(() => portals.showOnFront(id, portal, on));
+  }
+);
+
+/** Delete it. Refused with who has it, while anybody does. */
+export const deletePortal = command(
+  z.object({ id: idSchema }),
+  async ({
+    id: portal,
+  }): Promise<
+    Kept<object> | { ok: false; message: string; inUse: PortalInUse }
+  > => {
+    const { id, portals } = await thisSpace();
+    return keptOr(
+      async () => {
+        await portals.remove(id, portal);
+        return {};
+      },
+      (cause) => {
+        const inUse = inUseOf(cause);
+        return (
+          inUse && { ok: false, message: (cause as ApiError).message, inUse }
+        );
+      }
+    );
   }
 );
 

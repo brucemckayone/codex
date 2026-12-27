@@ -77,6 +77,9 @@ beforeEach(async () => {
     'save',
     'discard',
     'moveTo',
+    'sale',
+    'onFront',
+    'remove',
     'people',
     'spotFor',
     'kept',
@@ -254,6 +257,25 @@ const ROUTES: [
     200,
   ],
   [
+    'sale',
+    'PUT',
+    `/${PORTAL}/sale`,
+    '',
+    () => ({ on: false }),
+    [SPACE, PORTAL, false],
+    200,
+  ],
+  [
+    'onFront',
+    'PUT',
+    `/${PORTAL}/front`,
+    '',
+    () => ({ on: true }),
+    [SPACE, PORTAL, true],
+    200,
+  ],
+  ['remove', 'DELETE', `/${PORTAL}`, '', () => undefined, [SPACE, PORTAL], 204],
+  [
     'people',
     'GET',
     `/${PORTAL}/people`,
@@ -392,6 +414,52 @@ it('an address that is taken says whose it is, and cards are asked for again', a
     error: { message: '“Salt” has this address already' },
   });
   expect(await version()).not.toBe(before);
+});
+
+describe('what is done at once', () => {
+  const versions = async () => ({
+    portals: await env.CACHE_KV?.get(`cache:version:org:${SPACE}:journeys`),
+    content: await env.CACHE_KV?.get(`cache:version:org:${SPACE}:content`),
+  });
+
+  it.each([
+    ['sale', 'PUT', `/${PORTAL}/sale`, { on: true }],
+    ['onFront', 'PUT', `/${PORTAL}/front`, { on: true }],
+    ['remove', 'DELETE', `/${PORTAL}`, undefined],
+  ])('%s has every list asked for again, on a failure too', async (name, method, path, body) => {
+    for (const fails of [false, true]) {
+      if (fails)
+        spies.maker[name]?.mockRejectedValue(new ConflictError('Not so'));
+      const before = await versions();
+      const res = await send(method, at(path), { body });
+      expect(res.status).toBe(fails ? 409 : method === 'DELETE' ? 204 : 200);
+      const after = await versions();
+      expect(after.portals).not.toBe(before.portals);
+      // The pieces of a deleted one are open to others again.
+      if (name === 'remove') expect(after.content).not.toBe(before.content);
+      else expect(after.content).toBe(before.content);
+    }
+  });
+
+  it('a switch says which way', async () => {
+    for (const body of [{}, { on: 'yes' }, { on: true, off: false }]) {
+      const res = await send('PUT', at(`/${PORTAL}/sale`), { body });
+      expect(res.status).toBe(400);
+    }
+    expect(spies.maker.sale).not.toHaveBeenCalled();
+  });
+
+  it('a delete that is refused says who has it', async () => {
+    const use = {
+      inside: { bought: 2, given: 0, monthly: 1, members: 0 },
+      payers: { monthly: 1, yearly: 0 },
+      checkout: false,
+    };
+    spies.maker.remove?.mockRejectedValue(new ConflictError('In use', use));
+    const res = await send('DELETE', at(`/${PORTAL}`));
+    expect(res.status).toBe(409);
+    expect(await res.json()).toMatchObject({ error: { details: use } });
+  });
 });
 
 describe('a picture', () => {
