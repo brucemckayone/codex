@@ -83,12 +83,12 @@ describe('buildPublishedJourneysCacheType', () => {
   it('is deterministic and includes both variant dimensions', () => {
     expect(
       buildPublishedJourneysCacheType({ featured: true, limit: 4 }, undefined)
-    ).toBe('journeys:published:v2:featured:4:cdn:none');
+    ).toBe('journeys:published:v3:featured:4:cdn:none');
   });
 
   it('names the absent case explicitly rather than emitting an empty segment', () => {
     expect(buildPublishedJourneysCacheType({}, undefined)).toBe(
-      'journeys:published:v2:all:default:cdn:none'
+      'journeys:published:v3:all:default:cdn:none'
     );
   });
 
@@ -100,7 +100,7 @@ describe('buildPublishedJourneysCacheType', () => {
       buildPublishedJourneysCacheType({ featured: true, limit: 4 }, undefined)
     ).not.toBe('journeys:published:featured:4:cdn:none');
     expect(buildPublishedJourneysCacheType({}, undefined)).toMatch(
-      /^journeys:published:v2:/
+      /^journeys:published:v3:/
     );
   });
 
@@ -572,8 +572,8 @@ describe('cache type vs telemetry label', () => {
     // are the same logical read and must not be two log fields.
     expect(new Set(types).size).toBeGreaterThan(1);
     expect([...new Set(types.map(cacheStatsLabel))].sort()).toEqual([
-      'journeys:published:v2:all',
-      'journeys:published:v2:featured',
+      'journeys:published:v3:all',
+      'journeys:published:v3:featured',
     ]);
   });
 

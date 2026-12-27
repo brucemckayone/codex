@@ -13,13 +13,20 @@ import {
   creatorOf,
   type FoundPortal,
   isPageUp,
+  notToTakeIn,
   onTheTeam,
   stateOf,
 } from './find';
 import { countInside, everybodyIn, NOBODY } from './inside';
 import { needsOf } from './needs';
 import { addressOf } from './pictures';
-import { minutesOf, type NamedPiece, nameFilms, namePieces } from './pieces';
+import {
+  leftBehind,
+  minutesOf,
+  type NamedPiece,
+  nameFilms,
+  namePieces,
+} from './pieces';
 import { NEVER_SOLD_SO, plansOf } from './plan-standing';
 import { membershipsOf, type StoredCourse, storedCourses } from './stored';
 
@@ -58,9 +65,14 @@ export async function rowsOf(
   const creators = [
     ...new Set(portals.map(creatorOf).filter((id): id is string => !!id)),
   ];
-  const [pieces, films, team, paid] = await Promise.all([
+  const [pieces, films, behind, team, paid] = await Promise.all([
     namePieces(db, organizationId, documents.flatMap(piecesOf), pictureBase),
     nameFilms(db, organizationId, documents.flatMap(filmsOf)),
+    leftBehind(
+      db,
+      organizationId,
+      written.flatMap(({ next }) => piecesOf(next))
+    ),
     onTheTeam(db, organizationId, creators),
     Promise.all(
       creators.map(async (id) => [id, await creatorCanBePaid(db, id)] as const)
@@ -90,6 +102,7 @@ export async function rowsOf(
       needs: needsOf(next, {
         pieces,
         films,
+        left: notToTakeIn(portal, behind, standing),
         memberships,
         makerIsHere: team.has(creatorOf(portal) ?? ''),
         payoutsReady: paid.get(creatorOf(portal) ?? '') ?? false,

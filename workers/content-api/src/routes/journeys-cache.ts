@@ -73,8 +73,9 @@ const PUBLIC_JOURNEYS_CACHE_TTL = 7200;
  * service built them, so a field added to the card must move this on, or a
  * slot written before the deploy serves cards without it for the whole TTL.
  * v2: `includedInTierIds` and `categorySlugs` (Codex-4mxee.3.4).
+ * v3: `planPrice`.
  */
-const PUBLISHED_JOURNEYS_SHAPE_VERSION = 'v2';
+const PUBLISHED_JOURNEYS_SHAPE_VERSION = 'v3';
 
 /**
  * Builds the per-variant cache `type` suffix for the portal discovery list.

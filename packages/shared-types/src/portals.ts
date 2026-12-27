@@ -181,7 +181,9 @@ export type PortalPictureSizes = Record<string, [number, number]>;
 /**
  * What a portal still needs. `page:<field>` is something its page can't do
  * without; `gone:<id>` a piece or film it names that was deleted, or that isn't
- * this space's.
+ * this space's. `left:<id>` a piece whose own creator isn't on the space's team
+ * any more, and that this portal doesn't have on offer already: whoever buys it
+ * would pay somebody else for it.
  *
  * `plan`: its monthly or yearly price is another than the one it was sold for
  * last, and somebody pays that; or no such price can be set at all
@@ -203,7 +205,8 @@ export type PortalNeed =
   | 'payouts'
   | 'payouts_space'
   | `page:${string}`
-  | `gone:${string}`;
+  | `gone:${string}`
+  | `left:${string}`;
 
 // ── Answers ──────────────────────────────────────────────────────────────────
 
@@ -270,6 +273,11 @@ export interface PortalPieceNamed {
   portalsOnly: boolean;
   /** Deleted since. */
   gone: boolean;
+  /**
+   * Its creator isn't on the space's team any more and this portal doesn't have
+   * it on offer, so it can't be put in (`left:<id>`).
+   */
+  left: boolean;
 }
 
 /** A film that the document names. */

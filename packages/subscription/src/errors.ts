@@ -442,6 +442,16 @@ export class CourseSubscriptionPlanExistsError extends ConflictError {
   }
 }
 
+/** Whoever was about to pay reads this on the checkout page. */
+export class CoursePriceChangedError extends ConflictError {
+  constructor(courseId: string) {
+    super(
+      'What this portal costs was changed just now. Please look at it again before you pay.',
+      { courseId, code: 'COURSE_PRICE_CHANGED' }
+    );
+  }
+}
+
 export class AlreadyCourseSubscribedError extends ConflictError {
   constructor(userId: string, courseId: string) {
     super('User already has an active subscription to this course', {

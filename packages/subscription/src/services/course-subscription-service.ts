@@ -125,7 +125,7 @@ import { cancelCourseSubscriptionAtPeriodEnd } from './course-billing-wait';
 import {
   builderSetsPrices,
   builderWritesPrices,
-  stillThere,
+  stillSoldAt,
   undoPlanPrices,
 } from './course-plan-prices';
 import {
@@ -1483,7 +1483,7 @@ export class CourseSubscriptionService extends BaseService {
         stripePriceId,
         amountCents: monthly ? plan.priceMonthly : plan.priceAnnual,
       });
-      await stillThere(this.db, input.courseId);
+      await stillSoldAt(this.db, this.checkoutReservations, reserved, input);
       if (reserved.url && reserved.stripeSessionId) {
         return {
           sessionUrl: reserved.url,

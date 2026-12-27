@@ -42,6 +42,7 @@ import {
   content,
   courseEnrollments,
   courseStages,
+  courseSubscriptionPlans,
   courses,
   courseTestimonials,
   landingPages,
@@ -157,6 +158,8 @@ import {
   loadPortalTopicSlugs,
   type NextPracticeRow,
   type PickedNextPractice,
+  planOnSale,
+  planPriceOf,
 } from './journey-card-fields';
 import { onOfferOrKeptBy } from './kept-practices';
 import { pageRevision } from './page-revision';
@@ -2155,6 +2158,7 @@ export class CourseJourneyService extends BaseService {
           kicker: courses.kicker,
           lede: courses.lede,
           priceCents: courses.priceCents,
+          planMonthly: courseSubscriptionPlans.priceMonthly,
           coverImageKey: courses.coverImageKey,
           coverEngraving: courses.coverEngraving,
           world: pageWorld,
@@ -2172,6 +2176,7 @@ export class CourseJourneyService extends BaseService {
             isNull(courses.deletedAt)
           )
         )
+        .leftJoin(courseSubscriptionPlans, planOnSale())
         .where(
           and(
             eq(landingPages.organizationId, organizationId),
@@ -2219,6 +2224,7 @@ export class CourseJourneyService extends BaseService {
           courseId: r.courseId,
           courseSlug: r.courseSlug,
           priceCents: r.priceCents,
+          planPrice: planPriceOf(r.planMonthly),
           stageCount: count?.stageCount ?? 0,
           stageNames: count?.stageNames ?? [],
           practiceCount: count?.practiceCount ?? 0,

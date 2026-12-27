@@ -13,6 +13,8 @@ import type { PlanStanding } from './plan-standing';
 export interface Known {
   pieces: ReadonlyMap<string, NamedPiece>;
   films: ReadonlyMap<string, PortalFilmNamed>;
+  /** The pieces it can't take in: {@link leftBehind}. */
+  left: ReadonlySet<string>;
   memberships: readonly PortalMembership[];
   makerIsHere: boolean;
   payoutsReady: boolean;
@@ -30,6 +32,7 @@ export function needsOf(doc: PortalDoc, known: Known): PortalNeed[] {
       ...filmsOf(doc).filter((id) => known.films.get(id)?.gone === false),
     ]),
     open: new Set(pieces.filter((id) => known.pieces.get(id)?.published)),
+    left: known.left,
     // One that is hidden is sold to nobody new, so it is no way in.
     memberships: new Set(
       known.memberships.filter(({ hidden }) => !hidden).map(({ id }) => id)

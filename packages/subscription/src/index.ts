@@ -123,6 +123,7 @@ export {
   type CardFollowResult,
   followCustomerDefault,
 } from './services/plan-card-follow';
+export { PortalPlanPrices } from './services/portal-plan-prices';
 // The hourly step that tells and moves people after a price change
 // (Codex-2hxff.86)
 export {

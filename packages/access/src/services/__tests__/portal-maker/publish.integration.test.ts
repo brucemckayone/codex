@@ -13,6 +13,7 @@ import {
   courses,
   courseTestimonials,
   courseTierAccess,
+  entitlements,
   landingPages,
   mediaItems,
   organizations,
@@ -25,10 +26,18 @@ import {
   users,
 } from '@codex/database/schema';
 import type { OrphanedFileService } from '@codex/image-processing';
+import type { PurchaseService } from '@codex/purchase';
 import type { PortalDoc } from '@codex/shared-types';
-import { setupTestDatabase, teardownTestDatabase } from '@codex/test-utils';
+import {
+  createTestContentInput,
+  setupTestDatabase,
+  takeFirst,
+  teardownTestDatabase,
+} from '@codex/test-utils';
 import {
   dropPlansOf,
+  type Person,
+  type Piece,
   type PortalReadersWorld,
   portalReadersWorld,
 } from '@codex/test-utils/portal-readers-world';
@@ -43,6 +52,7 @@ import {
   vi,
 } from 'vitest';
 import { PortalNotPublishedError } from '../../../errors';
+import { ContentAccessService } from '../../ContentAccessService';
 import { CourseJourneyService } from '../../course-journey-service';
 import { onOfferOrKeptBy } from '../../kept-practices';
 import type { PlanPrices } from '../../portal-maker/plans';
@@ -1024,6 +1034,163 @@ describe('what stands in the way', () => {
       await makerIs(db, world, { status: 'inactive' });
       await makerIs(db, world, { status: 'active', role: 'admin' });
       expect((await publish(rev, id)).state).toBe('live');
+    });
+  });
+
+  describe('a piece whose own creator has left the space', () => {
+    /** What `withdrawCatalogueOnDeparture` (@codex/organization) does. */
+    const creatorLeaves = async () => {
+      await makerIs(db, world, { status: 'inactive' });
+      await db
+        .update(content)
+        .set({ status: 'archived', offSaleAt: new Date() })
+        .where(
+          and(
+            eq(content.organizationId, world.orgId),
+            eq(content.creatorId, world.person('creator')),
+            eq(content.status, 'published')
+          )
+        );
+    };
+    /** A piece of somebody who is still here. */
+    const mine = async () =>
+      takeFirst(
+        await db
+          .insert(content)
+          .values(
+            createTestContentInput(me, {
+              organizationId: world.orgId,
+              status: 'published',
+              publishedAt: new Date(),
+            })
+          )
+          .returning()
+      ).id;
+    const access = new ContentAccessService({
+      db,
+      environment: 'test',
+      r2: { generateSignedUrl: vi.fn(), getObjectText: vi.fn() },
+      contentApiBaseUrl: 'https://api.revelations.studio',
+      hlsTokenSecret: 'test-worker-shared-secret',
+      purchaseService: {
+        verifyPurchase: vi.fn(async () => false),
+      } as unknown as PurchaseService,
+    });
+
+    /** Another portal of mine, with that piece and one of mine. */
+    const withTheirs = () =>
+      mine().then((own) =>
+        maker.make(world.orgId, me, {
+          doc: plain({
+            stages: [stageOf(crypto.randomUUID(), [world.piece('paid'), own])],
+            price: { ...asSold(), monthly: null, yearly: null },
+          }),
+        })
+      );
+    const buys = (courseId: string) =>
+      db.insert(entitlements).values({
+        userId: world.person('nobody'),
+        courseId,
+        organizationId: world.orgId,
+        source: 'course_purchase',
+      });
+    const has = (person: Person, piece: Piece) =>
+      access.canView(world.person(person), world.piece(piece));
+
+    beforeEach(() => canBePaid(db, me, world.orgId));
+    afterEach(() =>
+      db
+        .delete(stripeConnectAccounts)
+        .where(eq(stripeConnectAccounts.userId, me))
+    );
+
+    it('goes on sale nowhere else: nobody pays another for it', async () => {
+      await creatorLeaves();
+      const { id, rev } = await withTheirs();
+      await expect(publish(rev, id)).rejects.toMatchObject({
+        statusCode: 422,
+        context: { needs: [`left:${world.piece('paid')}`] },
+      });
+      // Said before anybody presses, and the chooser has only what can go in.
+      const opened = await open(id);
+      const left = Object.entries(opened.pieces).filter(([, it]) => it.left);
+      expect(left.map(([piece]) => piece)).toEqual([world.piece('paid')]);
+      const { items } = await maker.pieces(
+        world.orgId,
+        { page: 1, limit: 100, unused: false },
+        PICTURES
+      );
+      expect(items.map((item) => item.id)).not.toContain(world.piece('paid'));
+      expect(items).toHaveLength(1);
+      // Left out, the rest goes on sale, and has nothing of theirs.
+      const [stage] = opened.draft?.stages ?? [];
+      const without = {
+        ...plain(opened.draft ?? {}),
+        stages: [
+          {
+            ...stageOf(stage?.id ?? ''),
+            practices: (stage?.practices ?? []).slice(1),
+          },
+        ],
+      };
+      const saved = await save(without, opened.rev, id);
+      expect((await publish(saved.rev, id)).state).toBe('live');
+      await buys(id);
+      expect(await has('nobody', 'paid')).toBe(false);
+    });
+
+    it('goes where it is still theirs to give', async () => {
+      const { id, rev } = await withTheirs();
+      expect((await publish(rev, id)).state).toBe('live');
+    });
+
+    it('stays where it was on offer, for who is in and who comes', async () => {
+      // A portal of mine that has it, before they leave.
+      const { id, rev } = await withTheirs();
+      const { draft } = await open(id);
+      await publish(rev, id);
+      await creatorLeaves();
+      const opened = await open(id);
+      expect(opened.pieces[world.piece('paid')]?.left).toBe(false);
+      const next = plain({ ...draft, title: 'Another name' });
+      const saved = await save(next, opened.rev, id);
+      expect((await publish(saved.rev, id)).state).toBe('live');
+      await buys(id);
+      expect(await has('nobody', 'paid')).toBe(true);
+    });
+
+    it('can’t be put back once it was taken out', async () => {
+      const { id, rev } = await withTheirs();
+      const { draft } = await open(id);
+      if (!draft) throw new Error('nothing was written');
+      await publish(rev, id);
+      const less = {
+        ...draft,
+        stages: draft.stages.map((it) => ({
+          ...it,
+          practices: it.practices.slice(1),
+        })),
+      };
+      const taken = await save(less, (await open(id)).rev, id);
+      await publish(taken.rev, id);
+      await creatorLeaves();
+      const back = await save(draft, (await open(id)).rev, id);
+      await expect(publish(back.rev, id)).rejects.toMatchObject({
+        context: { needs: [`left:${world.piece('paid')}`] },
+      });
+    });
+
+    it('is kept by everybody who has the first portal', async () => {
+      const before = await Promise.all([
+        has('bought', 'paid'),
+        has('member', 'paid'),
+      ]);
+      expect(before).toEqual([true, true]);
+      await creatorLeaves();
+      const { id, rev } = await withTheirs();
+      await publish(rev, id).catch(() => undefined);
+      expect(await has('bought', 'paid')).toBe(true);
+      expect(await has('monthly', 'paid')).toBe(true);
     });
   });
 

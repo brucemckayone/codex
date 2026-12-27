@@ -274,6 +274,25 @@ export class CheckoutReservations {
     return { sessionUrl: session.url, sessionId: session.id };
   }
 
+  /**
+   * End a reservation that must not be paid any more: what it was made for is
+   * sold at another price now, or not at all. Its page, where another tab made
+   * one, stops taking payment, best effort as for one that is replaced.
+   */
+  async giveUp(reserved: CheckoutSession): Promise<void> {
+    await this.db
+      .update(checkoutSessions)
+      .set({ status: CHECKOUT_SESSION_STATUS.EXPIRED })
+      .where(
+        and(
+          eq(checkoutSessions.id, reserved.id),
+          eq(checkoutSessions.status, CHECKOUT_SESSION_STATUS.OPEN)
+        )
+      );
+    if (reserved.stripeSessionId)
+      await this.expireReplaced(reserved.stripeSessionId);
+  }
+
   /** The other caller's session, once it has recorded it (up to ~3 s). */
   private async awaitConcurrent(
     reservationId: string

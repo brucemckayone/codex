@@ -101,7 +101,7 @@ const isPortalsOnly = (row: Row) =>
   closesWhenInPortal({ ...row, courseOnly: false });
 
 /** A piece with its length in seconds, for sums that are said in minutes. */
-export interface NamedPiece extends PortalPieceNamed {
+export interface NamedPiece extends Omit<PortalPieceNamed, 'left'> {
   seconds: number | null;
 }
 
@@ -215,6 +215,38 @@ export interface PieceSearch {
   limit: number;
 }
 
+/** Its creator is on the space's team now, by the rule of {@link onTheTeam}. */
+const itsCreatorIsHere = (): SQL => sql`EXISTS (
+  SELECT 1 FROM ${organizationMemberships}
+  WHERE ${organizationMemberships.organizationId} = ${content.organizationId}
+    AND ${organizationMemberships.userId} = ${content.creatorId}
+    AND ${organizationMemberships.status} = 'active'
+    AND ${inArray(organizationMemberships.role, ORGANIZATION_TEAM_ROLES)})`;
+
+/**
+ * The pieces with these ids whose own creator has left the space's team. They
+ * went off sale that day. A portal that had one on offer keeps it; no other
+ * takes it in, for whoever buys it there would pay somebody else.
+ */
+export async function leftBehind(
+  db: DatabaseClient | Tx,
+  organizationId: string,
+  ids: readonly string[]
+): Promise<ReadonlySet<string>> {
+  if (ids.length === 0) return new Set();
+  const rows = await db
+    .select({ id: content.id })
+    .from(content)
+    .where(
+      and(
+        inArray(content.id, [...new Set(ids)]),
+        eq(content.organizationId, organizationId),
+        sql`NOT ${itsCreatorIsHere()}`
+      )
+    );
+  return new Set(rows.map(({ id }) => id));
+}
+
 /** The chooser: every piece of the space, whoever made it, the newest first. */
 export async function findPieces(
   db: DatabaseClient,
@@ -225,6 +257,7 @@ export async function findPieces(
   const where = and(
     eq(content.organizationId, organizationId),
     isNull(content.deletedAt),
+    itsCreatorIsHere(),
     ...(search.q ? [ilike(content.title, `%${likeText(search.q)}%`)] : []),
     ...(search.kind ? [eq(content.contentType, search.kind)] : []),
     ...(search.unused ? [sql`NOT ${isInAPortal()}`] : [])

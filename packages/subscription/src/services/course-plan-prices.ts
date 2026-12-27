@@ -1,16 +1,23 @@
 /**
  * A portal's monthly and yearly price, beside the service that writes it: who
  * may write it, how a half-made change is undone at Stripe, and that nobody is
- * sent to pay it for a portal that was deleted just then.
+ * sent to pay one that was changed, or a portal that was deleted, just then.
  */
 import {
   type DatabaseClient,
+  type dbWs,
   isTheMakers,
   isTheMakersNow,
 } from '@codex/database';
-import { courses } from '@codex/database/schema';
+import {
+  type CheckoutSession,
+  courseSubscriptionPlans,
+  courses,
+} from '@codex/database/schema';
+import type { CheckoutReservations } from '@codex/purchase';
 import { NotFoundError, PortalInMakerError } from '@codex/service-errors';
 import { and, eq, isNull } from 'drizzle-orm';
+import { CoursePriceChangedError } from '../errors';
 import type { WaitDeps } from './course-billing-wait';
 import { platformWriteMetadata } from './pending-price-change';
 
@@ -42,22 +49,55 @@ export async function builderWritesPrices(
 }
 
 /**
- * After a checkout is reserved and before its page is made. A portal isn't
- * deleted while one is reserved (`removePortal`, @codex/access), so it is this
- * one, deleted before the reservation was written, that is looked for.
+ * After a checkout is reserved and before its page is made: whether it is still
+ * sold, at the price it was reserved at. A portal isn't deleted while one is
+ * reserved (`removePortal`, @codex/access), nor is its price made another
+ * (`atCheckoutWithTheOld`, there), so it is what was done before the
+ * reservation was written that is looked for. Whoever changes it holds the
+ * plan's row until they are done, and this waits for them.
  *
- * @throws {NotFoundError}
+ * @throws {NotFoundError} The portal was deleted
+ * @throws {CoursePriceChangedError} It is sold at another price now, or not so
  */
-export async function stillThere(
+export async function stillSoldAt(
   db: DatabaseClient,
-  courseId: string
+  reservations: Pick<CheckoutReservations, 'giveUp'>,
+  reserved: CheckoutSession,
+  { courseId }: { courseId: string }
 ): Promise<void> {
-  const [course] = await db
-    .select({ id: courses.id })
-    .from(courses)
-    .where(and(eq(courses.id, courseId), isNull(courses.deletedAt)))
-    .limit(1);
-  if (!course) throw new NotFoundError('Course not found', { courseId });
+  const now = await (db as typeof dbWs).transaction(async (tx) => {
+    const [plan] = await tx
+      .select({
+        isActive: courseSubscriptionPlans.isActive,
+        month: courseSubscriptionPlans.stripePriceMonthlyId,
+        year: courseSubscriptionPlans.stripePriceAnnualId,
+      })
+      .from(courseSubscriptionPlans)
+      .where(
+        and(
+          eq(courseSubscriptionPlans.courseId, courseId),
+          isNull(courseSubscriptionPlans.deletedAt)
+        )
+      )
+      .limit(1)
+      .for('share');
+    const [course] = await tx
+      .select({ id: courses.id })
+      .from(courses)
+      .where(and(eq(courses.id, courseId), isNull(courses.deletedAt)))
+      .limit(1);
+    if (!course) return 'gone';
+    const isSold =
+      plan?.isActive &&
+      [plan.month, plan.year].includes(reserved.stripePriceId);
+    return isSold ? 'sold' : 'changed';
+  });
+  if (now === 'sold') return;
+  // Else it would stand in the way of another price until it has run out.
+  await reservations.giveUp(reserved);
+  throw now === 'gone'
+    ? new NotFoundError('Course not found', { courseId })
+    : new CoursePriceChangedError(courseId);
 }
 
 /**

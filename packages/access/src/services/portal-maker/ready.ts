@@ -30,10 +30,16 @@ import { holdPieces, piecesHeldBy } from '../portal-gates';
 import type { Tx } from '../portal-path';
 import { filmsOf, piecesOf } from './document';
 import { changedSince, holdDraft, lockDraft, stagesAreItsOwn } from './drafts';
-import { creatorOf, type FoundPortal, onTheTeam, otherPageOf } from './find';
+import {
+  creatorOf,
+  type FoundPortal,
+  notToTakeIn,
+  onTheTeam,
+  otherPageOf,
+} from './find';
 import { needsOf } from './needs';
 import { picturesOf } from './pictures';
-import { nameFilms, namePieces } from './pieces';
+import { leftBehind, nameFilms, namePieces } from './pieces';
 import {
   atCheckoutWithTheOld,
   holdPlan,
@@ -96,6 +102,7 @@ export async function readyToPublish(
   await isAllOurs(tx, organizationId, portal.id, doc);
   const { needs, memberships } = await whatItNeeds(tx, organizationId, portal, {
     doc,
+    standing,
     plan: { ...plan, ready: plansReady },
   });
   // Said alone, once all that its creator can put right is: it passes by itself.
@@ -151,7 +158,11 @@ export async function whatItNeeds(
   tx: Tx,
   organizationId: string,
   portal: FoundPortal,
-  of: { doc: PortalDoc; plan: PlanStanding & { ready: boolean } }
+  of: {
+    doc: PortalDoc;
+    standing: Standing;
+    plan: PlanStanding & { ready: boolean };
+  }
 ): Promise<{ needs: PortalNeed[]; memberships: string[] }> {
   const { doc } = of;
   const creatorId = creatorOf(portal);
@@ -161,6 +172,11 @@ export async function whatItNeeds(
   const needs = needsOf(doc, {
     pieces,
     films,
+    left: notToTakeIn(
+      portal,
+      await leftBehind(tx, organizationId, piecesOf(doc)),
+      of.standing.live ?? of.standing.oldPage
+    ),
     memberships: known,
     // Whoever leaves waits: their place is held (`holdPortal`).
     makerIsHere:

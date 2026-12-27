@@ -14,7 +14,7 @@ import {
   organizationMemberships,
   portalDrafts,
 } from '@codex/database/schema';
-import type { PortalState } from '@codex/shared-types';
+import type { PortalDoc, PortalState } from '@codex/shared-types';
 import {
   and,
   asc,
@@ -27,6 +27,7 @@ import {
   sql,
 } from 'drizzle-orm';
 import type { Tx } from '../portal-path';
+import { piecesOf } from './document';
 
 const PAGE = {
   id: landingPages.id,
@@ -247,6 +248,20 @@ export function stateOf({ page }: Pick<FoundPortal, 'page'>): PortalState {
 export const wasOnSale = ({ page, course, own }: FoundPortal): boolean =>
   page.publishedAt !== null &&
   !(own && course?.id === page.id && course.publishedAt === null);
+
+/**
+ * Those of these pieces that it can't take in: whose creator has left, but what
+ * it has on offer already, of the path that is stored. One that was never on
+ * sale has nothing on offer, whatever it holds.
+ */
+export const notToTakeIn = (
+  portal: FoundPortal,
+  behind: ReadonlySet<string>,
+  stored: Pick<PortalDoc, 'stages'> | null
+): ReadonlySet<string> => {
+  const had = new Set(stored && wasOnSale(portal) ? piecesOf(stored) : []);
+  return new Set([...behind].filter((id) => !had.has(id)));
+};
 
 /**
  * Its address answers a visitor: on sale, or taken off sale by the maker with

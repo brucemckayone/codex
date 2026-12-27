@@ -23,13 +23,15 @@ import {
   content,
   contentCategories,
   courseStages,
+  courseSubscriptionPlans,
+  courses,
   courseTierAccess,
   mediaItems,
   practiceCompletions,
   stagePractices,
   subscriptionTiers,
 } from '@codex/database/schema';
-import type { PracticeTopic } from '@codex/shared-types';
+import type { JourneyCardView, PracticeTopic } from '@codex/shared-types';
 import { and, asc, eq, inArray, isNull } from 'drizzle-orm';
 import { onThePath } from './portal-path';
 
@@ -39,6 +41,23 @@ function push<V>(map: Map<string, V[]>, key: string, value: V): void {
   if (list) list.push(value);
   else map.set(key, [value]);
 }
+
+/** A course's own plan, while it is on sale: there is one at most. */
+export const planOnSale = () =>
+  and(
+    eq(courseSubscriptionPlans.courseId, courses.id),
+    eq(courseSubscriptionPlans.isActive, true),
+    isNull(courseSubscriptionPlans.deletedAt)
+  );
+
+/**
+ * The least it is sold for by the month or the year. A plan has both, and a
+ * year never costs less than a month (`priceFaults`), so it is the month's.
+ */
+export const planPriceOf = (
+  monthly: number | null
+): JourneyCardView['planPrice'] =>
+  monthly ? { pence: monthly, every: 'month' } : null;
 
 /**
  * The tiers that include each portal, by tier `sortOrder` (as a piece's

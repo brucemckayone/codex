@@ -90,10 +90,13 @@ async function askEverything(db: Database, world: PortalReadersWorld) {
   const { orgId, person, portal, piece, slug } = world;
 
   const anybody = {
-    'the portals on offer': await journey.listPublishedJourneys(orgId, {
-      limit: 50,
-      r2PublicUrlBase: PICTURES,
-    }),
+    // What a plan costs came to the cards later: it has a test of its own.
+    'the portals on offer': (
+      await journey.listPublishedJourneys(orgId, {
+        limit: 50,
+        r2PublicUrlBase: PICTURES,
+      })
+    ).map(({ planPrice: _, ...card }) => card),
     'the courses on offer': await journey.listPublishedCourses(orgId, PICTURES),
     'found by a practice’s name': await each(PIECES, async (name) =>
       (await journey.listPublishedJourneys(orgId, { q: `piece ${name}` })).map(

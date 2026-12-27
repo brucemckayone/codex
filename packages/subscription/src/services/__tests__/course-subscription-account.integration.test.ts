@@ -46,7 +46,7 @@ import {
   it,
   vi,
 } from 'vitest';
-import { CourseNotOnSaleError } from '../../errors';
+import { CourseNotOnSaleError, CoursePriceChangedError } from '../../errors';
 import {
   COURSE_SUBSCRIPTION_METADATA_TYPE,
   CourseSubscriptionService,
@@ -883,6 +883,100 @@ describe('course subscriptions on the account page (Codex-2hxff.52)', () => {
     );
     expect(came).toBeInstanceOf(NotFoundError);
     expect(stripe.checkout.sessions.create).not.toHaveBeenCalled();
+  });
+
+  describe('a checkout and another price at once', () => {
+    const plans = schema.courseSubscriptionPlans;
+    beforeEach(() => {
+      // The mock has no customers, and a checkout looks for the buyer first.
+      (stripe as unknown as { customers: unknown }).customers = {
+        list: vi.fn(async () => ({ data: [], has_more: false })),
+        create: vi.fn(async () => ({
+          id: `cus_${randomUUID().slice(0, 8)}`,
+          created: Math.floor(Date.now() / 1000),
+          metadata: {},
+        })),
+      };
+    });
+    type Set = Partial<typeof plans.$inferInsert>;
+    /** What comes of a checkout by the month that begins meanwhile. */
+    const beside = async (set: Set, of = 'Priced Just Then') => {
+      const me = await subscriber();
+      const target = await course(of);
+      const its = eq(plans.courseId, target.course.id);
+      const came = await meanwhile(
+        db,
+        // As a publish does it: the row held, nobody at the checkout, then written.
+        (tx) =>
+          tx.select({ id: plans.id }).from(plans).where(its).for('update'),
+        () =>
+          service.createCheckoutSession(me, {
+            courseId: target.course.id,
+            billingInterval: 'month',
+            successUrl: 'https://shop.test/yes',
+            cancelUrl: 'https://shop.test/no',
+          }),
+        (tx) => tx.update(plans).set(set).where(its)
+      );
+      const [reserved] = await db
+        .select({ status: schema.checkoutSessions.status })
+        .from(schema.checkoutSessions)
+        .where(eq(schema.checkoutSessions.courseId, target.course.id));
+      return { came, reserved };
+    };
+
+    it.each<[string, Set]>([
+      [
+        'is sold at another one now',
+        { priceMonthly: 6000, stripePriceMonthlyId: 'price_new_month' },
+      ],
+      ['is not sold so any more', { isActive: false }],
+    ])('nobody is sent to pay the old one where it %s', async (_, set) => {
+      const { came, reserved } = await beside(set);
+      expect(came).toBeInstanceOf(CoursePriceChangedError);
+      expect(stripe.checkout.sessions.create).not.toHaveBeenCalled();
+      // And it stands in nobody's way: the next publish finds nobody there.
+      expect(reserved?.status).toBe('expired');
+    });
+
+    it('they go on where only the other interval was changed', async () => {
+      const { came, reserved } = await beside({
+        priceAnnual: 60000,
+        stripePriceAnnualId: 'price_new_year',
+      });
+      expect(came).toMatchObject({ sessionUrl: expect.any(String) });
+      expect(reserved?.status).toBe('open');
+    });
+
+    it('stops the page that another tab made, once the price is gone', async () => {
+      const me = await subscriber();
+      const target = await course('Two Tabs');
+      const begin = () =>
+        service.createCheckoutSession(me, {
+          courseId: target.course.id,
+          billingInterval: 'month',
+          successUrl: 'https://shop.test/yes',
+          cancelUrl: 'https://shop.test/no',
+        });
+      const { sessionId } = await begin();
+      const came = await meanwhile(
+        db,
+        (tx) =>
+          tx
+            .select({ id: plans.id })
+            .from(plans)
+            .where(eq(plans.courseId, target.course.id))
+            .for('update'),
+        begin,
+        (tx) =>
+          tx
+            .update(plans)
+            .set({ isActive: false })
+            .where(eq(plans.courseId, target.course.id))
+      );
+      expect(came).toBeInstanceOf(CoursePriceChangedError);
+      expect(stripe.checkout.sessions.expire).toHaveBeenCalledWith(sessionId);
+    });
   });
 
   // ─── invoice.payment_failed (C4, Q5) ────────────────────────────────────

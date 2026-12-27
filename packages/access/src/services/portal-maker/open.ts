@@ -14,12 +14,13 @@ import {
   creatorOf,
   type FoundPortal,
   isPageUp,
+  notToTakeIn,
   onTheTeam,
   stateOf,
 } from './find';
 import { countInside, NOBODY } from './inside';
 import { addressesOf } from './pictures';
-import { type NamedPiece, nameFilms, namePieces } from './pieces';
+import { leftBehind, type NamedPiece, nameFilms, namePieces } from './pieces';
 import { NEVER_SOLD_SO, plansOf } from './plan-standing';
 import { namedBy, standingOf } from './standing';
 import { membershipsOf } from './stored';
@@ -70,8 +71,9 @@ export async function openPortal(
     live,
     oldPage && namedBy(oldPage),
   ].filter((doc) => doc !== null);
-  const [pieces, films, spacePayoutsOf] = await Promise.all([
+  const [pieces, behind, films, spacePayoutsOf] = await Promise.all([
     namePieces(db, organizationId, documents.flatMap(piecesOf), pictureBase),
+    leftBehind(db, organizationId, documents.flatMap(piecesOf)),
     nameFilms(db, organizationId, [
       ...documents.flatMap(filmsOf),
       ...[oldPage?.clip, oldPage?.reel].filter(
@@ -80,6 +82,7 @@ export async function openPortal(
     ]),
     whosePayouts(db, space.userId ?? null, readerId),
   ]);
+  const left = notToTakeIn(portal, behind, live ?? oldPage);
   return {
     id: portal.id,
     state: stateOf(portal),
@@ -92,7 +95,10 @@ export async function openPortal(
     live,
     pictures: addressesOf(documents, pictureBase),
     pieces: Object.fromEntries(
-      [...pieces].map(([id, piece]) => [id, withoutSeconds(piece)])
+      [...pieces].map(([id, piece]) => [
+        id,
+        { ...withoutSeconds(piece), left: left.has(id) },
+      ])
     ),
     films: {
       // The film it opens with is said to be gone when it can't be found.

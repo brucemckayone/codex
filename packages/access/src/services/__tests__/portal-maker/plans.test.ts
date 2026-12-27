@@ -1,7 +1,7 @@
 /**
- * Nobody sets a monthly or a yearly price from the portal maker yet. The one
- * that tests publish with is in the tests: nothing that is shipped has another,
- * so no setting can turn one on.
+ * Who can set a monthly or a yearly price from the portal maker: one class, made
+ * in one place, and only where the Stripe key is. The one that tests publish with
+ * is in the tests, so no setting can turn that one on.
  */
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -21,8 +21,8 @@ function* sources(folder: string): Generator<string> {
   }
 }
 
-it('nothing that is shipped can set one', () => {
-  const naming: string[] = [];
+it('is made in one place, where the key is asked for', () => {
+  const making: string[] = [];
   const giving: string[] = [];
   for (const kind of ['packages', 'workers'])
     for (const { name } of readdirSync(join(ROOT, kind), {
@@ -31,17 +31,14 @@ it('nothing that is shipped can set one', () => {
       for (const path of sources(join(ROOT, kind, name, 'src'))) {
         const text = readFileSync(path, 'utf8');
         const where = path.slice(ROOT.length);
-        if (/\bPlanPrices\b/.test(text)) naming.push(where);
+        if (/new PortalPlanPrices\(/.test(text)) making.push(where);
         if (/new PortalMakerService\(/.test(text)) giving.push(where);
       }
-  // What it would have to do, and who would ask it.
-  expect(naming.sort()).toEqual([
-    'packages/access/src/services/portal-maker/plans.ts',
-    'packages/access/src/services/portal-maker/portal-maker-service.ts',
+  const registry = 'packages/worker-utils/src/procedure/service-registry.ts';
+  expect(making).toEqual([registry]);
+  expect(giving).toEqual([registry]);
+  const text = readFileSync(join(ROOT, registry), 'utf8');
+  expect(text.match(/\bplans: [^\n]*\n[^\n]*/g)).toEqual([
+    'plans: env.STRIPE_SECRET_KEY\n            ? new PortalPlanPrices({',
   ]);
-  expect(giving).toEqual([
-    'packages/worker-utils/src/procedure/service-registry.ts',
-  ]);
-  const registry = readFileSync(join(ROOT, giving[0] ?? ''), 'utf8');
-  expect(registry.match(/\bplans: [^\n]*/g)).toEqual(['plans: null,']);
 });

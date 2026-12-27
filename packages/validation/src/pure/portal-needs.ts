@@ -16,6 +16,8 @@ export interface PortalAround {
   there: ReadonlySet<string>;
   /** Those of them that are published, so people can open them. */
   open: ReadonlySet<string>;
+  /** Those of them that can't be put in any more: {@link PortalPieceNamed.left}. */
+  left: ReadonlySet<string>;
   /**
    * The ids of the space's memberships that are sold. One it names that was
    * deleted opens nothing, and its page leaves it out.
@@ -88,7 +90,7 @@ export function priceFaults({
  * can always be taken away, and put back as it was: who pays goes on as they
  * are. Another one would have to reach them, and that isn't built.
  */
-function isHeld(
+export function isHeld(
   which: 'monthly' | 'yearly',
   next: number | null,
   { now, last, payers, ready }: PortalAround['plan']
@@ -105,8 +107,8 @@ function isHeld(
  *
  * The order is fixed, and the list says the first: that whoever made it has
  * left, which nothing here puts right; what was deleted (people inside a live
- * portal meet that hole); then in the order of the steps; then what its page
- * asks for.
+ * portal meet that hole); a piece it can't take in; then in the order of the
+ * steps; then what its page asks for.
  */
 export function portalNeeds(
   doc: PortalDoc,
@@ -120,6 +122,11 @@ export function portalNeeds(
   const needs: PortalNeed[] = [];
   if (!around.makerIsHere) needs.push('maker_left');
   for (const id of named) if (!there.has(id)) needs.push(`gone:${id}`);
+  // Whose portal can't be sold at all has nothing to put right in it: neither
+  // the pieces they left behind, nor their account below.
+  if (around.makerIsHere)
+    for (const id of named)
+      if (there.has(id) && around.left.has(id)) needs.push(`left:${id}`);
   if (!doc.title.trim()) needs.push('name');
   if (!pieces.some((id) => there.has(id) && open.has(id)))
     needs.push('practice');
@@ -133,7 +140,6 @@ export function portalNeeds(
   if (priceFaults(doc.price).length) needs.push('price');
   else if (isHeld('monthly', monthly, plan) || isHeld('yearly', yearly, plan))
     needs.push('plan');
-  // No account of somebody who has left puts anything right.
   if (sold && around.makerIsHere && !around.payoutsReady) needs.push('payouts');
   // The checkout of a plan asks for this account; that of a sale once doesn't.
   if ([monthly, yearly].some(isSet) && !around.spacePayoutsReady)
