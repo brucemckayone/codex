@@ -96,6 +96,8 @@ export interface Maker {
   readonly coverAddress: string | null;
   readonly drawn: { paper: string; dark: string } | null;
   readonly shown: ShownPortal;
+  /** Another version of the draft, as the page would have it. */
+  draw(doc: PortalDoc): ShownPortal;
   /** As visitors have it now; the draft while it was never published. */
   readonly shownLive: ShownPortal;
   readonly changes: number;
@@ -252,6 +254,7 @@ export function createMaker(
     get shown() {
       return shown;
     },
+    draw: show,
     get shownLive() {
       return shownLive;
     },

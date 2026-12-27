@@ -1,5 +1,6 @@
 /**
- * Where a name's letters stand on the page that drew it.
+ * Where a text's letters stand on the page that drew it: a portal's name, or
+ * any other of its words.
  *
  * Each page sets a name in its own way: in rows, in pieces, with breaks for a
  * wide window and others for a phone. It may add any space between the letters,
@@ -21,12 +22,19 @@ const placesIn = (text: string): number[] =>
   text.split('').flatMap((letter, at) => (SPACE.test(letter) ? [] : [at]));
 const counted = (text: string) => placesIn(text).length;
 
-function lettersOf(name: Element): Letter[] {
+/** What it stands in: one element, or several that are read one after another. */
+export type Pieces = Element | readonly Element[];
+export const listed = (pieces: Pieces): readonly Element[] =>
+  Array.isArray(pieces) ? pieces : [pieces as Element];
+
+function lettersOf(pieces: Pieces): Letter[] {
   const letters: Letter[] = [];
-  const texts = name.ownerDocument.createTreeWalker(name, 4 /* text */);
-  for (let node = texts.nextNode(); node; node = texts.nextNode()) {
-    for (const at of placesIn((node as Text).data))
-      letters.push({ node: node as Text, at });
+  for (const piece of listed(pieces)) {
+    const texts = piece.ownerDocument.createTreeWalker(piece, 4 /* text */);
+    for (let node = texts.nextNode(); node; node = texts.nextNode()) {
+      for (const at of placesIn((node as Text).data))
+        letters.push({ node: node as Text, at });
+    }
   }
   return letters;
 }
@@ -53,11 +61,11 @@ export interface Caret {
 
 /** Where the cursor stands at `index` of `typed`. Null while nothing is drawn. */
 export function caretAt(
-  name: Element,
+  pieces: Pieces,
   typed: string,
   index: number
 ): Caret | null {
-  const letters = lettersOf(name);
+  const letters = lettersOf(pieces);
   if (!letters.length) return null;
   const before = Math.min(counted(typed.slice(0, index)), letters.length);
   const spaced = index > 0 && SPACE.test(typed[index - 1] ?? '');
@@ -88,13 +96,13 @@ export function caretAt(
 
 /** The boxes round what is chosen, a box for each row it is on. */
 export function chosenIn(
-  name: Element,
+  pieces: Pieces,
   typed: string,
   from: number,
   to: number
 ): { x: number; y: number; width: number; height: number }[] {
   if (from === to) return [];
-  const letters = lettersOf(name).slice(
+  const letters = lettersOf(pieces).slice(
     counted(typed.slice(0, from)),
     counted(typed.slice(0, to))
   );
@@ -118,13 +126,13 @@ export function chosenIn(
 
 /** The place in `typed` nearest to a point on the screen. */
 export function indexNear(
-  name: Element,
+  pieces: Pieces,
   typed: string,
   x: number,
   y: number
 ): number {
   let nearest = { off: Number.POSITIVE_INFINITY, letter: -1, after: false };
-  lettersOf(name).forEach((one, letter) => {
+  lettersOf(pieces).forEach((one, letter) => {
     const box = boxOf(one);
     if (!box) return;
     const middle = (box.left + box.right) / 2;

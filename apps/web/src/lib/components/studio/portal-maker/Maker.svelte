@@ -21,6 +21,7 @@
   import { type Maker, stepOfPart } from '$lib/portal-maker/maker.svelte';
   import { cardOf } from '$lib/portal-maker/page-cards';
   import { placeAt, placesOf } from '$lib/portal-maker/page-list';
+  import { asking, wordsOn, writeWord } from '$lib/portal-maker/page-writing';
   import type { PagePart } from '$lib/portal-maker/page-talk';
   import { stageAt } from '$lib/portal-maker/path';
   import { type MakerStep, portalHref } from '$lib/portal-maker/row-words';
@@ -95,6 +96,24 @@
     const at = id ? stageAt(maker.desk.doc, id) : -1;
     if (at >= 0) void pressed(`stage-${at + 1}`);
   }
+  // ── Writing on the page, on its own step ──
+  let writing = $state<string | null>(null);
+  const visitorsPage = $derived.by(() => {
+    if (isLive) return maker.shownLive;
+    if (step !== 'page') return maker.shown;
+    const doc = $state.snapshot(maker.desk.doc) as typeof maker.desk.doc;
+    const now = writing === null ? doc : asking(doc, writing);
+    return {
+      ...(now === doc ? maker.shown : maker.draw(now)),
+      words: wordsOn(doc),
+    };
+  });
+  function onwriting(key: string | null, part: PagePart | null): void {
+    writing = key;
+    // Its boxes beside the page say the same. A phone has no room for them there.
+    if (part && wide.current) thePage?.reveal(part);
+  }
+
   function onpressed(part: PagePart): void {
     const [, n] = /^stage-(\d+)$/.exec(part) ?? [];
     if (isLive && n) toStage(maker.shownLive.input.stages[Number(n) - 1]?.id);
@@ -197,10 +216,13 @@
   {#snippet beside()}
     <PageBeside
       bind:this={visitors}
-      portal={isLive ? maker.shownLive : maker.shown}
+      portal={visitorsPage}
       place={place?.name}
       onat={came}
       {onpressed}
+      {onwriting}
+      onwrote={(key, text) =>
+        maker.desk.edit((doc) => writeWord(doc, key, text), `page.${key}`)}
     />
   {/snippet}
 </MakerFrame>

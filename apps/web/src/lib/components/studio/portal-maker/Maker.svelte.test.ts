@@ -262,6 +262,90 @@ describe('a step', () => {
   });
 });
 
+describe('writing on the page', () => {
+  const given = () => line.show.mock.lastCall?.[0];
+  const say = (message: object) => {
+    wire.hear(message);
+    flushSync();
+  };
+  const FAQ = ['', 'How long?', '', 'Alone?'];
+  const start = (step: string) => {
+    const props = show({
+      draft: {
+        ...blankPortal('Ash'),
+        page: 'through',
+        faq: FAQ.map((question) => ({ question, answer: 'Yes' })),
+      },
+    });
+    props.step = step;
+    flushSync();
+    return props;
+  };
+
+  it('is for the page’s own step, and what is sent can cross to it', () => {
+    const props = start('about');
+    expect(given().words).toBeUndefined();
+    props.step = 'page';
+    flushSync();
+    expect(given().words['faq.1.question'].text).toBe('How long?');
+    // A window takes only what can be copied.
+    expect(() => structuredClone(given())).not.toThrow();
+    props.step = 'price';
+    flushSync();
+    expect(given().words).toBeUndefined();
+  });
+
+  it('goes into the draft at its own place, and the page has it back', () => {
+    start('page');
+    say({ say: 'writing', key: 'faq.3.question', part: 'faq' });
+    say({ say: 'wrote', key: 'faq.3.question', text: 'With others?' });
+    expect(maker.desk.doc.faq.map(({ question }) => question)).toEqual([
+      '',
+      'How long?',
+      '',
+      'With others?',
+    ]);
+    expect(given().words['faq.3.question'].text).toBe('With others?');
+    // One step back is all that was typed there, not a letter.
+    say({ say: 'wrote', key: 'faq.3.question', text: 'With others, here?' });
+    maker.desk.undo();
+    flushSync();
+    expect(maker.desk.doc.faq[3]?.question).toBe('Alone?');
+  });
+
+  it('opens its boxes beside the page on a computer, and leaves a phone where it is', () => {
+    const open = () =>
+      document.querySelector('.part [aria-expanded=true]')?.textContent?.trim();
+    const media = (wide: boolean) =>
+      vi.stubGlobal('matchMedia', () => ({
+        matches: wide,
+        addEventListener: () => {},
+        removeEventListener: () => {},
+      }));
+    for (const wide of [false, true]) {
+      media(wide);
+      start('page');
+      say({ say: 'writing', key: 'faq.1.question', part: 'faq' });
+      expect(open()?.includes('Questions') ?? false).toBe(wide);
+      expect(document.activeElement).toBe(document.body);
+      if (component) unmount(component);
+      component = null;
+    }
+    vi.unstubAllGlobals();
+  });
+
+  it('keeps an emptied text’s place on the page until the cursor has left it', () => {
+    start('page');
+    const onPage = () => JSON.stringify(given().input);
+    const asked = given().words.line.ask;
+    say({ say: 'writing', key: 'line', part: 'start' });
+    expect(onPage()).toContain(asked);
+    expect(maker.desk.doc.line).toBe('');
+    say({ say: 'writing', key: null, part: null });
+    expect(onPage()).not.toContain(asked);
+  });
+});
+
 describe('the name over the page', () => {
   const over = () => document.querySelector('.beside__top p')?.textContent;
   const at = (part: string) => {

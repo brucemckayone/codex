@@ -19,6 +19,8 @@
   @prop kept       What is written here is saved, so that may be said
   @prop onat       Another part came into view
   @prop onpressed  A part of the page was pressed
+  @prop onwriting  The cursor is in one of its texts, or in none
+  @prop onwrote    One of its texts, after a letter written on the page
   @prop ontyped    The name, after a letter written on the page
   @prop ondone     Enter, in the name
 -->
@@ -44,6 +46,8 @@
     kept?: boolean;
     onat?: (part: PagePart) => void;
     onpressed?: (part: PagePart) => void;
+    onwriting?: (key: string | null, part: PagePart | null) => void;
+    onwrote?: (key: string, text: string) => void;
     ontyped?: (title: string) => void;
     ondone?: () => void;
     /** To do meanwhile, when the page doesn't open. */
@@ -58,6 +62,8 @@
     kept = true,
     onat,
     onpressed,
+    onwriting,
+    onwrote,
     ontyped,
     ondone,
     instead,
@@ -121,6 +127,8 @@
         }
         if (message.say === 'at') onat?.(message.part);
         if (message.say === 'pressed') onpressed?.(message.part);
+        if (message.say === 'writing') onwriting?.(message.key, message.part);
+        if (message.say === 'wrote') onwrote?.(message.key, message.text);
         if (message.say === 'typed') ontyped?.(message.title);
         if (message.say === 'done') ondone?.();
       }

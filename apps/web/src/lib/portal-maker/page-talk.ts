@@ -12,6 +12,7 @@
  * opened on its own, by anybody, listens to nothing.
  */
 import type { SalesInput } from '$lib/portals/sales/chapters';
+import type { PageWords } from './page-writing';
 
 const TYPE = 'codex:portal-page:v1';
 
@@ -35,6 +36,8 @@ export interface ShownPortal {
    * page itself, and every other word on it waits.
    */
   asks: string | null;
+  /** What may be written on the page, while it is the page that is worked on. */
+  words?: PageWords | null;
 }
 
 export type ToPage =
@@ -50,6 +53,10 @@ export type ToMaker =
   | { say: 'pressed'; part: PagePart }
   /** This part is in view now. */
   | { say: 'at'; part: PagePart }
+  /** The cursor is in this text, which stands in this part; or in none. */
+  | { say: 'writing'; key: string | null; part: PagePart | null }
+  /** A text, as it stands after a letter. */
+  | { say: 'wrote'; key: string; text: string }
   /** The name, as it stands after a letter. */
   | { say: 'typed'; title: string }
   /** Enter, in the name. */
@@ -64,6 +71,8 @@ const TO_MAKER: ReadonlySet<string> = new Set<ToMaker['say']>([
   'ready',
   'pressed',
   'at',
+  'writing',
+  'wrote',
   'typed',
   'done',
 ]);

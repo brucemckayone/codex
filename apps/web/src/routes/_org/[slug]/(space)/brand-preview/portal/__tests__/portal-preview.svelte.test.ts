@@ -256,3 +256,63 @@ describe('the name, written on it', () => {
     expect(box()).toBeNull();
   });
 });
+
+describe('its words, written on it', () => {
+  const box = () => document.querySelector('textarea') as HTMLTextAreaElement;
+  const words = {
+    title: {
+      text: 'Quiet water',
+      label: 'Its name',
+      ask: 'What is it called?',
+      limit: 80,
+      lines: false,
+    },
+  };
+  const down = (on: string) =>
+    document
+      .querySelector(on)
+      ?.dispatchEvent(
+        new MouseEvent('mousedown', { bubbles: true, cancelable: true })
+      );
+
+  it('a press on one writes, and is no press on its part', async () => {
+    open('through');
+    await hear({ say: 'show', portal: portal('through', { words }) });
+    maker.tell.mockClear();
+    down('h1');
+    expect(document.activeElement).toBe(box());
+    expect(maker.tell).toHaveBeenLastCalledWith({
+      say: 'writing',
+      key: 'title',
+      part: 'start',
+    });
+    expect(press('h1').defaultPrevented).toBe(true);
+    expect(maker.tell).toHaveBeenCalledTimes(1);
+    box().value = 'Quiet waters';
+    box().dispatchEvent(new Event('input', { bubbles: true }));
+    expect(maker.tell).toHaveBeenLastCalledWith({
+      say: 'wrote',
+      key: 'title',
+      text: 'Quiet waters',
+    });
+    press('p');
+    expect(maker.tell).toHaveBeenLastCalledWith({
+      say: 'pressed',
+      part: 'price',
+    });
+  });
+
+  it('starts again with a page that starts again, which had put it out of reach', async () => {
+    open('through');
+    await hear({ say: 'show', portal: portal('through', { words }) });
+    const first = box();
+    await hear({ say: 'show', portal: portal('through', { words }) });
+    expect(box()).toBe(first);
+    await hear({
+      say: 'show',
+      portal: portal('through', { words, world: 'night' }),
+    });
+    expect(box()).not.toBe(first);
+    expect(box()).not.toBeNull();
+  });
+});

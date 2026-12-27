@@ -16,9 +16,11 @@
   import { page } from '$app/state';
   import PortalSalesPage from '$lib/components/portal-page/PortalSalesPage.svelte';
   import WriteName from '$lib/components/studio/portal-maker/page/WriteName.svelte';
+  import WriteWords from '$lib/components/studio/portal-maker/page/WriteWords.svelte';
   import { resolveWorld } from '$lib/components/ui/PortalWorld';
   import { goToPart, partOf, watchParts } from '$lib/portal-maker/page-parts';
   import { type MakerLine, type ShownPortal, talkToMaker } from '$lib/portal-maker/page-talk';
+  import { wordUnder } from '$lib/portal-maker/page-writing';
   import { type SalesInput, salesPageOf } from '$lib/portals/sales/chapters';
   import type { PageData } from './$types';
 
@@ -27,8 +29,8 @@
   let shown = $state.raw<ShownPortal | null>(null);
   /** The name while it is written here: the maker hears it, and need not send it back. */
   let typed = $state<string | null>(null);
-  /** The page is there, so what lies over it may come. */
-  let there = $state(false);
+  /** The page that has taken the window. */
+  let taken = $state<string | null>(null);
   let maker: MakerLine | null = null;
   let name: ReturnType<typeof WriteName> | undefined = $state();
 
@@ -40,6 +42,17 @@
     }
   );
   const drawn = $derived(data.drawn);
+  /** A page is drawn in one light from its start, so another light is a new start. */
+  const start = $derived(`${drawn?.id ?? ''} ${shown?.world ?? ''}`);
+  /**
+   * The page is there, so what lies over it may come. As it takes the window it
+   * puts what is beside it out of reach, so with each new one that starts again.
+   */
+  const there = $derived(!!shown && taken === start);
+  $effect(() => {
+    const now = start;
+    if (shown) void onPage(() => (taken = now));
+  });
   const sales = $derived(input && !drawn ? salesPageOf(input) : null);
   const picture = $derived(shown?.guidePicture ?? null);
   const sellPreview = $derived(
@@ -69,8 +82,6 @@
             keepFocus: true,
             noScroll: true,
           });
-        // After the page has taken the window: it puts what is beside it out of reach.
-        void onPage(() => (there = true));
       }
       if (message.say === 'go') void onPage(() => goToPart(document, message.part));
       if (message.say === 'write') void onPage(() => void tick().then(() => name?.write()));
@@ -91,6 +102,12 @@
   const PLAYS = 'button, summary, video, audio, input, label, select, textarea';
   function onclickcapture(event: MouseEvent): void {
     if (!maker || shown?.asks || !(event.target instanceof Element)) return;
+    // The cursor went there as it was pressed. What it stands in does nothing.
+    if (shown?.words && wordUnder(event.target, shown.words)) {
+      event.preventDefault();
+      event.stopPropagation();
+      return;
+    }
     const link = event.target.closest('a[href]');
     if (link?.getAttribute('href')?.startsWith('#')) return;
     if (link) {
@@ -110,8 +127,7 @@
 {#if input && drawn}
   <!-- Named here: `<drawn.Shell>` on a `$derived` draws nothing on the server. -->
   {@const DrawnShell = drawn.Shell}
-  <!-- A page is drawn in one light from its start, so another light is a new start. -->
-  {#key `${drawn.id} ${shown?.world}`}
+  {#key start}
     <DrawnShell
       {drawn}
       {input}
@@ -147,5 +163,11 @@
       maker?.tell({ say: 'typed', title: next });
     }}
     ondone={() => maker?.tell({ say: 'done' })}
+  />
+{:else if there && shown?.words}
+  <WriteWords
+    words={shown.words}
+    onwriting={(key, on) => maker?.tell({ say: 'writing', key, part: on && partOf(on) })}
+    onwrote={(key, text) => maker?.tell({ say: 'wrote', key, text })}
   />
 {/if}

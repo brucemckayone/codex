@@ -24,7 +24,10 @@ import { freshStage } from '$lib/portal-maker/path';
 import HowItLooks from './HowItLooks.svelte';
 import ThePage from './ThePage.svelte';
 
-type Step = ReturnType<typeof mount> & { open(part: string): Promise<void> };
+type Step = ReturnType<typeof mount> & {
+  open(part: string): Promise<void>;
+  reveal(part: string): void;
+};
 let component: Step | null = null;
 let maker: Maker | null = null;
 let portal = 0;
@@ -229,6 +232,19 @@ describe('the parts of the page', () => {
     flushSync();
     expect(document.activeElement).toBe(box('Who it is for'));
     await component?.open('whole');
+    expect(labels()).toEqual(['Who it is for']);
+  });
+
+  it('open where a text is written on the page itself, and the cursor stays there', async () => {
+    show();
+    const before = document.activeElement;
+    component?.reveal('after');
+    await settle();
+    expect(labels()).toEqual(['Who it is for']);
+    expect(document.activeElement).toBe(before);
+    // A part nobody writes closes nothing.
+    component?.reveal('whole');
+    await settle();
     expect(labels()).toEqual(['Who it is for']);
   });
 });

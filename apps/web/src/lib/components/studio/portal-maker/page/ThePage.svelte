@@ -69,6 +69,11 @@
     root?.querySelector<HTMLElement>('[data-words] :is(textarea, button)')?.focus();
   }
 
+  /** A text is being written on the page there: its boxes, and the cursor stays. */
+  export function reveal(part: PagePart): void {
+    openId = placeAt(places, part)?.id ?? openId;
+  }
+
   function turn(place: PagePlace, on: boolean): void {
     maker.desk.edit((d) => letOn(d, card, place.id, on));
     onsee(on ? place.id : 'start');
