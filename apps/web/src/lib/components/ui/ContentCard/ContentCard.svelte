@@ -301,8 +301,9 @@
   );
   const purchased = $derived(saidPurchased || has === 'bought');
   const included = $derived(saidIncluded || has === 'open');
-  const price = $derived(has === 'unknown' ? null : itsPrice);
-  const contentAccessType = $derived(has === 'unknown' ? null : itsAccessType);
+  const quiet = $derived(has === 'unknown' || has === 'theirs');
+  const price = $derived(quiet ? null : itsPrice);
+  const contentAccessType = $derived(quiet ? null : itsAccessType);
 
   // The org's card style (Codex-7104r, plan D4). Today is this component's
   // own markup, below, untouched; any other style draws the same props as

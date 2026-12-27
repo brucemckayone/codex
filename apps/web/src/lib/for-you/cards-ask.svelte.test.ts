@@ -15,6 +15,8 @@ import {
 vi.mock('$app/environment', () => ({ browser: true, dev: true }));
 const remote = vi.hoisted(() => ({ readOrgSetsNow: vi.fn() }));
 vi.mock('$lib/remote/org-sets.remote', () => remote);
+const asking = vi.hoisted(() => ({ readMayOpenNow: vi.fn() }));
+vi.mock('$lib/remote/held.remote', () => asking);
 
 import { _resetOrgCopyForTest, orgCopy } from '$lib/org-copy/org-copy.svelte';
 import type { OrgSets } from '$lib/org-copy/sets';
@@ -86,7 +88,10 @@ function take({ access = NOBODY, yours = [], holds = true }: Read = {}) {
 }
 
 let app: ReturnType<typeof mount> | null = null;
-beforeEach(() => _resetOrgCopyForTest());
+beforeEach(() => {
+  _resetOrgCopyForTest();
+  asking.readMayOpenNow.mockReset();
+});
 afterEach(async () => {
   if (app) await unmount(app);
   app = null;
@@ -208,6 +213,41 @@ describe('a card with a price', () => {
     await settled();
     expect(held().map(({ is, seen }) => ({ is, seen }))).toEqual(
       lines.map((is) => ({ is, seen: true }))
+    );
+  });
+});
+
+// The creators' own address: no sets come there, so the card asks, once.
+describe('a piece’s card outside any space', () => {
+  const openThere = (signedIn: boolean) => {
+    app = mount(Cards, {
+      target: document.body,
+      props: { signedIn, portal: PORTAL as never, piece: PIECE },
+    });
+    flushSync();
+  };
+
+  it('a visitor sees its price at once, and nothing is asked', async () => {
+    openThere(false);
+    expect(seen()).toEqual(ASKS);
+    expect(await settled()).toEqual(ASKS);
+    expect(asking.readMayOpenNow).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['it is not theirs', () => Promise.resolve([false]), '£12.00'],
+    ['it is theirs', () => Promise.resolve([true]), undefined],
+    ['it could not be read', () => Promise.resolve([null]), undefined],
+    ['nobody answers', () => Promise.reject(new Error('gone')), undefined],
+  ])('signed in, and %s: said once that is known, and asked once', async (_, answer, says) => {
+    asking.readMayOpenNow.mockImplementation(answer);
+    openThere(true);
+    expect(seen().piece).toBeUndefined();
+    expect((await settled()).piece).toBe(says);
+    expect(asking.readMayOpenNow.mock.calls).toEqual([[['film']]]);
+    // It still leads to the piece.
+    expect(document.querySelector('#piece a[href="/content/film"]')).not.toBe(
+      null
     );
   });
 });

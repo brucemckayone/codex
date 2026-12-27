@@ -5,19 +5,23 @@
   import JourneyCard from '$lib/components/journeys/JourneyCard.svelte';
   import { ContentCard } from '$lib/components/ui/ContentCard';
   import type { JourneyCardView } from '$lib/page-builder';
-  import { provideHeld } from '../held.svelte';
+  import { provideHeld, provideHeldByAsking } from '../held.svelte';
 
   interface Props {
     /** Left out: a page outside any space. */
     inside?: boolean;
+    /** The creators' own address: whether somebody is signed in there. */
+    signedIn?: boolean;
     portal: JourneyCardView;
     piece: { id: string; title: string; priceCents: number };
     style?: CardStyle;
   }
 
-  const { inside, portal, piece, style = DEFAULT_CARD_STYLE }: Props = $props();
+  const { inside, signedIn, portal, piece, style = DEFAULT_CARD_STYLE }: Props = $props();
   // svelte-ignore state_referenced_locally
   if (inside !== undefined) provideHeld({ inside: () => inside === true, orgId: () => 'org-1' });
+  // svelte-ignore state_referenced_locally
+  if (signedIn !== undefined) provideHeldByAsking(() => signedIn === true);
   // svelte-ignore state_referenced_locally
   setCardStyleContext({ style, vars: {} });
 </script>

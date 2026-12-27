@@ -1748,6 +1748,14 @@ export function createServerApi(
           `/api/access/content/${contentId}/can-view`
         ).then((r) => r.canView),
 
+      /** Which of these pieces (24 at most) the signed-in person may open. */
+      canViewEach: (contentIds: readonly string[]) =>
+        request<{ canView: string[] }>(
+          'access',
+          '/api/access/content/can-view',
+          { method: 'POST', body: JSON.stringify({ contentIds }) }
+        ).then((r) => r.canView),
+
       /** Resolve a course summary by its org-scoped slug (null if none). */
       courseBySlug: (organizationId: string, slug: string) =>
         request<JourneyCourseSummary | null>(
