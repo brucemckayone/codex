@@ -278,11 +278,58 @@ describe('words with no box of their own', () => {
       ])
     );
     expect(doc.oldWords).toEqual(
-      ['Begin whenever you like', 'Ten slow nights', 'Printable workbook'].map(
-        (text) => ({ part: 'pricing', title: false, text })
-      )
+      [
+        ['button', 'Join'],
+        ['button', 'Begin whenever you like'],
+        ['pricing', 'Ten slow nights'],
+        ['pricing', 'Printable workbook'],
+      ].map(([part, text]) => ({ part, title: false, text }))
     );
     expect(doc.payWords.note).toBe('');
+  });
+
+  it.each(
+    both
+  )('are those on buttons and beside them, each once, from %s', (_, read) => {
+    const doc = read(
+      page([
+        section('hero', {
+          body: 'Ten nights.',
+          ctaLabel: 'Come in',
+          note: 'No hurry.',
+          secondaryLabel: 'Look inside',
+          secondaryHref: '#curriculum',
+          watchLabel: 'See a night',
+        }),
+        section('text', { body: 'Come in', ctaLabel: 'Come in' }),
+        section('faq', {
+          contactLabel: 'Write to me',
+          contactHref: 'mailto:hello@example.com',
+          note: 'No hurry.',
+        }),
+        section('button', { ctaLabel: 'To the river' }, false),
+      ])
+    );
+    expect(doc.oldWords.map(({ part, text }) => [part, text])).toEqual([
+      ['button', 'Come in'],
+      ['button', 'No hurry.'],
+      ['button', 'Look inside'],
+      ['button', 'See a night'],
+      // Said in the page's own text as well, which is another thing.
+      ['text', 'Come in'],
+      ['button', 'Write to me'],
+      ['button', 'To the river'],
+    ]);
+  });
+
+  it.each(
+    both
+  )('are none that an older page began with, from %s', (_, read) => {
+    const began = [
+      section('hero', { button: 'Get started' }),
+      section('invite', { button: 'Begin', risk: 'Cancel anytime' }),
+    ];
+    expect(read(page(began)).oldWords).toEqual([]);
   });
 
   it.each(both)('are those of an unfinished item, from %s', (_, read) => {
@@ -420,6 +467,13 @@ describe('the words for the ways to pay', () => {
     );
     expect(best(['subscription-annual'], once)).toBe('subscription-annual');
     expect(best([])).toBeNull();
+  });
+
+  it('leave a button its words where the note begins with them', () => {
+    const invite = { button: 'Start', priceNote: 'Start whenever you like' };
+    const doc = today(page([section('invite', invite)], priced));
+    expect(doc.payWords.note).toBe('Start whenever you like');
+    expect(old(doc)).toEqual(['Start']);
   });
 
   it('have an older page’s note, and what it said above a price', () => {
@@ -646,33 +700,23 @@ describe('its pictures and films', () => {
 
 // ── Nothing is lost, and all of it can be saved ─────────────────────────────
 
-/** No visitor sees these. The note beside the price they do, at the checkout. */
-const NOT_KEPT = new Set([
-  'ctaLabel',
-  'note',
-  'secondaryLabel',
-  'watchLabel',
-  'contactLabel',
-]);
 let word = 0;
 /** Every text a section can hold, each a word of its own, as long as may be. */
 function filled(type: string, fields: readonly BlockField[], long: boolean) {
   const words: string[] = [];
-  const say = (max = 60, keep = true) => {
+  const say = (max = 60) => {
     word += 1;
     const own = `w${word}x`;
-    if (keep) words.push(own);
+    words.push(own);
     return long ? own.padEnd(max, ' lorem ipsum').slice(0, max).trim() : own;
   };
   const props: Record<string, unknown> = {};
   for (const field of fields) {
-    const keep =
-      !NOT_KEPT.has(field.key) || (type === 'pricing' && field.key === 'note');
     const many = field.maxItems ?? 6;
     if (field.control === 'text' || field.control === 'textarea')
-      props[field.key] = say(field.maxLength, keep);
+      props[field.key] = say(field.maxLength);
     else if (field.control === 'list')
-      props[field.key] = Array.from({ length: many }, () => say(60, keep));
+      props[field.key] = Array.from({ length: many }, () => say());
     else if (field.control === 'items')
       props[field.key] = Array.from({ length: many }, () =>
         Object.fromEntries(
@@ -680,12 +724,11 @@ function filled(type: string, fields: readonly BlockField[], long: boolean) {
             // An item can want a picture, or a number, to be one at all.
             if (item.control === 'image') return [[item.key, { key: 'k' }]];
             if (item.control === 'offer') return [[item.key, 'purchase']];
-            if (item.control === 'list')
-              return [[item.key, [say(60, keep), say(60, keep)]]];
+            if (item.control === 'list') return [[item.key, [say(), say()]]];
             if (item.key === 'figure' || item.key === 'value')
               return [[item.key, '12']];
             return item.control === 'text' || item.control === 'textarea'
-              ? [[item.key, say(item.maxLength, keep)]]
+              ? [[item.key, say(item.maxLength)]]
               : [];
           })
         )

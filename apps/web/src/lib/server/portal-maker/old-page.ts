@@ -9,9 +9,10 @@
  * Every word is in one of two places. What the maker has a box for is there,
  * with its part left off where the creator had hidden it. All else of theirs is
  * in `oldWords`: titles of their own, parts no page shows, a second section of
- * a kind, half a question. Left behind are the
- * words on buttons and the notes beside them, which no page has shown since the
- * sales page changed, and our own starter sentences where no box holds them.
+ * a kind, half a question, what stood on a button. Left behind, and on no page
+ * today, are the links of those buttons, the name a section had in the studio,
+ * the pictures of sections with what they show, and our own starter sentences
+ * where no box holds them.
  */
 import type {
   JourneyTestimonialView,
@@ -56,20 +57,18 @@ import { payWordsOf } from './pay-words';
 const LARGE = 140;
 
 /**
- * On buttons and beside them: no page shows them, and the maker has none. But
- * the note beside the price is kept: the checkout says it for an older page.
+ * On buttons and beside them. No page has shown these since the sales page
+ * changed, so they are old words of a part of their own: whoever says what
+ * visitors will miss can leave that part out.
  */
 const ON_BUTTONS: ReadonlySet<string> = new Set([
   'ctaLabel',
   'note',
   'secondaryLabel',
-  'secondaryHref',
   'watchLabel',
   'contactLabel',
-  'contactHref',
 ]);
-const isOnButtons = (type: string, key: string) =>
-  ON_BUTTONS.has(key) && !(type === 'pricing' && key === 'note');
+const BUTTON = 'button';
 const TITLES: ReadonlySet<string> = new Set(['eyebrow', 'heading']);
 
 const isShown = (section: KitSection) => section.enabled !== false;
@@ -330,6 +329,10 @@ export function documentOfOldPage(
   doc.ours = [...new Set(maybeOurs)].filter((sentence) =>
     inBoxes.has(sentence)
   );
+  // Said beside the price still, so it is no old word. Today's page has a long
+  // one cut short.
+  const beside = pricingDefinition.coerce({ note: payWords.note }).note;
+  const onButtons = new Set<string>();
   doc.oldWords = sections
     .flatMap((section) => [
       ...oldWordsOf(section, placed.get(section) ?? [], old.title),
@@ -337,11 +340,13 @@ export function documentOfOldPage(
         ? left.map((text) => ({ part: 'pricing', title: false, text }))
         : []),
     ])
-    // Said beside the price still, so it is no old word. Today's page has a
-    // long one cut short.
-    .filter(
-      ({ part, text }) => part !== 'pricing' || !payWords.note.startsWith(text)
-    );
+    .filter(({ part, text }) => {
+      if (part !== BUTTON) return true;
+      // One button is often repeated all down a page.
+      const again = onButtons.has(text);
+      onButtons.add(text);
+      return !again && text !== beside;
+    });
   // What the course says for itself, where its page says something else.
   const known = new Set(doc.oldWords.map(({ text }) => text));
   known.add(old.title.trim());
@@ -444,11 +449,14 @@ function oldWordsOf(
   const words: PortalOldWords[] = [];
   const keep = (key: string, value: string) => {
     if (value && value !== title.trim())
-      words.push({ part: section.type, title: TITLES.has(key), text: value });
+      words.push({
+        part: ON_BUTTONS.has(key) ? BUTTON : section.type,
+        title: TITLES.has(key),
+        text: value,
+      });
   };
   for (const field of definition.fields) {
     const { key } = field;
-    if (isOnButtons(section.type, key)) continue;
     const hasBox = placed.includes(key);
     // Read from the page as it was stored, which says what became of each.
     if (hasBox && key === 'offers') continue;
