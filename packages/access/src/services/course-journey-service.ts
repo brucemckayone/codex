@@ -176,6 +176,7 @@ import {
   builderWrites,
   draftStaysWithItsPage,
 } from './portal-maker/drafts';
+import { PUBLISHED } from './portal-maker/published';
 import { guideIsOff, visitorPortalOf } from './portal-maker/visitor';
 import { onThePath, pageAnswers, portalsOffering } from './portal-path';
 import {
@@ -952,6 +953,9 @@ export class CourseJourneyService extends BaseService {
       //    SAME org as the page (guards a cross-org subjectId).
       const [courseRow] = await this.db
         .select({
+          // Of one published from the maker. It comes with this row, so that a
+          // portal that is still today's builder's asks for nothing more.
+          ...PUBLISHED,
           id: courses.id,
           slug: courses.slug,
           title: courses.title,
@@ -987,8 +991,9 @@ export class CourseJourneyService extends BaseService {
       // 3. Curriculum + social proof (bounded, parallel).
       const [stages, testimonials, maker] = await Promise.all([
         this.loadPublicStages(courseRow.id, r2PublicUrlBase),
-        this.loadTestimonials(courseRow.id),
-        visitorPortalOf(this.db, organizationId, courseRow.id, r2PublicUrlBase),
+        // Its old page's: one published from the maker has its own.
+        courseRow.words ? [] : this.loadTestimonials(courseRow.id),
+        visitorPortalOf(this.db, organizationId, courseRow, r2PublicUrlBase),
       ]);
 
       const practiceCount = stages.reduce(
@@ -1073,7 +1078,7 @@ export class CourseJourneyService extends BaseService {
           filmsAttached: resolveFilmsAttached(courseRow, r2PublicUrlBase),
         },
         stages,
-        testimonials: maker ? [] : testimonials,
+        testimonials,
         // The SAME base every still on this envelope already resolved
         // against, echoed onto the envelope (contract amendment A3) so a
         // page-kit block can resolve its own `ImageRef`s without the web
@@ -1139,6 +1144,9 @@ export class CourseJourneyService extends BaseService {
       // The subject course — ANY status, org-scoped (guards a cross-org subjectId).
       const [courseRow] = await this.db
         .select({
+          // Of one published from the maker. It comes with this row, so that a
+          // portal that is still today's builder's asks for nothing more.
+          ...PUBLISHED,
           id: courses.id,
           slug: courses.slug,
           title: courses.title,
@@ -1169,8 +1177,9 @@ export class CourseJourneyService extends BaseService {
 
       const [stages, testimonials, maker] = await Promise.all([
         this.loadPublicStages(courseRow.id, r2PublicUrlBase),
-        this.loadTestimonials(courseRow.id),
-        visitorPortalOf(this.db, organizationId, courseRow.id, r2PublicUrlBase),
+        // Its old page's: one published from the maker has its own.
+        courseRow.words ? [] : this.loadTestimonials(courseRow.id),
+        visitorPortalOf(this.db, organizationId, courseRow, r2PublicUrlBase),
       ]);
 
       const practiceCount = stages.reduce(
@@ -1242,7 +1251,7 @@ export class CourseJourneyService extends BaseService {
           filmsAttached: resolveFilmsAttached(courseRow, r2PublicUrlBase),
         },
         stages,
-        testimonials: maker ? [] : testimonials,
+        testimonials,
         mediaBaseUrl: r2PublicUrlBase ?? null,
       };
     } catch (error) {

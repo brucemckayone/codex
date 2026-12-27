@@ -27,6 +27,57 @@ export interface StoredCourse {
   price: PortalDocPrice;
 }
 
+/** The ways to have each of these courses that aren't in its own row. */
+export async function plansAndMemberships(
+  db: DatabaseClient | Tx,
+  ids: readonly string[]
+): Promise<Map<string, Omit<PortalDocPrice, 'once'>>> {
+  const [planRows, tierRows] = await Promise.all([
+    db
+      .select({
+        courseId: courseSubscriptionPlans.courseId,
+        monthly: courseSubscriptionPlans.priceMonthly,
+        yearly: courseSubscriptionPlans.priceAnnual,
+      })
+      .from(courseSubscriptionPlans)
+      .where(
+        and(
+          inArray(courseSubscriptionPlans.courseId, [...ids]),
+          eq(courseSubscriptionPlans.isActive, true),
+          isNull(courseSubscriptionPlans.deletedAt)
+        )
+      ),
+    db
+      .select({
+        courseId: courseTierAccess.courseId,
+        tierId: courseTierAccess.tierId,
+      })
+      .from(courseTierAccess)
+      .innerJoin(
+        subscriptionTiers,
+        and(
+          eq(subscriptionTiers.id, courseTierAccess.tierId),
+          isNull(subscriptionTiers.deletedAt)
+        )
+      )
+      .where(
+        and(
+          inArray(courseTierAccess.courseId, [...ids]),
+          isNull(courseTierAccess.removedAt)
+        )
+      )
+      .orderBy(asc(subscriptionTiers.sortOrder)),
+  ]);
+  const ways = new Map<string, Omit<PortalDocPrice, 'once'>>(
+    ids.map((id) => [id, { monthly: null, yearly: null, memberships: [] }])
+  );
+  for (const { courseId, ...plan } of planRows)
+    Object.assign(ways.get(courseId) ?? {}, plan);
+  for (const { courseId, tierId } of tierRows)
+    ways.get(courseId)?.memberships.push(tierId);
+  return ways;
+}
+
 /** The path and the price of each of these courses, as they are stored now. */
 export async function storedCourses(
   db: DatabaseClient | Tx,
@@ -34,84 +85,47 @@ export async function storedCourses(
 ): Promise<Map<string, StoredCourse>> {
   const ids = [...new Set(courseIds)];
   if (ids.length === 0) return new Map();
-  const [stageRows, practiceRows, onceRows, planRows, tierRows] =
-    await Promise.all([
-      db
-        .select({
-          id: courseStages.id,
-          courseId: courseStages.courseId,
-          name: courseStages.name,
-          gloss: courseStages.gloss,
-          about: courseStages.about,
-          pictureKey: courseStages.pictureKey,
-        })
-        .from(courseStages)
-        .where(and(inArray(courseStages.courseId, ids), stageOnOffer()))
-        .orderBy(asc(courseStages.sortOrder)),
-      db
-        .select({
-          stageId: stagePractices.stageId,
-          content: stagePractices.contentId,
-          tryIt: stagePractices.tryIt,
-        })
-        .from(stagePractices)
-        .innerJoin(
-          courseStages,
-          and(
-            eq(courseStages.id, stagePractices.stageId),
-            inArray(courseStages.courseId, ids),
-            stageOnOffer()
-          )
+  const [stageRows, practiceRows, onceRows, ways] = await Promise.all([
+    db
+      .select({
+        id: courseStages.id,
+        courseId: courseStages.courseId,
+        name: courseStages.name,
+        gloss: courseStages.gloss,
+        about: courseStages.about,
+        pictureKey: courseStages.pictureKey,
+      })
+      .from(courseStages)
+      .where(and(inArray(courseStages.courseId, ids), stageOnOffer()))
+      .orderBy(asc(courseStages.sortOrder)),
+    db
+      .select({
+        stageId: stagePractices.stageId,
+        content: stagePractices.contentId,
+        tryIt: stagePractices.tryIt,
+      })
+      .from(stagePractices)
+      .innerJoin(
+        courseStages,
+        and(
+          eq(courseStages.id, stagePractices.stageId),
+          inArray(courseStages.courseId, ids),
+          stageOnOffer()
         )
-        // A deleted piece has left the path already, for everybody.
-        .innerJoin(
-          content,
-          and(
-            eq(content.id, stagePractices.contentId),
-            isNull(content.deletedAt)
-          )
-        )
-        .where(practiceOnOffer())
-        .orderBy(asc(stagePractices.sortOrder)),
-      db
-        .select({ id: courses.id, once: courses.priceCents })
-        .from(courses)
-        .where(inArray(courses.id, ids)),
-      db
-        .select({
-          courseId: courseSubscriptionPlans.courseId,
-          monthly: courseSubscriptionPlans.priceMonthly,
-          yearly: courseSubscriptionPlans.priceAnnual,
-        })
-        .from(courseSubscriptionPlans)
-        .where(
-          and(
-            inArray(courseSubscriptionPlans.courseId, ids),
-            eq(courseSubscriptionPlans.isActive, true),
-            isNull(courseSubscriptionPlans.deletedAt)
-          )
-        ),
-      db
-        .select({
-          courseId: courseTierAccess.courseId,
-          tierId: courseTierAccess.tierId,
-        })
-        .from(courseTierAccess)
-        .innerJoin(
-          subscriptionTiers,
-          and(
-            eq(subscriptionTiers.id, courseTierAccess.tierId),
-            isNull(subscriptionTiers.deletedAt)
-          )
-        )
-        .where(
-          and(
-            inArray(courseTierAccess.courseId, ids),
-            isNull(courseTierAccess.removedAt)
-          )
-        )
-        .orderBy(asc(subscriptionTiers.sortOrder)),
-    ]);
+      )
+      // A deleted piece has left the path already, for everybody.
+      .innerJoin(
+        content,
+        and(eq(content.id, stagePractices.contentId), isNull(content.deletedAt))
+      )
+      .where(practiceOnOffer())
+      .orderBy(asc(stagePractices.sortOrder)),
+    db
+      .select({ id: courses.id, once: courses.priceCents })
+      .from(courses)
+      .where(inArray(courses.id, ids)),
+    plansAndMemberships(db, ids),
+  ]);
 
   const stored = new Map<string, StoredCourse>(
     onceRows.map(({ id, once }) => [
@@ -123,6 +137,7 @@ export async function storedCourses(
           monthly: null,
           yearly: null,
           memberships: [],
+          ...ways.get(id),
         },
       },
     ])
@@ -142,12 +157,6 @@ export async function storedCourses(
   }
   for (const { stageId, ...practice } of practiceRows)
     stages.get(stageId)?.practices.push(practice);
-  for (const { courseId, monthly, yearly } of planRows) {
-    const price = stored.get(courseId)?.price;
-    if (price) Object.assign(price, { monthly, yearly });
-  }
-  for (const { courseId, tierId } of tierRows)
-    stored.get(courseId)?.price.memberships.push(tierId);
   return stored;
 }
 
