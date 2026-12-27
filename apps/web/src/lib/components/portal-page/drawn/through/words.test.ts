@@ -1,6 +1,7 @@
 /** The rooms' colours, and how large the words on their walls are. */
 import { describe, expect, it } from 'vitest';
 import { stageArc } from '$lib/components/ui/PortalWorld/world-model';
+import { pageFiles, saidIn } from '../__fixtures__/sheets';
 import { type DrawnBrand, MARROW } from '../brand';
 import { contrast, lum, type Rgb, rgb } from '../colour';
 import { roomsOf } from './colours';
@@ -52,4 +53,23 @@ it('sets a short title larger than a long one', () => {
   expect(titleSize('x'.repeat(30))).toBe('l2');
   expect(titleSize('x'.repeat(60))).toBe('l3');
   expect(nameSize('The descent')).toBe('l1');
+});
+
+// The picture is put away once you are out, and the dark wall once stood over the page in its place.
+it('stands in the light once you are out, with no picture behind the page', () => {
+  const sheet = pageFiles.find(({ name }) => name === 'through')?.sheet ?? '';
+  const said = saidIn(sheet).filter(({ selector }) =>
+    selector.includes('[data-out]')
+  );
+  expect(
+    said.filter(({ property }) => property === 'visibility').length
+  ).toBeGreaterThan(0);
+  expect(
+    said
+      .filter(
+        ({ selector, property }) =>
+          property === 'background' && selector.endsWith('[data-out]')
+      )
+      .map(({ value }) => value)
+  ).toEqual(['var(--paper)']);
 });
