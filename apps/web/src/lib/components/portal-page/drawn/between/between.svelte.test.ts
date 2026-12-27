@@ -645,7 +645,13 @@ it.each([
   );
   expect([...new Set(seen.faults)]).toEqual([]);
   // A hair between two slabs is as pale as they are.
-  if (webgl) expect(Math.min(...(seen.empty as number[]))).toBeGreaterThan(0.8);
+  if (webgl) {
+    expect(Math.min(...(seen.empty as number[]))).toBeGreaterThan(0.8);
+    // The shader divides by the stone's size: a shadow of one that has none is black specks along the slab's edge.
+    const shaded = (seen.fours.get('u_hold') ?? []).filter(([, , k]) => k > 0);
+    expect(shaded.length).toBeGreaterThan(0);
+    expect(shaded.filter(([, size]) => !size)).toEqual([]);
+  }
   expect(seen.strokes).toBeGreaterThan(2 * frames.length);
   expect(seen.photographs).toBeGreaterThan(1);
 });

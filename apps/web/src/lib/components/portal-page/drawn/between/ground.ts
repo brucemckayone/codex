@@ -175,7 +175,8 @@ export function makeGround(
       at('u_hold'),
       caught ? (hold.v ?? 0) / H : 0,
       caught ? hold.r / H : 0,
-      face ? (hold?.shade ?? 0) : 0,
+      // One that lies loose throws none here: the shader divides by its size.
+      face && caught ? (hold.shade ?? 0) : 0,
       0
     );
   }
