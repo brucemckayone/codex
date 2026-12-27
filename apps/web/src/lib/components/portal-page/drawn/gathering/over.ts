@@ -26,7 +26,7 @@ function forTheEye(node: Node): Node {
   if (!copy.matches('button, a')) return copy;
   const words = document.createElement('span');
   words.className = copy.className;
-  words.append(...copy.childNodes);
+  words.replaceChildren(...copy.childNodes);
   return words;
 }
 
@@ -58,14 +58,14 @@ export function makeOver(defs: Element) {
         const clip = document.createElementNS(SVG, 'clipPath');
         const path = document.createElementNS(SVG, 'path');
         clip.id = `gathering-over-${i}`;
-        clip.append(path);
-        defs.append(clip);
+        clip.appendChild(path);
+        defs.appendChild(clip);
         const el = document.createElement('div');
         el.className = 'over';
         el.hidden = true;
         el.setAttribute('aria-hidden', 'true');
         el.style.clipPath = `url(#${clip.id})`;
-        el.append(...[...own.childNodes].map(forTheEye));
+        el.replaceChildren(...[...own.childNodes].map(forTheEye));
         const box = boxOf(own);
         path.setAttribute('transform', `translate(${-box.l} ${-box.t})`);
         own.appendChild(el);
