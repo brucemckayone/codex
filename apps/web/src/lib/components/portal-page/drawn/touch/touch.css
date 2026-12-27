@@ -192,6 +192,9 @@
     line-height: 0.95;
     --fit: calc((100vw - 2 * var(--g)) / var(--em-d, 6.7));
   }
+  .big.hangs {
+    line-height: 1.1;
+  }
   .big h1,
   .big h2,
   .big p {
@@ -414,6 +417,12 @@
     line-height: 1.5;
     color: var(--soft);
     max-width: min(100%, 37vw);
+  }
+  .foot p + p {
+    margin-top: 0.4em;
+  }
+  .needs b {
+    font-weight: 600;
   }
   /* The stages. */
   .name {
@@ -1141,6 +1150,9 @@
       text-wrap: balance;
       line-height: 1.02;
       --fit: calc((100vw - 2 * var(--g)) * 0.78 / var(--em-p, 4.4));
+    }
+    .big.hangs-tall {
+      line-height: 1.1;
     }
     .big.say :is(.rw, .wd) {
       display: inline;

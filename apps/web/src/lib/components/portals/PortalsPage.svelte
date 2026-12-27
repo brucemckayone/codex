@@ -47,11 +47,15 @@
   import { buildJourneyUrl } from '$lib/utils/subdomain';
   import * as m from '$paraglide/messages';
 
+  /** What of this person's could not be read. */
+  type Unread = 'yours' | 'access';
   interface Props {
     data: PortalsPageData;
+    /** Asks for those alone. Without it Try again opens the page again. */
+    onagain?: (unread: Unread[]) => void;
   }
 
-  const { data }: Props = $props();
+  const { data, onagain }: Props = $props();
 
   const uid = $props.id();
   const moreId = `${uid}-more`;
@@ -77,7 +81,8 @@
   });
 
   // ── The heading's line and the chips (H `state`) ────────────────────
-  const counts = $derived(access?.ok ? takeCounts(all, access.value) : null);
+  /** Not before both are read: one that is theirs is never counted as one to buy. */
+  const counts = $derived(access?.ok && yours?.ok ? takeCounts(all, access.value) : null);
 
   /** A member (or the team) is not told how many are open: all of theirs are. */
   function lineOf(count: number, open: number | null): string {
@@ -111,8 +116,21 @@
   // ── The cards ───────────────────────────────────────────────────────
   const salesHref = (portal: JourneyCardView) =>
     buildJourneyUrl(page.url, { slug: portal.slug, id: portal.pageId }, { surface: 'sales' });
-  const wordsOf = (portal: JourneyCardView) =>
-    access?.ok && yours ? portalCardWords(portal, access.value, yoursIds(yours)) : undefined;
+  const UNREAD = { ok: false } as const;
+  const wordsOf = (portal: JourneyCardView) => portalCardWords(portal, access ?? UNREAD, yours ?? UNREAD);
+
+  // ── What could not be read, and asking again ────────────────────────
+  const unread = $derived.by(() => {
+    const parts: Unread[] = [];
+    if (yours?.ok === false) parts.push('yours');
+    if (access?.ok === false) parts.push('access');
+    return parts;
+  });
+  function again(event: MouseEvent) {
+    if (!onagain) return;
+    event.preventDefault();
+    onagain(unread);
+  }
 
   // ── The bar: one tap to the next practice ───────────────────────────
   const next = $derived(yours?.ok ? nextPracticeOf(yours.value) : null);
@@ -191,7 +209,16 @@
     {#snippet children(yours)}
     {@const mine = yoursIds(yours)}
     {@const rest = morePortals(all, mine)}
-    <ForYouPortals read={yours} allLink={false} />
+    {#if unread.length > 0}
+      <div class="portals__unread" data-box={yours.ok ? undefined : ''}>
+        <!-- A plain link, so it helps before any script has. -->
+        <p class="portals__quiet" role="status">
+          {yours.ok ? m.portals_page_access_failed() : m.for_you_portals_failed()}
+          <a class="portals__clear" href={page.url.pathname} data-sveltekit-reload onclick={again}>{m.membership_try_again()}</a>
+        </p>
+      </div>
+    {/if}
+    {#if yours.ok}<ForYouPortals read={yours} allLink={false} />{/if}
     {#if rest.length > 0}
       <section class="portals__part" aria-labelledby={moreId}>
         <ForYouHead
@@ -272,6 +299,14 @@
 
   .portals__line {
     font-size: var(--text-sm);
+  }
+
+  /* Your portals keep their place when they could not be read: the box For
+     you gives them, so the grid under them does not move as it is known. */
+  .portals__unread[data-box] {
+    display: grid;
+    align-content: center;
+    min-block-size: var(--space-32);
   }
 
   /* Held open while what opens the cards is read, so the page does not jump. */

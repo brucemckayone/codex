@@ -94,8 +94,16 @@ export function portalWays(given: () => PortalWaysGiven) {
     get gone() {
       return !given().enrolled && !!asked && !!chosen && !there(asked);
     },
-    choose(way: string) {
-      choice = { portal, way };
+    /**
+     * The radios take it as `bind:group={ways.id}`, all in one component, and
+     * never as `checked`: that writes the server's choice over one pressed
+     * before the page's scripts were there.
+     */
+    get id(): string | null {
+      return chosen?.id ?? null;
+    },
+    set id(way: string | null) {
+      choice = way === null ? null : { portal, way };
     },
     /** A press is out: the next one waits. */
     get sending() {

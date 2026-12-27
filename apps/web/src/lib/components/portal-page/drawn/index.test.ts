@@ -82,8 +82,8 @@ describe('who gets a drawn page', () => {
     ['chose one that is not in the app yet', { page: 'between' }],
   ])('draws the default for a portal that %s', async (_, design) => {
     const drawn = await drawnSalesPage(visit(space(MARROW, 'drawn')), design);
-    expect(drawn?.id).toBe('through');
-    expect(drawn?.Page.name).toBe('through');
+    expect(drawn?.id).toBe('gathering');
+    expect(drawn?.Page.name).toBe('gathering');
     expect(warn).not.toHaveBeenCalled();
   });
 

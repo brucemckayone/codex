@@ -196,8 +196,7 @@
                   type="radio"
                   name="offerId"
                   value={offer.id}
-                  checked={selectedOffer?.id === offer.id}
-                  onchange={() => ways.choose(offer.id)}
+                  bind:group={ways.id}
                 />
                 {#if offer.best}
                   <span class="offer__best">Best value</span>

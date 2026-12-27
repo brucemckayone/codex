@@ -15,7 +15,7 @@ describe('the page a portal names', () => {
   });
 
   it.each(UNSET)('takes the default for %o', (design) => {
-    expect(pageIdOf(design)).toBe('through');
+    expect(pageIdOf(design)).toBe('gathering');
   });
 });
 

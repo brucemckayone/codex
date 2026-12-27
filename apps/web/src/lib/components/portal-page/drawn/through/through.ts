@@ -19,8 +19,9 @@ export interface ThroughOf {
   world: World;
   /** The rooms' colours, from the lights of the cover once they are read. */
   rooms: (lights: readonly Rgb[] | null) => Rooms;
-  /** Reads the cover's lights. Null when there is no cover. */
-  lights: () => Promise<readonly Rgb[]> | null;
+  /** The cover's address, and how its lights are read. */
+  cover: () => string | null;
+  lights: (cover: string) => Promise<readonly Rgb[]>;
   /** Each stage's picture: it hangs in the doorway beside its own words. */
   pictures: () => readonly (string | null)[];
   /** Told which part of the page is being read, whenever that changes. */
@@ -70,7 +71,7 @@ export function startThrough(root: HTMLElement, of: ThroughOf): Running {
 
 function through(
   root: HTMLElement,
-  { world, rooms, lights, pictures, at }: ThroughOf,
+  { world, rooms, cover: coverNow, lights, pictures, at }: ThroughOf,
   { signal, still, wake }: Life
 ): Drawing {
   const one = (query: string): HTMLElement => {
@@ -89,17 +90,30 @@ function through(
 
   /* ── The colours, and the pictures in the doorways ── */
   let brand = rooms(null);
-  let cover: { rooms: Rooms; since: number } | null = null;
-  lights()?.then(
-    (read) => {
-      if (signal.aborted) return;
-      cover = { rooms: rooms(read.map(uncoded)), since: 0 };
-      wake();
-    },
-    () => {
-      // The brand's own lights are there without it.
-    }
-  );
+  let cover: { lights: readonly Rgb[]; rooms: Rooms; since: number } | null =
+    null;
+  let shown: string | null = null;
+  /** A cover can be chosen after the page has started, or be another one: while a portal is being made it often is. */
+  function readCover(): void {
+    const src = coverNow();
+    // As many rooms as there are stages now.
+    if (cover) cover.rooms = rooms(cover.lights);
+    if (src === shown) return;
+    shown = src;
+    cover = null;
+    if (!src) return;
+    lights(src).then(
+      (read) => {
+        if (signal.aborted || src !== shown) return;
+        const own = read.map(uncoded);
+        cover = { lights: own, rooms: rooms(own), since: 0 };
+        wake();
+      },
+      () => {
+        // The brand's own lights are there without it.
+      }
+    );
+  }
   const hung = new Map<string, Pic>();
   function picsNow(): Pic[] {
     const all = pictures().flatMap((src, i) => {
@@ -200,6 +214,7 @@ function through(
       pic.was = '';
     }
     brand = rooms(null);
+    readCover();
     if (!walking)
       for (const { wall } of walls)
         wall.style.cssText = `--h: ${wall.offsetHeight}px`;
@@ -536,12 +551,16 @@ function through(
       if (to) go(to, 'at once');
     },
     frame,
+    go(to) {
+      go(to, 'walk');
+      return true;
+    },
     release() {
       view?.destroy();
       view = null;
       canvas = null;
       if (!signal.aborted) return;
-      // The page is left, or has no stages any more: its words stand in it as they did.
+      // The page is left: its words stand in it as they did.
       root.removeAttribute('data-walk');
       root.removeAttribute('data-out');
       hall.replaceChildren();

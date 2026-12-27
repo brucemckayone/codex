@@ -11,6 +11,10 @@ export interface Painted {
   photographs: number;
   /** What was given something that is no number, by the name of what was called. */
   faults: string[];
+  /** What an empty place is on the graphics card: red, green, blue and how solid. */
+  empty?: unknown[];
+  /** What each of a shader's settings of four numbers was given, by its name. */
+  fours: Map<string, number[][]>;
 }
 type Args = readonly unknown[];
 
@@ -39,6 +43,13 @@ function context(canvas: HTMLCanvasElement, seen: Painted, answers: object) {
         `${name} ${nameOf(args[0])}(${numbers.filter((one) => typeof one !== 'object').slice(0, 6)})`
       );
     if (INK.test(name)) seen.strokes++;
+    if (name === 'clearColor') seen.empty = [...args];
+    if (name === 'uniform4f') {
+      const own = nameOf(args[0]);
+      const had = seen.fours.get(own) ?? [];
+      had.push(args.slice(1) as number[]);
+      seen.fours.set(own, had);
+    }
     if (args.includes(PHOTOGRAPH)) seen.photographs++;
   };
   const own: Record<string, unknown> = { canvas, ...answers };
@@ -96,7 +107,12 @@ const card = {
 
 /** From now on every canvas can be painted on; with `webgl` by the graphics card too. Photographs come when they are asked for. */
 export function bringCanvas({ webgl }: { webgl: boolean }): Painted {
-  const seen: Painted = { strokes: 0, photographs: 0, faults: [] };
+  const seen: Painted = {
+    strokes: 0,
+    photographs: 0,
+    faults: [],
+    fours: new Map(),
+  };
   const given = new WeakMap<HTMLCanvasElement, { kind: string; is: unknown }>();
   vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(
     function (this: HTMLCanvasElement, kind: string) {

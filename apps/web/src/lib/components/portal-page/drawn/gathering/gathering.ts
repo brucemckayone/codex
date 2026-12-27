@@ -15,6 +15,7 @@ import { type Dawn, makeDawn } from './dawn';
 import { clamp, ease, ink, mix, type Point } from './lines';
 import { type Loose, looseLines } from './loose';
 import { type Block, makeNaming, type Names, STAYS } from './naming';
+import { makeOver } from './over';
 import { makePainter } from './paint';
 import { parchment } from './parchment';
 import { type Part, place, type Sheet, type StageHere } from './place';
@@ -123,6 +124,7 @@ function gathering(
     signal,
     boxOf,
   });
+  const over = makeOver(need('.held defs'));
   const naming = makeNaming({
     held,
     heard: need('.heard'),
@@ -250,6 +252,10 @@ function gathering(
       go: boxAt('#price .go'),
     };
     const returned = parts.find((part) => part.way === 'return');
+    const last = parts.at(-1);
+    const ends = last
+      ? last.y + (last.way === 'return' ? turn : last.h)
+      : (boxes.before ?? boxOf(start)).b;
     const minute = first / sum;
     const scene = makeScene({
       ...placed,
@@ -261,7 +267,7 @@ function gathering(
       lying,
       minute,
       nightEnd: returned ? returned.y + 4 : 0,
-      turn,
+      ends,
     });
 
     const canvas = one<HTMLCanvasElement>('.light');
@@ -305,7 +311,7 @@ function gathering(
     page = {
       sheet,
       tall,
-      times: timesOf({ sheet, parts, boxes, hold, turn }),
+      times: timesOf({ sheet, parts, boxes, hold, ends }),
       parts,
       boxes,
       scene,
@@ -319,7 +325,12 @@ function gathering(
       stops: stopsNow(),
       pics: guidePic(sheet, boxes.guide, guide, stages.length < 2),
     };
+    over.forget();
     blocks = blocksOf(start, boxOf);
+    over.read(
+      [...start.querySelectorAll<HTMLElement>('.lede p, .once, .facts')],
+      boxOf
+    );
     fieldNames = names;
     fieldMinutes = minutes;
     loose = null;
@@ -351,6 +362,8 @@ function gathering(
       )
       .reverse();
     loose = { t, lines, shapes };
+    // You are the first of them, and the only one as dark as the words.
+    over.cut(t > 0 ? (lines[0] ?? null) : null, shapes.at(-1)?.d ?? '');
     naming.set({ sheet, lines, names: fieldNames, blocks });
     return shapes;
   }
@@ -444,8 +457,8 @@ function gathering(
   /* ── Going somewhere ── */
   let leaving: Animation | null = null;
   /** Near things are scrolled to. For anything far the page goes quiet for a moment, and when it comes back everything there is finished. */
-  function go(to: HTMLElement): void {
-    if (!page) return;
+  function go(to: HTMLElement): boolean {
+    if (!page) return false;
     const wait = to.matches('.return') ? page.hold : 0;
     const most = document.documentElement.scrollHeight - innerHeight;
     const top = clamp(to.getBoundingClientRect().top + scrollY + wait, 0, most);
@@ -457,8 +470,6 @@ function gathering(
     };
     leaving?.cancel();
     leaving = null;
-    // The keyboard and a screen reader go there too.
-    to.focus({ preventScroll: true });
     if (still()) land();
     else if (Math.abs(top - scrollY) < H * 1.3)
       scrollTo({ top, behavior: 'smooth' });
@@ -480,6 +491,7 @@ function gathering(
         out.cancel();
       };
     }
+    return true;
   }
   /** Opens or shuts the rest of a stage's practices. The lines make room for them in the same moment. */
   function unfold(summary: HTMLElement, more: HTMLDetailsElement): void {
@@ -522,6 +534,8 @@ function gathering(
       if (!to) return;
       e.preventDefault();
       go(to);
+      // The keyboard and a screen reader go there too.
+      to.focus({ preventScroll: true });
     },
     { signal }
   );
@@ -591,9 +605,11 @@ function gathering(
   return {
     measure,
     frame,
+    go,
     release() {
       leaving?.cancel();
       naming.hush();
+      over.forget();
       painter.release();
       delete root.dataset.placed;
       page = null;

@@ -318,7 +318,7 @@
 
       <div class="sc__foot">
         {#if card.price}
-          <span class="sc__price" data-words={card.priceWords ? '' : undefined}>{card.price}</span>
+          <span class="sc__price" data-words={card.priceWords ? '' : undefined} style:visibility={card.priceHeld ? 'hidden' : undefined}>{card.price}</span>
         {/if}
         {#if card.progress?.label}
           <span class="sc__status">{card.progress.label}</span>

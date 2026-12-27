@@ -130,8 +130,8 @@ export interface SceneOf extends Placed {
   minute: number;
   /** Where the dark ends. */
   nightEnd: number;
-  /** How tall the turn is: the part of the return that stands still. */
-  turn: number;
+  /** Where the last stage lets go of the line: from here it is on its way to the button. Before any stage is written, the foot of what stands above. */
+  ends: number;
 }
 
 const total = (list: readonly number[]): number =>
@@ -954,30 +954,36 @@ export function makeScene(of: SceneOf): {
   /**
    * The end. It comes in from where it left, goes down beside you, turns in,
    * level, at rest, and it is the button. When there is nothing to press, it
-   * lies under the words.
+   * lies under the words. Before any stage is written it comes from outside
+   * too, as light as it set out.
    */
-  function drawEnd(price: Box, last: Part): void {
+  function drawEnd(price: Box, last: Part | undefined): void {
     const { go } = boxes;
-    const back = last.way === 'return';
-    const top = back ? last.y + of.turn : last.y + last.h;
+    const back = last?.way === 'return';
+    const top = of.ends;
     const level = go ? go.t + go.h / 2 : price.b - U(phone ? 40 : 70);
     const high = go?.h ?? of.lying;
-    const x = phone ? U(11) - of.lying / 2 : U(36);
-    const from = back ? -of.lying * 0.6 : last.knot;
+    const heavy = back ? of.lying : me(gathered);
+    // On a phone there is room for its right side only.
+    const x = phone ? U(11) - heavy / 2 : U(36);
+    /** Where it hangs from; null: it comes in over the edge. */
+    const knot = last && !back ? last.knot : null;
+    const from = knot ?? -of.lying * 0.6;
     const turn = level - U(phone ? 66 : 130);
     const stop = go ? go.l + go.h * 0.5 : W + 20;
     const inside = Math.max(
       x + U(20),
       Math.min(stop - U(20), x + U(phone ? 60 : 190))
     );
-    const enter = back
-      ? Math.min((turn - top) * 0.5, U(phone ? 260 : 420))
-      : Math.min(turn - top - 8, U(phone ? 200 : 170));
+    const enter =
+      knot === null
+        ? Math.min((turn - top) * 0.5, U(phone ? 260 : 420))
+        : Math.min(turn - top - 8, U(phone ? 200 : 170));
     const P = drawn(
       join(
         bend(
           [from, top - 4],
-          back
+          knot === null
             ? [mix(from, x, 0.7), top + enter * 0.2]
             : [from, top + enter * 0.5],
           [x, top + enter * 0.5],
@@ -1004,7 +1010,6 @@ export function makeScene(of: SceneOf): {
           level,
           ease((P[q] - inside + U(30)) / U(phone ? 40 : 120))
         );
-    const heavy = back ? of.lying : me(gathered);
     const pressed = at('press') > 0 ? mix(turns, 1, ease(at('press'))) : 0;
     const tip = Math.max(turns * at('tail'), pressed);
     const far = Math.max(1, level - top);
@@ -1093,7 +1098,7 @@ export function makeScene(of: SceneOf): {
           : []),
         ...(whole ? [piece('whole', ['whole'], () => drawWhole(whole))] : []),
         ...[...here].flatMap(([it, g]) => partOf(it, g)),
-        ...(price && last
+        ...(price
           ? [piece('along', ['tail', 'press'], () => drawEnd(price, last))]
           : []),
       ];
