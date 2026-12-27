@@ -21,7 +21,7 @@ import {
   ValidationError,
 } from '@codex/service-errors';
 import type { PortalDoc, PortalNeed } from '@codex/shared-types';
-import { and, asc, eq, inArray, or, sql } from 'drizzle-orm';
+import { and, asc, eq, inArray, ne, or, sql } from 'drizzle-orm';
 import { creatorCanBePaid } from '../course-payouts';
 import { holdPieces, piecesHeldBy } from '../portal-gates';
 import type { Tx } from '../portal-path';
@@ -228,10 +228,10 @@ async function isAllOurs(
           )
         )
     : [];
-  const ofStages = await stagesOfSpace(tx, organizationId, [...owners.stages]);
   if (ofPortals.length !== owners.portals.size) throw notOurs('portal');
   if (ofPages.length !== pages.size) throw notOurs('page');
-  if (ofStages.size !== owners.stages.size) throw notOurs('stage');
+  if (await anotherSpaceHas(tx, organizationId, [...owners.stages]))
+    throw notOurs('stage');
   const shown = await shownInSpace(tx, organizationId, [...elsewhere]);
   for (const key of elsewhere) if (!shown.has(key)) throw notOurs(key);
 }
@@ -278,39 +278,43 @@ async function shownInSpace(
   ]);
 }
 
-/** Stages of the space's portals, also those that are only in a draft yet. */
-async function stagesOfSpace(
+/**
+ * Whether another space has one of these stages, live or in a draft: the one
+ * question here that looks past this space, and only yes or no comes of it. A
+ * stage nobody has is let through. One that was only ever in a draft leaves no
+ * row when that is thrown away, and a copy goes on naming its picture.
+ */
+async function anotherSpaceHas(
   tx: Tx,
   organizationId: string,
   ids: readonly string[]
-): Promise<ReadonlySet<string>> {
-  if (ids.length === 0) return new Set();
+): Promise<boolean> {
+  if (ids.length === 0) return false;
   const live = await tx
-    .select({ id: courseStages.id })
+    .select({ id: courseStages.id, space: courses.organizationId })
     .from(courseStages)
     .innerJoin(courses, eq(courses.id, courseStages.courseId))
+    .where(inArray(courseStages.id, [...ids]));
+  if (live.some(({ space }) => space !== organizationId)) return true;
+  const known = new Set(live.map(({ id }) => id));
+  const unknown = ids.filter((id) => !known.has(id));
+  if (unknown.length === 0) return false;
+  const [draft] = await tx
+    .select({ courseId: portalDrafts.courseId })
+    .from(portalDrafts)
     .where(
       and(
-        inArray(courseStages.id, [...ids]),
-        eq(courses.organizationId, organizationId)
-      )
-    );
-  const found = new Set(live.map(({ id }) => id));
-  for (const id of ids) {
-    if (found.has(id)) continue;
-    const [draft] = await tx
-      .select({ courseId: portalDrafts.courseId })
-      .from(portalDrafts)
-      .where(
-        and(
-          eq(portalDrafts.organizationId, organizationId),
-          sql`${portalDrafts.doc} -> 'stages' @> ${JSON.stringify([{ id }])}::jsonb`
+        ne(portalDrafts.organizationId, organizationId),
+        or(
+          ...unknown.map(
+            (id) =>
+              sql`${portalDrafts.doc} -> 'stages' @> ${JSON.stringify([{ id }])}::jsonb`
+          )
         )
       )
-      .limit(1);
-    if (draft) found.add(id);
-  }
-  return found;
+    )
+    .limit(1);
+  return draft !== undefined;
 }
 
 const notOurs = (what: string) =>

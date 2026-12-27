@@ -543,6 +543,7 @@ describe('deleted', () => {
       .from(stagePractices)
       .innerJoin(courseStages, eq(courseStages.id, stagePractices.stageId))
       .where(eq(courseStages.courseId, id));
+    let over = false;
     const came = await meanwhile(
       db,
       (tx) =>
@@ -551,13 +552,19 @@ describe('deleted', () => {
           .from(content)
           .where(eq(content.id, piece?.id ?? ''))
           .for('no key update'),
-      () => remove(id),
-      (tx) =>
-        tx
+      () =>
+        remove(id).finally(() => {
+          over = true;
+        }),
+      async (tx) => {
+        // It waits for the piece, and holds up nobody who wants the course.
+        expect(over).toBe(false);
+        await tx
           .select({ id: courses.id })
           .from(courses)
           .where(eq(courses.id, id))
-          .for('no key update')
+          .for('no key update');
+      }
     );
     expect(came).toBeUndefined();
     expect((await courseOf(id))?.deletedAt).toBeInstanceOf(Date);

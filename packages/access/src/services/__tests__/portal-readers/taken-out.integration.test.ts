@@ -779,6 +779,11 @@ describe('somebody who moved from one membership to another', () => {
   });
 
   it('more than once is asked for the one they were on that day', async () => {
+    // Twice since that day: the first of the two says where they were.
+    await moves('member', world.tierOther, day(14));
+    await moves('member', world.tierAll, day(20));
+    expect(await keeps('member')).toBe(true);
+    await forget();
     await moves('memberOfOther', world.tierAll, day(11));
     await moves('memberOfOther', world.tierOther, day(20));
     expect(await keeps('memberOfOther')).toBe(true);
