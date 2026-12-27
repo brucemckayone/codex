@@ -4,6 +4,7 @@ import {
   courses,
   courseTestimonials,
   landingPages,
+  users,
 } from '@codex/database/schema';
 import type {
   OldPortalPage,
@@ -30,6 +31,8 @@ import { type NamedPiece, nameFilms, namePieces } from './pieces';
 import { membershipsOf, storedCourses } from './stored';
 
 export interface OpenDeps {
+  /** Who opens it. */
+  readerId: string;
   pictureBase: string | undefined;
   /** What the platform keeps of a sale by this creator, or null. */
   feeFor(creatorId: string): Promise<PortalFee | null>;
@@ -39,16 +42,17 @@ export async function openPortal(
   db: DatabaseClient,
   organizationId: string,
   portal: FoundPortal,
-  { pictureBase, feeFor }: OpenDeps
+  { readerId, pictureBase, feeFor }: OpenDeps
 ): Promise<StoredPortal> {
   const creatorId = creatorOf(portal);
-  const [page, drafts, inside, memberships, payoutsReady, fee] =
+  const [page, drafts, inside, memberships, payoutsReady, payoutsOf, fee] =
     await Promise.all([
       oldPageOf(db, portal),
       draftsOf(db, [portal.id]),
       portal.own ? countInside(db, [portal.id]) : new Map<string, never>(),
       membershipsOf(db, organizationId),
       creatorId ? creatorCanBePaid(db, creatorId) : false,
+      whosePayouts(db, creatorId, readerId),
       creatorId ? feeFor(creatorId) : null,
     ]);
   const draft = drafts.get(portal.id);
@@ -101,6 +105,7 @@ export async function openPortal(
     inside: inside.get(portal.id) ?? NOBODY,
     memberships,
     payoutsReady,
+    payoutsOf,
     fee,
     from: oldPage ? 'oldPage' : 'maker',
     oldPage,
@@ -108,6 +113,21 @@ export async function openPortal(
 }
 
 const withoutSeconds = ({ seconds: _, ...piece }: NamedPiece) => piece;
+
+async function whosePayouts(
+  db: DatabaseClient,
+  creatorId: string | null,
+  readerId: string
+): Promise<StoredPortal['payoutsOf']> {
+  if (creatorId === readerId) return { you: true };
+  if (!creatorId) return { you: false, name: null };
+  const [creator] = await db
+    .select({ name: users.name })
+    .from(users)
+    .where(eq(users.id, creatorId))
+    .limit(1);
+  return { you: false, name: creator?.name ?? null };
+}
 
 /** Its page as today's builder keeps it, with what its course holds. */
 async function oldPageOf(

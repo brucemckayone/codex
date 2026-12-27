@@ -58,7 +58,7 @@ afterAll(teardownTestDatabase);
 
 const save = (id: string, rev: number, doc = docOf(), changes = 1) =>
   maker.save(world.orgId, id, me, { rev, doc, changes });
-const open = (id: string) => maker.open(world.orgId, id, PICTURES);
+const open = (id: string) => maker.open(world.orgId, id, me, PICTURES);
 const make = (title = 'Bone deep') => maker.make(world.orgId, me, { title });
 const courseOf = async (id: string) =>
   (await db.select().from(courses).where(eq(courses.id, id)))[0];

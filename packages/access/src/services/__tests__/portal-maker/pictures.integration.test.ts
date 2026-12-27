@@ -335,9 +335,15 @@ it('a key that no upload made is never handed to the clean-up', async () => {
 it('a stage’s picture is for a stage of this portal, or for a new one', async () => {
   const spot = (stageId: string) =>
     maker.spotFor(world.orgId, live, { for: 'stage', stageId });
-  expect(await spot(stage())).toMatchObject({
-    owner: { entityType: 'course_stage', entityId: stage() },
+  // Its files are named after neither: a picture's address is public, and a
+  // stage's id is not while it is only in a draft.
+  const { owner } = await spot(stage());
+  expect(owner).toMatchObject({
+    entityType: 'course_stage',
+    entityId: expect.stringMatching(/^[0-9a-f-]{36}$/),
   });
+  expect(owner?.entityId).not.toBe(stage());
+  expect((await spot(stage())).owner).not.toEqual(owner);
   await expect(spot(world.stage('live', 'one'))).resolves.toBeDefined();
   await expect(spot(world.stage('second', 'one'))).rejects.toMatchObject({
     statusCode: 400,

@@ -202,11 +202,13 @@ export class PortalMakerService extends BaseService {
   async open(
     organizationId: string,
     portalId: string,
+    userId: string,
     pictureBase: string | undefined
   ): Promise<StoredPortal> {
     try {
       const portal = await this.find(organizationId, portalId);
       return await openPortal(this.db, organizationId, portal, {
+        readerId: userId,
         pictureBase,
         feeFor: (creatorId) => this.fee(organizationId, creatorId),
       });
@@ -251,7 +253,7 @@ export class PortalMakerService extends BaseService {
         return { portal, dropped };
       });
       await this.handOver('waitOutDraft', dropped);
-      return await this.open(organizationId, portal.id, pictureBase);
+      return await this.open(organizationId, portal.id, userId, pictureBase);
     } catch (error) {
       this.handleError(error, 'PortalMaker.discard');
     }
@@ -342,7 +344,9 @@ export class PortalMakerService extends BaseService {
   /**
    * 10, before anything is stored: whose files the picture will be. A stage's
    * id is the maker's own, and its first save may still be on its way, so one
-   * nobody has yet is right. One of another portal isn't.
+   * nobody has yet is right. One of another portal isn't. Its files go by an id
+   * of their own: a picture's address is public, and the stage's id is only in
+   * a draft.
    */
   async spotFor(
     organizationId: string,
@@ -359,7 +363,7 @@ export class PortalMakerService extends BaseService {
           owner: {
             imageType: 'stage_picture',
             entityType: 'course_stage',
-            entityId: place.stageId,
+            entityId: crypto.randomUUID(),
           },
         };
       }

@@ -320,7 +320,10 @@ export interface OpenPortal {
   inside: PortalInside;
   /** The space's memberships, the cheapest first. */
   memberships: PortalMembership[];
+  /** Whether whoever made it can be paid; whose that is, is `payoutsOf`. */
   payoutsReady: boolean;
+  /** Its maker's, and anybody who runs the space can be the one who opens it. */
+  payoutsOf: { you: true } | { you: false; name: string | null };
   /** Null when it could not be read: then nothing is said of what comes in. */
   fee: PortalFee | null;
   /** `oldPage` until its first publish from the maker. */

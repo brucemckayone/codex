@@ -333,13 +333,14 @@ it('knows no other space', async () => {
     const me = world.person('creator');
     const save = { rev: 0, changes: 0, doc: docOf() };
     for (const [name, ask] of Object.entries({
-      open: () => maker.open(organizationId, theirs, PICTURES),
+      open: () => maker.open(organizationId, theirs, me, PICTURES),
       save: () => maker.save(organizationId, theirs, me, save),
       discard: () => maker.discard(organizationId, theirs, me, 0, PICTURES),
       moveTo: () => maker.moveTo(organizationId, theirs, me, 'mine-now'),
       people: () => maker.people(organizationId, theirs, 'all'),
       spotFor: () => maker.spotFor(organizationId, theirs, { for: 'cover' }),
-      byPage: () => maker.open(organizationId, other.id('page live'), PICTURES),
+      byPage: () =>
+        maker.open(organizationId, other.id('page live'), me, PICTURES),
     })) {
       await expect(ask(), name).rejects.toMatchObject({ statusCode: 404 });
     }

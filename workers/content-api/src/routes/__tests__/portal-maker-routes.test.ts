@@ -223,7 +223,7 @@ const ROUTES: [
     `/${PORTAL}`,
     '',
     () => undefined,
-    [SPACE, PORTAL, PICTURES],
+    [SPACE, PORTAL, ME, PICTURES],
     200,
   ],
   [
