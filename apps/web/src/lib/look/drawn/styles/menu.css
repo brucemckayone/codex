@@ -1,0 +1,230 @@
+/*
+  The name, the Menu and its button, and the ring round what has the focus:
+  what every page has round it, for somebody inside (`../frame/`) and for a
+  visitor (`../visit/`).
+*/
+.org-layout[data-look='drawn'] :focus-visible,
+.dr-over :focus-visible {
+  outline: 2.5px solid var(--color-focus);
+  outline-offset: 5px;
+  border-radius: 13px 17px 12px 19px / 18px 12px 20px 13px;
+}
+
+/* ── The mark and the name ── */
+/* A long name takes two lines, then is cut: it never grows past its row. */
+.dr-me > span {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  min-width: 0;
+  overflow: hidden;
+  line-height: 1.15;
+}
+
+.dr-me {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.65rem;
+  min-height: var(--tap);
+  font: 600 1.2rem / 1 var(--font-heading);
+  letter-spacing: 0.01em;
+  color: inherit;
+  text-decoration: none;
+}
+
+.dr-mark {
+  flex: none;
+  width: 2.25rem;
+  height: 2.25rem;
+  overflow: visible;
+}
+
+.dr-mark path {
+  fill: var(--color-line);
+}
+
+/* What fits the light they are in: both are in the page (ThemeButton). */
+[data-theme='dark'] .dr-when-light,
+:root:not([data-theme='dark']) .dr-when-dark {
+  display: none;
+}
+
+/* ── The Menu button: two strokes ── */
+.dr-burger {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.6rem;
+  min-height: var(--tap);
+  padding: 0 0.2rem;
+  border: 0;
+  background: none;
+  font: 500 1.0625rem / 1 var(--font-body);
+  color: inherit;
+  cursor: pointer;
+}
+
+.dr-burger i {
+  position: relative;
+  width: 1.35rem;
+  height: 0.7rem;
+}
+
+.dr-burger i::before,
+.dr-burger i::after {
+  content: '';
+  position: absolute;
+  inset-inline: 0;
+  height: 2px;
+  border-radius: 2px;
+  background: currentColor;
+}
+
+.dr-burger i::before {
+  top: 0;
+  transform: rotate(-1.5deg);
+}
+
+.dr-burger i::after {
+  bottom: 0;
+  right: 22%;
+  transform: rotate(1.2deg);
+}
+
+.dr-burger[data-shut] i::before {
+  top: 50%;
+  transform: rotate(43deg);
+}
+
+.dr-burger[data-shut] i::after {
+  top: 50%;
+  right: 0;
+  bottom: auto;
+  transform: rotate(-46deg);
+}
+
+.dr-burger .dr-dot {
+  position: absolute;
+  top: 0.35rem;
+  right: -0.3rem;
+}
+
+/* ── The Menu: a whole screen of the places, on its own paper (Menu.svelte) ── */
+.dr-menu {
+  --grain: url('../art/ground/grain-paper.avif');
+  display: flex;
+  flex-direction: column;
+  min-height: 100dvh;
+  padding: 0.9rem var(--space-page) 1.6rem;
+  background: var(--color-background) var(--grain) 0 0 / 420px;
+  color: var(--color-text);
+  font: 400 var(--text-base) / var(--leading-normal) var(--font-body);
+}
+
+[data-theme='dark'] .dr-menu {
+  --grain: url('../art/ground/grain-dark.avif');
+}
+
+.dr-menu :focus-visible {
+  outline: 2.5px solid var(--color-focus);
+  outline-offset: 5px;
+  border-radius: 13px 17px 12px 19px / 18px 12px 20px 13px;
+}
+
+.dr-menu__top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.dr-menu .dr-me {
+  color: var(--color-heading);
+}
+
+.dr-menu nav {
+  margin: auto 0;
+}
+
+.dr-menu ul {
+  display: grid;
+  gap: 0.2rem;
+}
+
+/* The app's space under every item: the look's reset is for what is inside the layout. */
+.dr-menu li {
+  margin: 0;
+}
+
+.dr-menu nav li > * {
+  display: block;
+  padding: 0.55rem 0;
+  color: inherit;
+  text-decoration: none;
+}
+.dr-menu nav button {
+  width: 100%;
+  border: 0;
+  background: none;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.dr-menu nav b {
+  display: flex;
+  align-items: flex-start;
+  width: fit-content;
+  font: 500 clamp(1.9rem, 9.4vw, 2.7rem) / 1.02 var(--font-heading);
+  letter-spacing: -0.03em;
+  color: var(--color-heading);
+}
+
+.dr-menu [aria-current] .ink-under::after {
+  clip-path: inset(0);
+}
+
+.dr-menu nav .dr-dot {
+  margin: 0.5rem 0 0 0.6rem;
+}
+
+.dr-menu nav li > * > span {
+  display: block;
+  margin-top: 0.2rem;
+  font-size: var(--text-sm);
+}
+
+.dr-menu__end {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 2rem;
+  padding-top: 1rem;
+}
+
+.dr-menu__out,
+.dr-menu__out > span[class] {
+  align-items: center;
+  gap: 0.7rem;
+}
+
+.dr-menu__out {
+  display: inline-flex;
+  min-height: var(--tap);
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+
+:root:not([data-theme='dark']) .dr-menu__out .dr-when-light,
+[data-theme='dark'] .dr-menu__out .dr-when-dark {
+  display: inline-flex;
+}
+
+@media (max-width: 17em) {
+  .dr-menu nav b {
+    font-size: 1.6rem;
+  }
+}

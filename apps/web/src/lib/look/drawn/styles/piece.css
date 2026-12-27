@@ -1,0 +1,434 @@
+@import './read.css';
+@import './player.css';
+/*
+  A piece's page (`../pages/Piece.svelte`, `../piece/*`). `.pc` holds: what
+  plays, or its picture (`-stage`), what it is and what to do (`-a`), about it
+  (`-b`), and what comes after (`-n`).
+*/
+.pc {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--gap-5) clamp(2rem, 5vw, 4.5rem);
+  align-items: start;
+  padding-top: var(--gap-6);
+}
+.org-layout .pc h1 {
+  font: 500 clamp(2.35rem, 3.7vw, 3.5rem) / var(--leading-tight) var(--font-heading);
+  letter-spacing: -0.03em;
+}
+.pc-what {
+  margin-top: var(--gap-3);
+  color: var(--color-text-secondary);
+}
+.pc-what a:any-link {
+  color: var(--color-text);
+  text-decoration: none;
+}
+.pc-by,
+.pc-note {
+  margin-top: 0.3rem;
+  color: var(--color-text-secondary);
+}
+.pc-by a:any-link {
+  /* A thumb's height, most of it below: the topics are on the line above. */
+  display: inline-block;
+  padding-block: 0.3rem 0.95rem;
+  margin-block: -0.3rem -0.95rem;
+  color: inherit;
+  text-decoration: none;
+}
+.pc-by a:hover {
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+.pc-note {
+  margin-top: var(--gap-3);
+  color: var(--color-text);
+}
+.pc-d {
+  max-width: 42rem;
+  font-size: var(--text-lg);
+  line-height: 1.6;
+  white-space: pre-line;
+}
+.pc-d + .pc-d {
+  margin-top: 0.8em;
+}
+
+/* A read's words take the focus so that a reader begins there. They are no stop
+   of the keyboard, and Safari drew a ring round all of them. */
+.pc .dr-read:focus-visible {
+  outline: none;
+}
+
+/* ── The next step: one main button, at most one quiet second, and a line ── */
+.st {
+  margin-top: var(--gap-5);
+}
+.st__b {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.2rem 1.5rem;
+}
+.st__l {
+  margin-top: 0.75rem;
+  max-width: 27rem;
+  line-height: 1.5;
+}
+.st__2,
+.st__2:any-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--tap);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: 600 1rem / 1.3 var(--font-body);
+  text-align: left;
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.3em;
+  cursor: pointer;
+}
+.skeleton.st__wait {
+  width: 13rem;
+  height: 3.1rem;
+  border-radius: 1.1rem 1.25rem 1.05rem 1.3rem / 1.25rem 1.1rem 1.3rem 1.05rem;
+}
+
+.pc-do {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem var(--gap-5);
+  margin: var(--gap-4) 0 0 -0.3rem;
+}
+.pc-do button {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: var(--tap);
+  padding: 0 0.3rem;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: 600 1rem / 1 var(--font-body);
+  cursor: pointer;
+}
+.pc-do .ink-i {
+  color: var(--color-heading);
+}
+/* As wide as the words that take their place on Play. */
+.pc-or {
+  display: inline-grid;
+  text-align: start;
+}
+.pc-or::after {
+  content: attr(data-or);
+  height: 0;
+  overflow: hidden;
+  visibility: hidden;
+}
+
+/* ── What plays, or its picture while it does not ── */
+/* What plays has edges of its own; the first half minute of it has not. */
+.pc-play > :not(.pl) {
+  border-radius: var(--radius);
+  overflow: clip;
+}
+.pc-shut__box {
+  position: relative;
+}
+.pc-shut {
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+}
+.pc-shut img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.pc-taste {
+  position: absolute;
+  left: 1.1rem;
+  bottom: 1.1rem;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.6rem;
+  min-height: var(--tap);
+  padding: 0.4rem 1.1rem 0.4rem 0.8rem;
+  border: 0;
+  border-radius: var(--radius);
+  background: var(--color-background);
+  color: var(--color-text);
+  font: 600 1rem / 1.2 var(--font-body);
+  cursor: pointer;
+}
+.pc-taste .ink-i {
+  color: var(--color-heading);
+}
+
+/* ── A read's end, under its last line. It is drawn as that comes ── */
+.rd-end[data-waits] {
+  visibility: hidden;
+}
+.rd-end[data-waits] * {
+  animation: none;
+}
+.rd .fin {
+  margin-top: var(--gap-6);
+  color: var(--color-heading);
+}
+
+/* ── The portal it is part of ── */
+.pc-of {
+  display: flex;
+  align-items: center;
+  gap: var(--gap-4);
+  width: fit-content;
+  margin-top: var(--gap-5);
+  color: inherit;
+  text-decoration: none;
+}
+.pc-of .pr {
+  flex: none;
+  width: 4.5rem;
+  height: 4.5rem;
+}
+.pc-of__p {
+  display: block;
+  flex: none;
+  width: 6.4rem;
+  aspect-ratio: 3 / 2;
+  overflow: hidden;
+}
+.pc-of__p img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.pc-of small {
+  display: block;
+  font-size: var(--text-sm);
+  color: var(--color-text-secondary);
+}
+.pc-of b {
+  display: block;
+  font: 500 var(--text-lg) / 1.3 var(--font-heading);
+  color: var(--color-heading);
+}
+.pc-of:hover b,
+.pc-nx:hover b {
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+
+/* ── What comes after ── */
+.pc-n h2 {
+  margin-bottom: var(--gap-3);
+  font-size: var(--text-lg);
+  line-height: 1.2;
+}
+.pc-all {
+  min-height: var(--tap);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--color-text);
+  font: 600 1rem / 1.3 var(--font-body);
+  cursor: pointer;
+}
+.pc-nx {
+  display: grid;
+  grid-template-columns: 8.5rem minmax(0, 1fr);
+  gap: var(--gap-4);
+  align-items: center;
+  color: inherit;
+  text-decoration: none;
+}
+.pc-nx .ink-edge {
+  aspect-ratio: 16 / 10;
+}
+.pc-nx img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.pc-nx b {
+  display: block;
+  font: 600 var(--text-card) / 1.3 var(--font-body);
+}
+
+.pc-near {
+  margin-top: var(--gap-8);
+}
+.pc-near__h {
+  font-size: var(--text-h2);
+}
+.pc-near__w {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--gap-5);
+  margin-top: var(--gap-4);
+}
+.skeleton.pc-near__c {
+  aspect-ratio: 5 / 4;
+  border-radius: var(--radius);
+}
+
+/* Asked once more at its end, in large. */
+.pc-in {
+  margin-top: clamp(5rem, 16svh, 9rem);
+}
+.org-layout .pc-in h2 {
+  max-width: 10em;
+  font-size: clamp(2.7rem, 6vw, 5.8rem);
+  line-height: var(--leading-tight);
+  text-wrap: balance;
+}
+
+@media (max-width: 63.99rem) {
+  .pc {
+    padding-top: calc(var(--bar) + 0.4rem);
+  }
+}
+/* In a phone's peek its picture meets the sheet's own top. */
+[data-piece-peek] .pc {
+  padding-top: 0;
+}
+.org-layout[data-look='drawn'] [data-piece-peek] {
+  background: var(--color-background) var(--grain) 0 0 / 420px;
+}
+[data-piece-peek] .dr-page.in-dark {
+  --grain: url('../art/ground/grain-dark.avif');
+  min-height: 100dvh;
+  background: var(--color-background) var(--grain) 0 0 / 420px;
+  color: var(--color-text);
+}
+@media (max-width: 48rem) {
+  .pc[data-kind='video'] .pc-stage,
+  .pc[data-shut] .pc-stage {
+    margin-inline: calc(var(--space-page) * -1);
+  }
+  /* The film runs to the edges of the screen; what is said under it does not. */
+  .pc[data-kind='video'] .film__bad {
+    padding-inline: var(--space-page);
+  }
+  .pc-d {
+    font-size: 1.125rem;
+  }
+  .pc-near__w {
+    grid-template-columns: repeat(4, 66vw);
+    overflow: clip;
+  }
+}
+/* A small phone: the picture gives way, so the button is on the first screen there too. */
+@media (max-width: 40rem) and (max-height: 44rem) {
+  .pc[data-shut] {
+    row-gap: var(--gap-4);
+  }
+  .pc[data-shut] .pc-shut {
+    aspect-ratio: 3 / 1;
+  }
+  .org-layout .pc[data-shut] h1 {
+    font-size: 2rem;
+  }
+  .pc[data-shut] .st {
+    margin-top: var(--gap-3);
+  }
+}
+
+/* ── Room for two columns ── */
+@media (min-width: 60rem) {
+  .pc {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 19rem);
+    grid-auto-flow: dense;
+  }
+  .pc-a,
+  .pc-b {
+    grid-column: 1;
+  }
+  .pc-n {
+    grid-column: 2;
+    grid-row: 1 / span 2;
+    position: sticky;
+    top: var(--gap-6);
+  }
+  .pc-nx {
+    display: block;
+  }
+  .pc-nx b {
+    margin-top: var(--gap-3);
+  }
+  .pc:is([data-kind='video'], [data-kind='audio']):not([data-shut]) .pc-stage {
+    grid-column: 1 / -1;
+    grid-row: 1;
+  }
+  .pc:is([data-kind='video'], [data-kind='audio']):not([data-shut]) .pc-n {
+    grid-row: 2 / span 2;
+  }
+  /* A read: its text at the left, and beside it what it is, where it belongs and what comes after. */
+  .pc[data-kind='written']:not([data-shut]) {
+    grid-template-rows: auto auto 1fr;
+    row-gap: var(--gap-6);
+  }
+  .pc[data-kind='written']:not([data-shut]) .pc-a {
+    grid-column: 1 / -1;
+  }
+  .pc[data-kind='written']:not([data-shut]) .pc-stage {
+    grid-column: 1;
+    grid-row: 2 / span 2;
+  }
+  .pc[data-kind='written']:not([data-shut]) .pc-b {
+    grid-column: 2;
+    grid-row: 2;
+  }
+  .pc[data-kind='written']:not([data-shut]) .pc-n {
+    grid-row: 3;
+  }
+  .pc[data-kind='written']:not([data-shut]) .pc-d {
+    font-size: var(--text-base);
+  }
+}
+/* Not open yet: its picture beside the words, so the button to have it is on
+   the first screen. On a phone lying down too. */
+@media (min-width: 60rem), (min-width: 40rem) and (max-height: 34rem) {
+  .pc[data-shut] {
+    grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+    grid-template-rows: auto 1fr;
+  }
+  .pc[data-shut] .pc-stage {
+    grid-column: 1;
+    grid-row: 1;
+    margin-inline: 0;
+  }
+  .pc[data-shut] .pc-a {
+    grid-column: 2;
+    grid-row: 1;
+  }
+  .pc[data-shut] :is(.pc-b, .pc-p) {
+    grid-row: 2;
+  }
+  .pc[data-shut] .pc-p .pc-of:first-child {
+    margin-top: 0;
+  }
+  /* In no portal: its words take the row. */
+  .pc[data-shut] .pc-b:has(+ .pc-p:not(:has(.pc-of))) {
+    grid-column: 1 / -1;
+  }
+  .pc[data-shut] .pc-n {
+    display: none;
+  }
+  .pc[data-shut] .pc-shut {
+    aspect-ratio: 3 / 2;
+  }
+  .org-layout .pc[data-shut] h1 {
+    font-size: clamp(1.9rem, 3.3vw, 3.1rem);
+  }
+  .pc[data-shut][data-quiet] {
+    grid-template-columns: minmax(0, 0.85fr) minmax(0, 1fr);
+  }
+}

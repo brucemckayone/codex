@@ -197,14 +197,20 @@ describe('org content detail: the browser never receives a raw body', () => {
     });
     mockGetPublicCategories.mockResolvedValueOnce([
       { id: 't1', name: 'Ritual', slug: 'ritual', contentCount: 3 },
+      { id: 't3', name: 'Healing', slug: 'healing', contentCount: 4 },
       { id: 't2', name: 'Meditation', slug: 'meditation', contentCount: 5 },
     ]);
     const { load } = await import('../+page.server');
 
-    const data = (await load(event())) as { topic: unknown };
+    const data = (await load(event())) as { topic: unknown; topics: unknown };
 
-    expect(mockGetPublicCategories).toHaveBeenCalledWith('o1');
+    expect(mockGetPublicCategories).toHaveBeenCalledExactlyOnceWith('o1');
     expect(data.topic).toEqual({ name: 'Ritual', slug: 'ritual' });
+    // All of them too, from the one read: the look's page names each.
+    expect(data.topics).toEqual([
+      { name: 'Ritual', slug: 'ritual' },
+      { name: 'Meditation', slug: 'meditation' },
+    ]);
   });
 
   it('a failed topics read names no topic, and the page still renders', async () => {
@@ -218,10 +224,12 @@ describe('org content detail: the browser never receives a raw body', () => {
 
     const data = (await load(event())) as {
       topic: unknown;
+      topics: unknown;
       contentBodyHtml: string | null;
     };
 
     expect(data.topic).toBeNull();
+    expect(data.topics).toEqual([]);
     expect(data.contentBodyHtml).toContain('the article text');
   });
 });
@@ -257,6 +265,7 @@ describe('org content detail: an entitled reader of a gated piece sees its body 
 
     const data = (await load(event('practice', reader))) as {
       contentBodyHtml: string | null;
+      hasAccess: boolean | null;
       accessAndProgress: Promise<Record<string, unknown>>;
     };
 
@@ -264,6 +273,8 @@ describe('org content detail: an entitled reader of a gated piece sees its body 
       includeBody: true,
     });
     expect(data.contentBodyHtml).toContain('the followers-only text');
+    // Said at once, so its page is never drawn as shut while its scripts come.
+    expect(data.hasAccess).toBe(true);
     // The raw body rides nothing the page returns but the rendered HTML.
     const access = await data.accessAndProgress;
     expect(access).not.toHaveProperty('body');
@@ -292,6 +303,8 @@ describe('org content detail: an entitled reader of a gated piece sees its body 
     >;
 
     expect(data.contentBodyHtml).toBeNull();
+    // Not said ahead of its reason: `false` alone began the preview by itself.
+    expect(data.hasAccess).toBeNull();
     expect(JSON.stringify(await settled(data))).not.toContain(
       'the leaked text'
     );
@@ -482,6 +495,7 @@ describe('org content detail: an item withdrawn from sale opens for whoever stil
       includeBody: true,
     });
     expect(data.withdrawnHeld).toEqual(held);
+    expect(data.hasAccess).toBe(true);
     expect(data.contentBodyHtml).toContain('the paid text');
     expect(JSON.stringify(await settled(data))).not.toContain(
       'the leaked text'
@@ -649,10 +663,12 @@ describe('org content detail: a thrown access check fails closed and is logged',
 
     const data = (await load(event('practice', reader))) as {
       contentBodyHtml: string | null;
+      hasAccess: boolean | null;
       accessAndProgress: Promise<{ hasAccess: boolean }>;
     };
 
     expect(data.contentBodyHtml).toBeNull();
+    expect(data.hasAccess).toBeNull();
     expect((await data.accessAndProgress).hasAccess).toBe(false);
     expect(mockLogger.error).toHaveBeenCalledWith(
       'Content access check threw',

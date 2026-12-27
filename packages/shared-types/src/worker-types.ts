@@ -563,6 +563,8 @@ export type ProgressData = {
   durationSeconds: number;
   completed: boolean;
   updatedAt: string;
+  /** How often they started it again; an older worker omits it. */
+  restarts?: number;
 };
 
 /**

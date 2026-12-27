@@ -53,7 +53,7 @@ for access. Never add a reader; it is due for removal.
 | Priced (sold on its own) | A purchase, a `content_purchase` or `grant` entitlement, a course that contains it, or a management role |
 | In a tier | A subscription to any tier ticked for it, a purchase if it is also sold on its own, or a management role |
 | Closed (gated, nothing ticked) | A purchase if it has a one-time price, or a management role. Without a price it is hidden from Explore and the landing page, and its link says it isn't available right now |
-| Followers-only | A subscription, following the organisation, or a management role |
+| Followers-only | A subscription, following the organisation, an entitlement to a course that holds it, or a management role |
 | Team-only | A management role |
 | Course-only | A course entitlement, or a management role |
 
@@ -64,7 +64,11 @@ unpublished.
 
 The same holds for a course taken off sale. Someone entitled to it still opens
 it, with every practice that was ever released, including practices taken off
-sale since. A course or practice that was never released stays hidden from
+sale since, whatever kind they were: a free or a followers-only practice that is
+unpublished closes to everybody else and stays open to whoever its course is
+open to now. It opens in the course, and at its own address, and is in no list,
+search or topic, for them either. It closes for them when the course does. A
+course or practice that was never released stays hidden from
 everyone except the editor (`Codex-2hxff.65`), and no one can stream it by its
 id either: the access decision grants a never-released row to no one, a buyer
 included (`Codex-nacky`). "Released" means `published_at` is set, or the row
@@ -158,6 +162,15 @@ per organisation and would also stop the buyer's other items there.
 Saving playback progress (`savePlaybackProgress`) requires current access to the
 content. Without the check, someone whose access had ended could keep posting
 progress and bring back "continue watching" entries that look like access.
+
+A saved place only moves forward. Starting a piece again (`restartPlayback`)
+puts it back to 0 and counts one restart; a save that names a lower count is
+from before that and is not kept, so a device that was offline cannot bring the
+old place back. Neither starting again nor taking a practice back
+(`takeBackPractice`) checks access: each only changes the person's own record.
+
+Ticking a practice off asks `mayTick`: the piece is open to them, or it is on
+the path of a portal that is.
 
 ## Support grants
 

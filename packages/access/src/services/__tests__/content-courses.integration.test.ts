@@ -147,6 +147,7 @@ describe('CourseJourneyService.getContentCourses (Codex-2pryk.3.10)', () => {
         organizationSlug: orgSlug,
         // No cover key and no CDN base; the one practice in the one stage.
         coverImageUrl: null,
+        coverEngraving: null,
         stage: { number: 1, name: 'Stage 0' },
         position: 1,
         total: 1,

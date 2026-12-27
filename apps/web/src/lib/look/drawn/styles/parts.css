@@ -1,0 +1,392 @@
+/*
+  The drawn parts, where the app asks something the prototype did not: a card
+  that plays is a real button, its menu is a popover, a part waits as a shape
+  of its own size, and a portal's picture has a paper and a dark version.
+*/
+
+/* A card that plays here is a button, and looks as the link does. */
+button.cd__a {
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  letter-spacing: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+button.fy-v {
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+/* On its way to the checkout. */
+button.fy-v[aria-disabled='true'] {
+  opacity: 0.6;
+  cursor: progress;
+}
+
+.fy-v__buy {
+  display: contents;
+}
+
+/* The little menu. It is the platform's (`ui/DropdownMenu`), at the end of the
+   page, so its rules name its parts to weigh more than their own. */
+div.dropdown-content.cmenu {
+  /* Over the dock, which stands higher than the platform's menus. */
+  z-index: var(--z-popover);
+  min-width: 13rem;
+  padding: 0.5rem 0.4rem;
+  border: 0;
+  background: var(--color-surface);
+  color: var(--color-text);
+  border-radius: 1.05rem 0.9rem 1.1rem 0.85rem / 0.9rem 1.1rem 0.85rem 1.05rem;
+  box-shadow: 0 0 0 0.4rem var(--color-background);
+}
+
+.cmenu .dropdown-item.cmenu__i {
+  gap: 0.7rem;
+  min-height: var(--tap);
+  padding: 0.3rem 1rem 0.3rem 0.7rem;
+  border-radius: 0.7rem 0.6rem 0.75rem 0.55rem;
+  background: none;
+  color: inherit;
+  font: 400 var(--text-sm) / 1.4 var(--font-body);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.cmenu .dropdown-item.cmenu__i[data-highlighted] {
+  color: var(--color-heading);
+  background: var(--color-background);
+}
+
+/* A portal's picture. Both versions are in the page; the hidden one is lazy
+   and never fetched. */
+.dr-eng {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 3 / 2;
+  object-fit: cover;
+}
+
+.dr-eng--dark[data-on='page'],
+[data-theme='dark'] .dr-eng--paper {
+  display: none;
+}
+
+[data-theme='dark'] .dr-eng--dark {
+  display: block;
+}
+
+/* A photograph on its way: its own shape, in a quiet tone, and only until it
+   has come. One with see-through edges then has the page behind it. */
+.photo[data-waits] > img {
+  background: var(--color-line-faint);
+}
+
+/* Not engraved yet: the photograph itself, its edges let go as a drawing's
+   are, so it lies on the paper and is not a box on it. */
+.dr-eng--photo {
+  -webkit-mask: var(--ink-edge) 0 0 / 100% 100% no-repeat;
+  mask: var(--ink-edge) 0 0 / 100% 100% no-repeat;
+}
+
+/* The light is for a drawing's pale middle. On a photograph it would only
+   stain it. */
+.px__p:has(.dr-eng--photo) i {
+  display: none;
+}
+
+/* Something could not be read. It keeps a place and says so. */
+.dr-quiet {
+  margin-top: var(--gap-8);
+  max-width: 40rem;
+  color: var(--color-text-secondary);
+}
+
+.dr-quiet a:any-link {
+  display: inline-block;
+  padding-block: 0.6rem;
+  color: var(--color-heading);
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.2em;
+}
+
+/* What stands where a part is still being read (Waiting.svelte). It is made of
+   the part's own bones, so it has the part's size from the part's own rules;
+   here is only what a shape does not have. Nothing shows but the grey shapes:
+   those keep the wait's threshold, and a ground or a line would not. */
+.dr-wait :is(.cd__p, .it__p, .fy-t__p) {
+  position: relative;
+  background: none;
+}
+
+/* A picture's shape fills its box by its edges: the box has its height from
+   its width (`aspect-ratio`), and a height of 100% of that can come to none. */
+.dr-wait :is(.cd__p, .it__p, .fy-t__p) > .skeleton {
+  position: absolute;
+  inset: 0;
+}
+
+.dr-wait__line {
+  visibility: hidden;
+}
+
+/* The room a menu takes from a title, and from a line. */
+.dr-wait .cd__t {
+  padding-right: 2.1rem;
+}
+
+.dr-wait .it {
+  padding-right: var(--tap);
+}
+
+.dr-wait .row__r {
+  overflow: hidden;
+}
+
+.dr-wait__verb {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--tap);
+  font-weight: 600;
+}
+
+.dr-wait .dr-wait__band {
+  display: block;
+  height: 27rem;
+  padding: 0;
+}
+
+.dr-wait__band::before {
+  display: none;
+}
+
+@media (max-width: 43.75rem) {
+  .dr-wait .dr-wait__band {
+    height: 36rem;
+  }
+}
+
+/* A band that has no rings to show: its words have the room. */
+.ps-b--bare {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 0.8fr);
+}
+
+@container band (max-width: 43rem) {
+  .ps-b--bare {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* A portal with no picture at all: its words alone, with a drawn line over
+   them, so the row still reads as one. */
+.px--bare .px__w {
+  padding-top: var(--gap-5);
+  background: linear-gradient(var(--color-line), var(--color-line)) 0 0 / 5rem
+    2px no-repeat;
+}
+
+/* What comes up from the foot of a phone (Sheet.svelte), in the app's Dialog. */
+.dr-over:is(.dr-sheet__t, .dr-sheet__in, .dr-sheet__f) {
+  background: var(--color-background);
+  padding-inline: var(--space-page);
+}
+
+.dr-sheet__t {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: min(1.4rem, 7vw);
+  padding-block: 1.1rem 0.3rem;
+}
+
+.dr-over.dr-sheet__t .dr-sheet__h {
+  margin: 0 auto 0 0;
+  font: 500 min(var(--text-lg), 11vw) / 1.3 var(--font-heading);
+  letter-spacing: -0.012em;
+  color: var(--color-heading);
+}
+
+.dr-sheet__t button {
+  display: grid;
+  place-items: center;
+  /* Whole, however large they have the text: the name beside it gives way. */
+  flex: none;
+  width: min(var(--tap), 14vw);
+  height: var(--tap);
+  margin-right: -0.7rem;
+  border: 0;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+}
+
+/* The finger's hold. */
+.dr-sheet__g {
+  position: absolute;
+  left: calc(50% - 1.4rem);
+  top: 0.55rem;
+  width: 2.8rem;
+  height: 0.4rem;
+  border-radius: 47% 53% 50% 50% / 52% 48% 53% 47%;
+  background: var(--color-line-faint);
+}
+
+.dr-sheet__in {
+  padding-block: 0.2rem 0.4rem;
+}
+
+.dr-sheet__f {
+  padding-block: 0.8rem calc(1rem + env(safe-area-inset-bottom, 0px));
+}
+
+.dr-sheet__f .dr-btn {
+  width: 100%;
+}
+
+/* A portal of theirs in a line (PortalLine.svelte): its rings, where a
+   picture would be. */
+.it__p--rings {
+  display: grid;
+  place-items: center;
+  aspect-ratio: auto;
+  min-height: 3.75rem;
+}
+
+/* A page with one thing to say (OneWord.svelte): back from paying, or a page
+   that is not there. */
+.ow__in {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.ow h1:focus {
+  outline: 0;
+}
+
+.org-layout[data-look='drawn'] .ow h1[data-long] {
+  max-width: 28ch;
+  font-size: calc(var(--text-h2) * 1.2);
+  line-height: 1.2;
+  text-wrap: pretty;
+}
+
+.ow__p {
+  margin-top: var(--gap-4);
+  max-width: 34rem;
+  font-size: var(--text-lg);
+  line-height: 1.5;
+  text-wrap: pretty;
+}
+
+/* It draws itself for as long as something is on its way. */
+.ow__wait {
+  display: block;
+  width: min(14rem, 60%);
+  height: 0.875rem;
+  margin-top: var(--gap-5);
+  background: var(--color-line);
+  -webkit-mask: var(--ink-line) 0 50% / 100% 100% no-repeat;
+  mask: var(--ink-line) 0 50% / 100% 100% no-repeat;
+  animation: ow-wait 2.6s var(--ease) infinite;
+}
+
+@keyframes ow-wait {
+  from {
+    clip-path: inset(0 100% 0 0);
+  }
+
+  55%,
+  70% {
+    clip-path: inset(0);
+  }
+
+  to {
+    clip-path: inset(0 0 0 100%);
+  }
+}
+
+.ow__art {
+  margin-top: var(--gap-6);
+}
+
+.ow__go {
+  margin-top: var(--gap-6);
+}
+
+.ow__what {
+  margin-bottom: var(--gap-5);
+}
+
+.ow__what b {
+  display: block;
+  max-width: 24ch;
+  font: 500 var(--text-h2) / 1.2 var(--font-heading);
+  letter-spacing: -0.018em;
+  color: var(--color-heading);
+  overflow-wrap: break-word;
+}
+
+.ow__what span {
+  display: block;
+  margin-top: 0.4rem;
+  color: var(--color-text-secondary);
+}
+
+.ow__act {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.3rem 1.8rem;
+}
+
+.ow__act .dr-btn[aria-disabled='true'] {
+  opacity: 0.6;
+  cursor: progress;
+}
+
+.ow__q:is(button, :any-link) {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--tap);
+  padding: 0.5rem 0;
+  border: 0;
+  background: none;
+  color: var(--color-heading);
+  font: 600 var(--text-base) / 1.2 var(--font-body);
+  cursor: pointer;
+}
+
+.ow__q::after {
+  bottom: 0.3rem;
+  clip-path: inset(0);
+}
+
+@media (min-width: 64rem) {
+  .ow--art .ow__in {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr);
+    grid-template-rows: auto 1fr;
+    column-gap: clamp(2rem, 5vw, 5rem);
+  }
+
+  .ow__art {
+    grid-column: 2;
+    grid-row: 1 / 3;
+    margin-top: calc(var(--gap-6) + 0.4rem);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ow__wait {
+    animation: none;
+  }
+}

@@ -40,6 +40,7 @@
   {href}
   data-sr-nav
   data-sr-key={hit.key}
+  data-sr-best={best ? '' : undefined}
   data-k={hit.kind}
   onclick={() => onopen(hit)}
 >

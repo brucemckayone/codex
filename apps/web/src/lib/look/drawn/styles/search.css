@@ -1,0 +1,74 @@
+/*
+  Search (`../search/Search.svelte`): the field, then words. No boxes and no
+  pills. NEAR MEANS TOGETHER: inside a group nothing but the rows' own air,
+  between groups `--apart`. The one drawn line is the pen's rule: under the
+  field, and once more between what was found and the ways in. What matched is
+  marked by red ink and weight.
+*/
+@import './filter.css';
+
+html[data-search-open]{overflow:hidden}
+/* a card's menu is at the end of the page: over this one too */
+html[data-search-open] .cmenu{z-index:calc(var(--z-fixed) + 2)}
+.sr{--apart:3.4rem;--search-calm:160ms;position:fixed;inset:0;z-index:calc(var(--z-fixed) + 1);overflow:hidden auto;overscroll-behavior:contain;background:var(--color-background) var(--grain) 0 0/420px;color:var(--color-text);scroll-padding-top:7rem}.sr[hidden]{display:none}
+.sr__in{padding-bottom:var(--gap-10)}
+@media (min-width:64rem){.sr{left:var(--panel)}.org-layout[data-up-next] .sr{right:var(--container-drawer)}}
+
+/* The field */
+.sr__top{position:sticky;top:0;z-index:2;display:flex;align-items:center;gap:1.2rem;padding:1.6rem 0 1.1rem;background:var(--color-background) var(--grain) 0 0/420px}
+.sr__top::after{content:'';position:absolute;left:0;right:0;bottom:.35rem;height:.9rem;background:var(--color-line);-webkit-mask:var(--ink-rule) 0 50%/100% 100% no-repeat;mask:var(--ink-rule) 0 50%/100% 100% no-repeat;pointer-events:none}.sr__top:focus-within::after{background:var(--color-interactive)}
+.sr__top label{display:grid;color:var(--color-heading)}.sr__top label .ink-i{width:1.8rem;height:1.8rem}
+.org-layout[data-look='drawn'] .sr__top input{flex:1;min-width:0;min-height:var(--tap);padding:.5rem 0;border:0;border-radius:0;background:none;color:var(--color-text);font:500 clamp(1.35rem,2.3vw,2rem)/1.3 var(--font-heading);letter-spacing:-.015em;text-overflow:ellipsis;appearance:none}.org-layout[data-look='drawn'] .sr__top input:focus{outline:0;box-shadow:none}.org-layout[data-look='drawn'] .sr__top input::placeholder{color:var(--color-text-secondary);opacity:1;text-overflow:ellipsis}.sr__top input::-webkit-search-cancel-button{appearance:none}
+.sr__top>button.ink-under{flex:none;min-height:var(--tap);min-width:var(--tap);padding:0;border:0;background:none;color:inherit;font:inherit;cursor:pointer}.sr__top>button.ink-under::after{bottom:.3rem}
+
+/* Nothing to choose among: the button keeps its place, so nothing beside it moves. */
+.sr__top[data-bare] .fl-b{visibility:hidden}
+
+/* Where it looks */
+.sr .fl-w{margin-top:var(--gap-3)}.sr__else{margin-top:.1rem}.sr__else a:any-link{display:inline-flex;align-items:center;min-height:var(--tap);color:inherit;text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:.25em}
+.sr__as{margin-top:var(--gap-5)}
+
+/* A group: its heading over its own rows */
+.sr__gs{display:grid;gap:var(--apart) 3.6rem;margin-top:var(--gap-6)}.sr__g{min-width:0}.sr__g>header{display:flex;align-items:baseline;gap:.7rem;min-height:2.6rem}.sr__g h2{display:flex;align-items:center;gap:.6rem;font-size:1.5rem;line-height:1.25;letter-spacing:-.015em}.sr__g h2 .ink-i{width:1.45rem;height:1.45rem;color:var(--color-line)}
+.sr__all:is(:any-link,button){margin:-.6rem 0 -.6rem auto;padding:.6rem 0;min-width:var(--tap);min-height:var(--tap);text-align:right;color:inherit;text-decoration:none;border:0;background:none;font:inherit;cursor:pointer}.sr__all::after{bottom:.25rem}
+
+/* A row: small, its title in the text's own ink. Red is for headings, for the best one and for what matched. */
+.sr .list{gap:0}.sr .it__a{grid-template-columns:4.9rem minmax(0,1fr);gap:.95rem;min-height:0;padding:.42rem 0;align-items:start}.sr .it__w{padding-top:.06rem}.sr .it__t{color:var(--color-text)}.sr .it__l:hover{color:var(--color-heading)}.sr .it__m,.sr__p{color:var(--color-text-secondary)}.sr .it__p--art{display:block}.sr .it__p--art img{width:100%;height:100%;object-fit:cover}
+.sr mark{background:none;color:var(--color-heading);font-weight:700}/* in the dark the ink is the text's own, and a title is heavy already */[data-theme='dark'] .sr mark{text-decoration:underline;text-decoration-color:var(--color-line);text-decoration-thickness:.12em;text-underline-offset:.2em}.sr__p{display:block;font-size:var(--text-sm);line-height:1.4;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+
+/* The best of them */
+.sr__best{margin-top:var(--gap-5)}.sr .sr__b .it__a{grid-template-columns:minmax(0,17rem) minmax(0,1fr);gap:1.8rem;padding:0;align-items:center}.sr__best+.sr__gs{margin-top:var(--apart)}.sr .sr__b .it__t{font:500 var(--text-h2)/1.18 var(--font-heading);letter-spacing:-.015em;color:var(--color-heading);text-wrap:balance}.sr__b mark{font-weight:inherit}.sr .sr__b .it__m{margin-top:.5rem;font-size:var(--text-base)}.sr__b .sr__p{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;margin-top:.45rem;font-size:var(--text-base);line-height:1.5;color:var(--color-text);white-space:normal}.sr__b .sr__p mark{font-weight:700}
+
+/* a stranger's face, or a bare body: small, wherever it stands */
+.sr .sr__b[data-small] .it__a{grid-template-columns:4.9rem minmax(0,1fr);gap:.95rem;align-items:start}
+
+/* Topics: ways in, each with its thread */
+.sr__g--ways{margin-top:var(--apart)}.sr__g--ways[data-rule]{position:relative;padding-top:2.6rem}.sr__g--ways[data-rule]::before{content:'';position:absolute;left:0;right:0;top:0;height:.9rem;background:var(--color-line);-webkit-mask:var(--ink-rule) 0 50%/100% 100% no-repeat;mask:var(--ink-rule) 0 50%/100% 100% no-repeat}
+.sr__ws{list-style:none;margin:.5rem 0 0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,15.5rem),1fr));gap:1.1rem 1.8rem}.sr__w{display:flex;gap:.8rem;min-height:var(--tap)}.sr__w:any-link{color:inherit;text-decoration:none}.sr__w svg{flex:none;width:1.05rem;height:3.4rem;overflow:hidden}.sr__w svg .on{fill:var(--color-line)}.sr__w svg .off{fill:var(--color-line-faint)}.sr__w svg .lit{fill:var(--color-glow)}
+.sr__w b{display:block;font:500 var(--text-lg)/1.3 var(--font-heading);letter-spacing:-.012em;color:var(--color-heading);text-wrap:balance}.sr__w:any-link:hover b{text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:.2em}.sr__w small{font-size:var(--text-sm);color:var(--color-text-secondary);white-space:nowrap}.sr__w i{font-style:normal}
+/* The one that was typed: first, and larger, as the best one is */
+.sr__g--ways[data-lead]{margin-top:var(--gap-5)}[data-lead]>.sr__ws{display:block;margin:0}[data-lead] .sr__w{gap:1.3rem}[data-lead] .sr__w svg{width:2rem;height:6.4rem}[data-lead] .sr__w b{font-size:var(--text-h2);line-height:1.18}[data-lead] .sr__p{margin-top:.35rem;font-size:var(--text-base);line-height:1.5;color:var(--color-text);white-space:normal}[data-lead]+.sr__gs{margin-top:var(--apart)}
+
+/* What they looked for: words, to use again */
+.sr__g--lately{margin-top:var(--gap-6)}.sr__qs{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:0 1.2rem}.sr__qs li{display:flex;align-items:center}.sr__q{display:inline-flex;align-items:center;gap:.5rem;min-height:var(--tap);padding:0;border:0;background:none;color:inherit;font:inherit;cursor:pointer}.sr__q .ink-i{width:1.1rem;height:1.1rem;color:var(--color-heading)}.sr__q .ink-under::after{bottom:-.42em}.sr__q small{font-size:var(--text-sm);color:var(--color-text-secondary)}
+.sr__x{display:grid;place-items:center;width:var(--tap);height:var(--tap);border:0;background:none;color:var(--color-text-secondary);cursor:pointer}.sr__x .ink-i{width:.85rem;height:.85rem}.sr__x:hover{color:var(--color-heading)}@media (hover:hover){.sr__x{width:1.7rem;opacity:0;transition:opacity .15s}.sr__qs li:is(:hover,:focus-within) .sr__x{opacity:1}}
+
+.sr__g--who{margin-top:var(--apart)}.sr__who{display:flex;flex-wrap:wrap;gap:0 1.5rem}.sr__who button{min-height:var(--tap);padding:0;border:0;background:none;color:inherit;font:inherit;cursor:pointer}.sr__who .ink-under::after{bottom:-.42em}.sr__who>button.ink-under::after{bottom:.3rem}.sr__who small{font-size:var(--text-sm);color:var(--color-text-secondary)}.sr__gs+.sr__who,.sr__best+.sr__who{margin-top:var(--gap-6)}
+.sr__ask{margin-top:var(--apart)}.sr__ask a:any-link{padding-block:.8rem;color:var(--color-heading);text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:.25em}
+
+/* Nothing found */
+.sr__none{margin-top:var(--gap-6);font-size:var(--text-lg)}.sr__none p{max-width:40rem}.sr__none p:first-child{font-family:var(--font-heading);font-size:var(--text-h2);line-height:1.2;color:var(--color-heading);overflow-wrap:anywhere}.sr__none p+p{margin-top:var(--gap-2)}.sr__none button{min-height:var(--tap);padding:0;border:0;background:none;color:var(--color-heading);font:600 1em/1.4 var(--font-body);cursor:pointer}.sr__none+.sr__g--ways{margin-top:var(--gap-6)}.sr .sr__close{margin-top:1rem}.sr .dr-quiet{margin-top:var(--gap-6)}
+
+/* Room for two: groups side by side, and one long list in two */
+.sr [data-sr-body]{position:relative;container:sr/inline-size}
+@container sr (min-width:46rem){.sr__gs:not([data-one]){grid-template-columns:repeat(2,minmax(0,1fr))}.sr__gs[data-one] .list{grid-template-columns:repeat(2,minmax(0,1fr));gap:0 3.6rem}}
+
+@media (max-width:43.75rem){.sr{--apart:2.5rem}.sr .it:not(.sr__b) .sr__p{white-space:normal}.sr__gs{margin-top:var(--gap-4)}.sr__g h2{font-size:1.35rem}
+ .sr .sr__b .it__a{grid-template-columns:min(9rem,38%) minmax(0,1fr);gap:1rem;align-items:start}.sr .sr__b .it__t{font-size:1.35rem}.sr .sr__b .it__m{margin-top:.3rem;font-size:var(--text-sm)}.sr__b .sr__p{margin-top:.3rem;font-size:var(--text-sm);line-height:1.45}
+ .sr__ws{grid-template-columns:repeat(auto-fill,minmax(min(100%,8.6rem),1fr));gap:.9rem 1rem}.sr__w{gap:.6rem}.sr__w b{font-size:1.12rem}
+ /* two across: the number has a line of its own, so the name needs no full stop */
+ .sr__g--ways:not([data-lead]) .sr__wn small{display:block;line-height:1.4}.sr__g--ways:not([data-lead]) .sr__w i{display:none}[data-lead] .sr__w{gap:1rem}[data-lead] .sr__w svg{width:1.7rem;height:5.4rem}[data-lead] .sr__w b{font-size:1.5rem}[data-lead] .sr__p{font-size:var(--text-sm);line-height:1.45}
+ .sr__top{flex-wrap:wrap;gap:0 .8rem;padding:calc(env(safe-area-inset-top,0px) + .8rem) 0 .9rem}.sr__top label{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}.org-layout[data-look='drawn'] .sr__top input{flex-basis:8rem;font-size:1.2rem}.sr__top .fl-b>.ink-under{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}}
+@media (max-width:23rem){.sr__top{gap:0 .7rem}.org-layout[data-look='drawn'] .sr__top input{flex-basis:4.6rem;font-size:1.05rem}.sr__top .fl-b{justify-content:center;margin-inline:-.35rem}}
+/* A small phone with very large text: the picture over its words, the field on a line of its own, and none of it held at the top. */
+@media (max-width:17.5rem){.sr__top{position:relative}.org-layout[data-look='drawn'] .sr__top input{flex:1 0 100%}.sr__top .fl-b{margin-inline:0}.sr .sr__b:not([data-small]) .it__a{grid-template-columns:minmax(0,1fr);gap:.6rem}}

@@ -17,6 +17,9 @@
   <title>{pageTitle(m.auth_forgot_password(), data.branding)}</title>
 </svelte:head>
 
+{#if data.joining}
+  <data.joining.Forgotten />
+{:else}
 <AuthLayout
   title={m.auth_forgot_password()}
   subtitle={forgotPasswordForm.result?.success
@@ -52,3 +55,4 @@
     </form>
   {/if}
 </AuthLayout>
+{/if}

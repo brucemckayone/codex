@@ -1,0 +1,50 @@
+<!--
+  @component BigWords
+
+  A name, or what someone does here, as wide as the page. In rows worked out
+  here (`words.ts`), so nothing moves when the page starts, and in both inks
+  (see `TwoInk`). `--em-d` and `--em-p` are how wide its widest row and its
+  widest word are, in letters' own heights: the page measures them again once
+  its letters have arrived.
+
+  @prop {string} id - What it is called: headings point at it
+  @prop {string} text
+  @prop {'h1' | 'h2' | 'p'} [tag] - The element that is read out
+  @prop {boolean} [sentence] - A sentence, not a name: it breaks where it breathes
+  @prop {boolean} [alone] - A short name may stand on one row
+-->
+<script lang="ts">
+  import { letterWidth } from '../letters';
+  import { fitOf, lengthOf, nameRows, sentenceRows } from './words';
+
+  interface Props {
+    id: string;
+    text: string;
+    tag?: 'h1' | 'h2' | 'p';
+    sentence?: boolean;
+    alone?: boolean;
+    track: number;
+  }
+
+  const { id, text, tag = 'h2', sentence = false, alone = false, track }: Props = $props();
+
+  const rows = $derived(sentence ? sentenceRows(text) : nameRows(text, alone));
+  const fit = $derived(fitOf(rows, (words) => letterWidth(words, track)));
+</script>
+
+{#snippet inRows()}
+  {#each rows as row, i (i)}{#if i}{' '}{/if}<span class="rw"
+      >{#each row as word, k (k)}{#if k}{' '}{/if}<span class="wd">{word}</span>{/each}</span
+    >{/each}
+{/snippet}
+
+<div
+  class={['two', 'big', sentence && 'say', sentence && lengthOf(text)]}
+  class:many={rows.flat().length > 4}
+  style:--em-d={fit.wide.toFixed(3)}
+  style:--em-p={fit.phone.toFixed(3)}
+  style:--r={rows.length}
+>
+  <svelte:element this={tag} class="o" {id}>{@render inRows()}</svelte:element>
+  <div class="i" aria-hidden="true">{@render inRows()}</div>
+</div>

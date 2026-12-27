@@ -199,7 +199,8 @@ describe('Codex-r85jo.2: a partial upload preserves the previous image', () => {
     ).rejects.toThrow();
 
     const deleted = bucket.delete.mock.calls.map((call) => call[0]);
-    expect(deleted).toHaveLength(4);
+    // The four files, and the share picture's name.
+    expect(deleted).toHaveLength(5);
     expect(deleted.filter((key) => bucket.priorKeys.includes(key))).toEqual([]);
   });
 
@@ -256,8 +257,9 @@ describe('Codex-r85jo.2: a partial upload preserves the previous image', () => {
         )
       ).rejects.toThrow(/Database connection lost/i);
 
-      // All four new files go, xl included, or they leak (Codex-kk9nv.5).
-      expect(bucket.delete).toHaveBeenCalledTimes(4);
+      // All four new files go, xl included, or they leak (Codex-kk9nv.5), and
+      // the share picture's name with them.
+      expect(bucket.delete).toHaveBeenCalledTimes(5);
       expect(bucket.newKeys()).toEqual([]);
       for (const key of bucket.priorKeys) {
         expect(bucket.objects.get(key), key).toBe(PRIOR);

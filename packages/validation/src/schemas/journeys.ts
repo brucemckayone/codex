@@ -1,5 +1,7 @@
 import { z } from 'zod';
 import { createSlugSchema, priceCentsSchema, uuidSchema } from '../primitives';
+import { COVER_ENGRAVING_INKS } from '../pure/cover-engraving';
+import { STAGE_ABOUT_MAX_LENGTH } from '../pure/limits';
 import { createSearchQuerySchema } from '../shared/search-schema';
 import {
   buttonActionSchema,
@@ -8,6 +10,7 @@ import {
   pageDialsSchema,
   pageFacetsSchema,
   pageLetteredSchema,
+  pagePageSchema,
   pageWorldSchema,
   SECTION_SPACING_IDS,
   SECTION_TYPE_IDS,
@@ -33,6 +36,11 @@ import {
  * (feedback_procedure_resolver_id_param). Slug bounds mirror the schema columns
  * (`courses.slug` varchar(160), `content.slug` varchar(500)).
  */
+
+/** `contentId` path param (uuid): the practice whose tick is taken back. */
+export const practiceCompletionParamsSchema = z.object({
+  contentId: uuidSchema,
+});
 
 /** `courseId` path param (uuid) — course dashboard + can-enter routes. */
 export const courseParamsSchema = z.object({
@@ -106,6 +114,11 @@ export type InCoursePracticeParams = z.infer<
 export const recordCompletionBodySchema = z.object({
   contentId: uuidSchema,
   source: z.enum(['auto', 'manual']),
+  /**
+   * The day it was first ticked, when a tick that was taken back is put back
+   * (Undo). The service never takes one that is still to come.
+   */
+  completedAt: z.string().datetime().optional(),
 });
 export type RecordCompletionBody = z.infer<typeof recordCompletionBodySchema>;
 
@@ -195,6 +208,36 @@ export const journeyOrgQuerySchema = z.object({
   organizationId: uuidSchema,
 });
 export type JourneyOrgQuery = z.infer<typeof journeyOrgQuerySchema>;
+
+/** The caller's portals in one space; `paths=true` asks for their paths too. */
+export const enrolledJourneysQuerySchema = journeyOrgQuerySchema.extend({
+  paths: z.literal('true').optional(),
+});
+export type EnrolledJourneysQuery = z.infer<typeof enrolledJourneysQuerySchema>;
+
+/**
+ * A cover's drawings, sent for one cover. How they were drawn, and the key of
+ * the cover they were drawn from: drawings of a cover that has changed since
+ * are refused. The key is only ever compared with the stored one.
+ */
+export const coverEngravingQuerySchema = journeyOrgQuerySchema.extend({
+  inks: z.string().regex(COVER_ENGRAVING_INKS),
+  coverKey: z.string().min(1).max(500),
+});
+export type CoverEngravingQuery = z.infer<typeof coverEngravingQuerySchema>;
+
+/**
+ * One of a portal's own pictures: the guide's photograph, or a stage's own,
+ * which has to say which stage. The cover and the hero have routes of theirs.
+ */
+export const portalPictureQuerySchema = z.discriminatedUnion('for', [
+  journeyOrgQuerySchema.extend({ for: z.literal('guide') }),
+  journeyOrgQuerySchema.extend({
+    for: z.literal('stage'),
+    stageId: uuidSchema,
+  }),
+]);
+export type PortalPictureQuery = z.infer<typeof portalPictureQuerySchema>;
 
 /** Studio index list query — org + optional status filter. */
 export const journeyStudioListQuerySchema = z.object({
@@ -300,14 +343,16 @@ export type SectionDesignBody = z.infer<typeof sectionDesignSchema>;
 /**
  * The PAGE's design on a save: the shared bag above plus the page-only
  * `world` (Codex-4mxee.10.1), which REJECTS an unknown value
- * (`landing-page.ts` `pageWorldSchema`), and `lettered` (Codex-4mxee.10.2),
- * which refuses anything but a boolean. Kept off {@link sectionDesignSchema}
- * so a section never carries either: they are stripped as unknown keys, like
+ * (`landing-page.ts` `pageWorldSchema`), `lettered` (Codex-4mxee.10.2),
+ * which refuses anything but a boolean, and `page`, the sales page it draws,
+ * which refuses an unknown one. Kept off {@link sectionDesignSchema} so a
+ * section never carries any of them: they are stripped as unknown keys, like
  * any key that schema never heard of.
  */
 export const journeyPageDesignSchema = sectionDesignSchema.extend({
   world: pageWorldSchema,
   lettered: pageLetteredSchema,
+  page: pagePageSchema,
 });
 export type JourneyPageDesignBody = z.infer<typeof journeyPageDesignSchema>;
 
@@ -714,9 +759,6 @@ export type SetJourneyFeaturedBody = z.infer<
  * course from the page. A practice is a JOIN to a `content` row (never free
  * text), so its only editable field here is which content it points at.
  */
-
-/** At most this many characters in a stage's `about` (portal round P4). */
-export const STAGE_ABOUT_MAX_LENGTH = 320;
 
 /** One practice in the save body — a reference to an existing content row. */
 export const saveCurriculumPracticeSchema = z.object({

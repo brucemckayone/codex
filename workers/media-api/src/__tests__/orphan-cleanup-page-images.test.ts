@@ -145,6 +145,46 @@ describe('reasonToKeep — page images', () => {
   });
 });
 
+describe("reasonToKeep — a cover's drawings", () => {
+  const COVER = `courses/${crypto.randomUUID()}/cover/1400x933-0a1b2c3d`;
+  const drawing = (r2Key = `${COVER}/ink1-9f3a2b1c-paper.webp`) =>
+    orphan({ r2Key, imageType: 'course_engraving' });
+  function stubs(referenced: boolean | null) {
+    const isStillFolderReferenced = vi.fn().mockResolvedValue(true);
+    const isCoverEngravingReferenced = vi.fn().mockResolvedValue(referenced);
+    return {
+      isStillFolderReferenced,
+      r2: { head: vi.fn() } as unknown as R2Service,
+      orphans: {
+        isStillFolderReferenced,
+        isCoverEngravingReferenced,
+      } as unknown as OrphanedFileService,
+    };
+  }
+
+  it('deletes a dropped one although its cover is still in use', async () => {
+    // It sits in the cover's folder, which the portal goes on naming: asked
+    // about the folder, every dropped drawing would be kept for good.
+    const s = stubs(false);
+    expect(await reasonToKeep(drawing(), s.r2, s.orphans)).toBeNull();
+    expect(s.isStillFolderReferenced).not.toHaveBeenCalled();
+  });
+
+  it('keeps one its portal still names', async () => {
+    const s = stubs(true);
+    expect(await reasonToKeep(drawing(), s.r2, s.orphans)).toBe(
+      'its portal still names this drawing'
+    );
+  });
+
+  it('leaves one it cannot place for a person', async () => {
+    const s = stubs(null);
+    expect(
+      await reasonToKeep(drawing(`${COVER}/lg.webp`), s.r2, s.orphans)
+    ).toMatch(/left for review/);
+  });
+});
+
 describe('OrphanedFileCleanupDO sweep — page images (Codex-61zsk.10)', () => {
   const db = createDbClient(env);
   const due = pageImageObjects();

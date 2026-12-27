@@ -1,8 +1,8 @@
 /**
  * A practice's words follow its own access rule. Everybody in a portal can open
  * its page; a practice for the team is on that path and opens to the team
- * only, a reading as much as a film. Every other reading opens as it does
- * today.
+ * only, a reading as much as a film: the page says so, and carries no words.
+ * Every other reading opens to whoever the portal is open to.
  *
  * The route, its services and the decision are the real ones, over a real
  * database. Every row hangs off this file's own organisation and people.
@@ -218,23 +218,15 @@ describe('a reading for the team, on the path of a portal', () => {
   it.each([
     'member',
     'buyer',
-  ] as const)('is refused to a %s, as its film would be', async (who) => {
+  ] as const)('is shut to a %s: its name, and not its words', async (who) => {
     const answer = await open('team', people[who]);
-    expect(answer).toMatchObject({ status: 403, read: false });
-    expect(JSON.parse(answer.text).error).toMatchObject({
-      details: { reason: 'team_only', organizationId: orgId },
-    });
-  });
-
-  it('is refused to somebody whose access was just revoked, too', async () => {
-    await new AccessRevocation(revocations()).revoke(
-      people.revoked,
-      orgId,
-      'payment_failed'
-    );
-    expect(await open('team', people.revoked)).toMatchObject({
-      status: 403,
-      read: false,
+    expect(answer).toMatchObject({ status: 200, read: false });
+    expect(JSON.parse(answer.text).data).toMatchObject({
+      shut: 'team',
+      practice: { title: 'team' },
+      body: null,
+      bodyHtml: null,
+      streamingUrl: null,
     });
   });
 
@@ -246,7 +238,7 @@ describe('a reading for the team, on the path of a portal', () => {
   });
 });
 
-describe('every other reading on the path opens as before', () => {
+describe('every other reading on the path opens', () => {
   it.each([
     ['free', 'member'],
     ['followers', 'member'],
@@ -257,6 +249,28 @@ describe('every other reading on the path opens as before', () => {
     expect(await open(reading, people[who])).toMatchObject({
       status: 200,
       read: true,
+    });
+  });
+});
+
+describe('somebody whose access was just revoked', () => {
+  beforeAll(async () => {
+    await new AccessRevocation(revocations()).revoke(
+      people.revoked,
+      orgId,
+      'payment_failed'
+    );
+  });
+
+  it.each([
+    'team',
+    'followers',
+    'taken-down',
+    'free',
+  ] as const)('is refused a reading as they are a film: %s', async (reading) => {
+    expect(await open(reading, people.revoked)).toMatchObject({
+      status: 403,
+      read: false,
     });
   });
 });

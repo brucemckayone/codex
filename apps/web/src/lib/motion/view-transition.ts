@@ -16,8 +16,12 @@
  * A move between two of the org's places starts no transition at all: only
  * the place fades, on its own, and the frame around it stays live
  * (`place-move.ts`, Codex-4mxee.10.18).
+ *
+ * A space whose look draws its own moves has them asked first
+ * (`own-moves.ts`); to and from anywhere else it is the fade, as ever.
  */
 import type { OnNavigate } from '@sveltejs/kit';
+import { type Moving, ownMoves } from './own-moves';
 import { isPlaceMove } from './place-move';
 import {
   documentScene,
@@ -29,7 +33,7 @@ import {
 /** `document.startViewTransition`, as this helper calls it. */
 type StartViewTransition = (
   update: () => Promise<void>
-) => Pick<ViewTransition, 'finished' | 'skipTransition'>;
+) => Pick<ViewTransition, 'ready' | 'finished' | 'skipTransition'>;
 
 export interface TransitionEnv {
   /** The browser's `startViewTransition`, bound; undefined where it has none. */
@@ -46,13 +50,18 @@ export interface TransitionEnv {
 const REDUCE = '(prefers-reduced-motion: reduce)';
 
 /**
- * Whether the reader asks for reduced motion, read when it is asked (a move,
- * a jump, a scroll into view): a move then lands at once. False where there
+ * Whether the reader asks for reduced motion, by their device or here
+ * (`<html data-still>`, `./less-motion`), read when it is asked (a move, a
+ * jump, a scroll into view): a move then lands at once. False where there
  * is nothing to ask (the server). Here, beside every move's own reading of
  * it, so no place loads a module of its own for it.
  */
 export function reducedMotion(): boolean {
-  return typeof matchMedia === 'function' && matchMedia(REDUCE).matches;
+  if (typeof matchMedia !== 'function') return false;
+  return (
+    document.documentElement.hasAttribute('data-still') ||
+    matchMedia(REDUCE).matches
+  );
 }
 
 /**
@@ -72,13 +81,11 @@ export function browserTransitionEnv(): TransitionEnv {
     typeof document.startViewTransition === 'function'
       ? (document.startViewTransition.bind(document) as StartViewTransition)
       : undefined;
-  const reducedMotion =
-    typeof window.matchMedia === 'function' &&
-    window.matchMedia(REDUCE).matches;
-  return { start, reducedMotion, scene };
+  return { start, reducedMotion: reducedMotion(), scene };
 }
 
-type Navigation = Pick<OnNavigate, 'from' | 'to' | 'complete'>;
+type Navigation = Pick<OnNavigate, 'from' | 'to' | 'complete'> &
+  Pick<Moving, 'type' | 'delta' | 'event'>;
 
 /**
  * Fade between two places. Returns the promise SvelteKit's `onNavigate`
@@ -88,14 +95,21 @@ type Navigation = Pick<OnNavigate, 'from' | 'to' | 'complete'>;
  * itself), no view transitions in this browser, or Reduce Motion. The
  * stylesheet's reduced-motion rule only shortened the fade; skipping the
  * transition outright also spares the snapshot of the whole page.
+ *
+ * A move the look draws itself holds nothing up: what is returned then is
+ * what Kit runs once the new page is there, or nothing.
  */
 export function pageTransition(
   navigation: Navigation,
   env: TransitionEnv = browserTransitionEnv()
-): Promise<void> | undefined {
+): Promise<void> | (() => void) | undefined {
   const { start } = env;
-  if (!navigation.to || !start || env.reducedMotion) return;
+  if (!navigation.to || env.reducedMotion) return;
   if (navigation.from?.url?.pathname === navigation.to.url?.pathname) return;
+  // These need no view transitions, so they are asked before that is.
+  const taken = ownMoves()?.(navigation);
+  if (taken) return taken.land;
+  if (!start) return;
   // Between two of the org's places nothing is pictured: the org layout
   // fades the place itself, as prototype H does (`place-move.ts`).
   if (isPlaceMove(navigation.from, navigation.to)) return;
@@ -118,6 +132,8 @@ export function pageTransition(
         () => transition.skipTransition(),
         SKIP_AFTER_MS
       );
+      // Skipped, it is never ready: the page is there all the same.
+      transition.ready.catch(() => {});
       transition.finished
         .finally(() => {
           clearTimeout(safety);

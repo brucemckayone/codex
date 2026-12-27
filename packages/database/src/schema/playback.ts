@@ -52,6 +52,15 @@ export const videoPlayback = pgTable(
      */
     dismissedAt: timestamp('dismissed_at', { withTimezone: true }),
 
+    /**
+     * How many times the person has started this piece again. A place only
+     * ever moves forward, so one saved by a device that has not heard of the
+     * restart (it was offline) would bring the old place back. A save says the
+     * count it knows, and one from before the last restart is not kept. A
+     * count, not a time: phones' clocks are wrong.
+     */
+    restarts: integer('restarts').notNull().default(0),
+
     // Timestamps
     updatedAt: timestamp('updated_at', { withTimezone: true })
       .notNull()

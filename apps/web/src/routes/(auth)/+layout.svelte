@@ -114,6 +114,10 @@
   });
 </script>
 
+{#if data.joining && branding}
+  <!-- The space draws these pages itself (`$lib/look/joining`). -->
+  <data.joining.Shell org={branding} look={data.joining}>{@render children()}</data.joining.Shell>
+{:else}
 <div
   class="auth-layout org-layout"
   data-org-brand={hasBranding ? '' : undefined}
@@ -153,6 +157,7 @@
     </div>
   </section>
 </div>
+{/if}
 
 <style>
   .auth-layout {

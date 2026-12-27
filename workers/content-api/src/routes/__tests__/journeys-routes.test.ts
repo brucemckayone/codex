@@ -34,6 +34,10 @@ import {
   waitOnExecutionContext,
 } from 'cloudflare:test';
 import type { KVNamespace } from '@cloudflare/workers-types';
+import {
+  AccessDeniedError,
+  MediaNotReadyForStreamingError,
+} from '@codex/access';
 import { CacheType, VersionedCache } from '@codex/cache';
 import { Hono } from 'hono';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -41,11 +45,12 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 // ─── Service spies (replace the real @codex/access classes) ──────────────────
 
 const accessSpies = {
-  refuseIfForTeam: vi.fn(),
   canEnterCourse: vi.fn(),
   getCourseEntry: vi.fn(),
   canView: vi.fn(),
+  mayTick: vi.fn(),
   getStreamingUrl: vi.fn(),
+  listPiecesOpenedByPortals: vi.fn(),
 };
 
 const journeySpies = {
@@ -61,6 +66,7 @@ const journeySpies = {
   // The member-discovery reads (Codex-oi2w4). Added with the cache/CDN wiring
   // (Codex-72k55) — the file previously covered `/courses` but not these two.
   listPublishedJourneys: vi.fn(),
+  listPortalPracticeNames: vi.fn(),
   listEnrolledJourneys: vi.fn(),
 };
 
@@ -249,10 +255,25 @@ const COURSE_PAGE = {
     priceCents: 4900,
     stageCount: 0,
     practiceCount: 0,
+    coverImageUrl: `http://localhost:4100/courses/${COURSE_ID}/cover/1600x900-0a1b2c3d/md.webp`,
   },
   stages: [],
   testimonials: [],
 };
+
+/**
+ * That page as the route answers it: with where a link's picture is. The route
+ * says it after the cache, so an answer out of the cache has it as well.
+ */
+const answered = (page: typeof COURSE_PAGE) => ({
+  data: {
+    ...page,
+    course: {
+      ...page.course,
+      sharePath: `/api/content/public/share/portal/${COURSE_ID}/1600x900-0a1b2c3d.jpg`,
+    },
+  },
+});
 
 // Public 30s sell-preview clips (WP-3 · SPEC §10) — the `getCourseSellPreview`
 // projection (already resolved to CDN URLs; no signing).
@@ -393,6 +414,7 @@ beforeEach(() => {
     disputeHold: null,
   });
   accessSpies.canView.mockResolvedValue(true);
+  accessSpies.mayTick.mockResolvedValue(true);
   accessSpies.getStreamingUrl.mockResolvedValue(STREAM_RESULT);
   journeySpies.listPublishedCourses.mockResolvedValue(COURSE_CARDS);
   journeySpies.listPublishedJourneys.mockResolvedValue([]);
@@ -474,6 +496,63 @@ describe('GET /api/journeys/user/enrollments — member journeys shelf', () => {
     );
     expect(res.status).toBe(400);
     expect(journeySpies.listEnrolledCourses).not.toHaveBeenCalled();
+  });
+});
+
+// ─── GET /api/journeys/enrolled ─────────────────────────────────────────────
+
+describe('GET /api/journeys/enrolled — your portals, and their paths when asked', () => {
+  const url = `/api/journeys/enrolled?organizationId=${ORG_ID}`;
+  it.each([
+    ['not asked for', '', 200, false],
+    ['asked for', '&paths=true', 200, true],
+    ['asked for in other words', '&paths=yes', 400, null],
+  ] as const)('the paths %s', async (_how, query, status, paths) => {
+    journeySpies.listEnrolledJourneys.mockClear();
+    const res = await dispatch(buildApp(USER), getReq(`${url}${query}`));
+    expect(res.status).toBe(status);
+    if (paths === null) {
+      expect(journeySpies.listEnrolledJourneys).not.toHaveBeenCalled();
+      return;
+    }
+    expect(journeySpies.listEnrolledJourneys).toHaveBeenCalledWith(
+      USER.id,
+      ORG_ID,
+      R2_PUBLIC_URL_BASE,
+      { paths }
+    );
+  });
+});
+
+// ─── GET /api/journeys/user/opened-pieces ───────────────────────────────────
+
+describe('GET /api/journeys/user/opened-pieces — what your portals open', () => {
+  const url = '/api/journeys/user/opened-pieces';
+
+  it('answers for the session’s own person, in the space asked about', async () => {
+    accessSpies.listPiecesOpenedByPortals.mockResolvedValue([CONTENT_ID]);
+    const res = await dispatch(
+      buildApp(USER),
+      // Another person's id in the address changes nothing.
+      getReq(`${url}?organizationId=${ORG_ID}&userId=somebody-else`)
+    );
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ data: [CONTENT_ID] });
+    expect(accessSpies.listPiecesOpenedByPortals).toHaveBeenCalledWith(
+      USER.id,
+      ORG_ID
+    );
+  });
+
+  it.each([
+    ['nobody signed in', null, `?organizationId=${ORG_ID}`, 401],
+    ['no space', USER, '', 400],
+    ['no such kind of id', USER, '?organizationId=mine', 400],
+  ] as const)('%s → refused, and nothing is read', async (_why, who, query, status) => {
+    accessSpies.listPiecesOpenedByPortals.mockClear();
+    const res = await dispatch(buildApp(who), getReq(`${url}${query}`));
+    expect(res.status).toBe(status);
+    expect(accessSpies.listPiecesOpenedByPortals).not.toHaveBeenCalled();
   });
 });
 
@@ -734,6 +813,24 @@ describe('portal public reads — KV cache-aside through the real route', () => 
     expect(journeySpies.listPublishedJourneys).toHaveBeenCalledTimes(3);
   });
 
+  it('the practices of the portals by name: public, and read once for everyone', async () => {
+    const names = [{ pageId: 'page-1', practices: ['The first', 'The last'] }];
+    journeySpies.listPortalPracticeNames.mockResolvedValue(names);
+    const path = `/api/journeys/published/practice-names?organizationId=${ORG_ID}`;
+    for (const who of [null, USER, null]) {
+      const res = await dispatch(buildApp(who), getReq(path));
+      expect(res.status).toBe(200);
+      expect(await res.json()).toEqual({ data: names });
+      expect(res.headers.get('Cache-Control')).toContain('public');
+    }
+    expect(journeySpies.listPortalPracticeNames.mock.calls).toEqual([[ORG_ID]]);
+    const bare = await dispatch(
+      buildApp(null),
+      getReq('/api/journeys/published/practice-names')
+    );
+    expect(bare.status).toBe(400);
+  });
+
   // Codex-yjyju: both lists cache cover URLs built from R2_PUBLIC_URL_BASE.
   // A slot keyed on the org alone served a missing base's null covers for the
   // 2h TTL after the binding was set.
@@ -950,19 +1047,19 @@ describe('Cache-Control per route — declared on the policy, emitted by procedu
  * `s-maxage=60`, and a shared cache keys on the URL and NEVER on Cookie. So
  * `variesBySession: false` is a promise about BYTES: for one URL, every viewer
  * gets the same body, and whichever viewer arrives first may have theirs served
- * to all the others for the next 60 seconds. These are the only two routes in
+ * to all the others for the next 60 seconds. These are the only routes in
  * the repo where a shared window sits on a route that RESOLVES A SESSION, so
- * they are the only two where the promise can be broken.
+ * they are the only ones where the promise can be broken.
  *
- * WHY `CACHE_KV` IS TAKEN AWAY. Both routes are KV cache-aside. Left in place,
+ * WHY `CACHE_KV` IS TAKEN AWAY. These routes are KV cache-aside. Left in place,
  * the first request populates the data slot and the rest are served from it —
  * byte-identical whatever the handler does with the session, and the comparison
  * would be vacuous again for a new reason. The handler's own
  * `if (!ctx.env.CACHE_KV) return fetchX()` branch is the seam that puts every
  * request back through the handler.
  *
- * WHY THE ROUTE SET IS DERIVED FROM SOURCE. A list covers today's two routes and
- * silently misses the third. `carveOutRoutesIn` reads every mounted route
+ * WHY THE ROUTE SET IS DERIVED FROM SOURCE. A list covers today's routes and
+ * silently misses the next. `carveOutRoutesIn` reads every mounted route
  * module's TEXT and names each route declaring the carve-out; TOTALITY below
  * asserts the derived set EQUALS the covered set in both directions, so adding
  * `variesBySession: false` anywhere in this worker turns this file red until a
@@ -1151,6 +1248,10 @@ describe('variesBySession: false — the carve-out asserted on the response BYTE
       path: `/api/journeys/published?organizationId=${ORG_ID}&limit=12`,
       spy: journeySpies.listPublishedJourneys,
     },
+    'journeys.ts /published/practice-names': {
+      path: `/api/journeys/published/practice-names?organizationId=${ORG_ID}`,
+      spy: journeySpies.listPortalPracticeNames,
+    },
   };
 
   beforeEach(() => {
@@ -1158,6 +1259,10 @@ describe('variesBySession: false — the carve-out asserted on the response BYTE
     journeySpies.listPublishedJourneys.mockResolvedValue(
       CARVE_OUT_JOURNEY_CARDS
     );
+    // The id is the mark the non-vacuity check looks for.
+    journeySpies.listPortalPracticeNames.mockResolvedValue([
+      { pageId: COURSE_ID, practices: ['Rootwork, one'] },
+    ]);
   });
 
   it('EXTRACTOR CONTROL: finds a code-shaped declaration, ignores a prose one', () => {
@@ -1204,11 +1309,12 @@ describe('variesBySession: false — the carve-out asserted on the response BYTE
       'synthetic.ts /real',
       'synthetic.ts /real-with-trailing-comment',
     ]);
-    // And the real files agree with the eyeball: journeys.ts holds both, and it
+    // And the real files agree with the eyeball: journeys.ts holds three, and it
     // holds them despite three prose mentions of the same phrase.
     expect(carveOutRoutesIn('journeys.ts', journeysSrc)).toEqual([
       'journeys.ts /courses',
       'journeys.ts /published',
+      'journeys.ts /published/practice-names',
     ]);
   });
 
@@ -1436,7 +1542,7 @@ describe('GET /api/journeys/pages/by-slug — public sales page (optional auth)'
       )
     );
     expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ data: COURSE_PAGE });
+    expect(await res.json()).toEqual(answered(COURSE_PAGE));
     expect(journeySpies.getCoursePage).toHaveBeenCalledWith(
       ORG_ID,
       SLUG,
@@ -1452,7 +1558,7 @@ describe('GET /api/journeys/pages/by-slug — public sales page (optional auth)'
       )
     );
     expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ data: COURSE_PAGE });
+    expect(await res.json()).toEqual(answered(COURSE_PAGE));
     expect(journeySpies.getCoursePage).toHaveBeenCalledWith(
       ORG_ID,
       SLUG,
@@ -1513,7 +1619,7 @@ describe('GET /api/journeys/pages/by-slug — the shell through the KV cache', (
     const second = await dispatch(buildApp(USER), getReq(pageUrl(ORG_ID)));
 
     expect(second.status).toBe(200);
-    expect(await second.json()).toEqual({ data: COURSE_PAGE });
+    expect(await second.json()).toEqual(answered(COURSE_PAGE));
     expect(journeySpies.getCoursePage).toHaveBeenCalledTimes(1);
   });
 
@@ -1527,11 +1633,11 @@ describe('GET /api/journeys/pages/by-slug — the shell through the KV cache', (
 
     // Before the bump the old shell is still served.
     const stale = await dispatch(buildApp(null), getReq(pageUrl(ORG_ID)));
-    expect(await stale.json()).toEqual({ data: COURSE_PAGE });
+    expect(await stale.json()).toEqual(answered(COURSE_PAGE));
 
     await bump(ORG_ID);
     const fresh = await dispatch(buildApp(null), getReq(pageUrl(ORG_ID)));
-    expect(await fresh.json()).toEqual({ data: retitled });
+    expect(await fresh.json()).toEqual(answered(retitled));
     expect(journeySpies.getCoursePage).toHaveBeenCalledTimes(2);
   });
 
@@ -1561,8 +1667,8 @@ describe('GET /api/journeys/pages/by-slug — the shell through the KV cache', (
     const other = await dispatch(buildApp(null), getReq(pageUrl(otherOrg)));
     const first = await dispatch(buildApp(null), getReq(pageUrl(ORG_ID)));
 
-    expect(await other.json()).toEqual({ data: otherPage });
-    expect(await first.json()).toEqual({ data: COURSE_PAGE });
+    expect(await other.json()).toEqual(answered(otherPage));
+    expect(await first.json()).toEqual(answered(COURSE_PAGE));
     expect(journeySpies.getCoursePage).toHaveBeenCalledTimes(2);
     // And one org's bump leaves the other's shell cached.
     await bump(otherOrg);
@@ -1615,7 +1721,7 @@ describe('GET /api/journeys/pages/by-slug — the shell through the KV cache', (
     } as unknown as typeof env);
 
     expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ data: COURSE_PAGE });
+    expect(await res.json()).toEqual(answered(COURSE_PAGE));
     expect(journeySpies.getCoursePage).toHaveBeenCalledWith(
       ORG_ID,
       SLUG,
@@ -1744,8 +1850,15 @@ describe('GET /api/journeys/courses/:courseId/practices/:contentSlug — in-cour
     );
   });
 
-  it('written practice → 200 with its stored body and NO stream signing', async () => {
+  it('written practice → 200 with its stored body, once its own access check grants', async () => {
     journeySpies.getInCoursePractice.mockResolvedValue(WRITTEN_PRACTICE);
+    // A reading has nothing to sign.
+    accessSpies.getStreamingUrl.mockResolvedValue({
+      ...STREAM_RESULT,
+      streamingUrl: null,
+      waveformUrl: null,
+      contentType: 'written',
+    });
     const res = await dispatch(
       buildApp(USER),
       getReq(`/api/journeys/courses/${COURSE_ID}/practices/set-your-intention`)
@@ -1756,15 +1869,81 @@ describe('GET /api/journeys/courses/:courseId/practices/:contentSlug — in-cour
     };
     expect(payload.data.streamingUrl).toBeNull();
     expect(payload.data.body).toEqual(WRITTEN_PRACTICE.body);
-    // Its own rule is asked: practice-words.test.ts has who that refuses.
-    expect(accessSpies.refuseIfForTeam).toHaveBeenCalledWith(
+    expect(accessSpies.getStreamingUrl).toHaveBeenCalledWith(
       USER.id,
-      WRITTEN_PRACTICE.practice.contentId
+      expect.objectContaining({
+        contentId: WRITTEN_PRACTICE.practice.contentId,
+      })
     );
-    expect(accessSpies.getStreamingUrl).not.toHaveBeenCalled();
     // A stored body (or, for media, an HLS token) is stored nowhere, as
     // /stream's (Codex-hyz1c).
     expect(res.headers.get('Cache-Control')).toBe('private, no-store');
+  });
+
+  describe.each([
+    ['a film', MEDIA_PRACTICE],
+    [
+      'a reading',
+      {
+        ...WRITTEN_PRACTICE,
+        body: { contentBody: 'for the team’s eyes', contentBodyJson: null },
+        bodyHtml: 'for the team’s eyes',
+        description: 'what the team’s eyes will find',
+        topics: [{ name: 'Seeing', slug: 'eyes' }],
+      },
+    ],
+  ])('%s its own access check refuses', (_kind, practice) => {
+    const refusedFor = async (reason: string) => {
+      journeySpies.getInCoursePractice.mockResolvedValue(practice);
+      accessSpies.getStreamingUrl.mockRejectedValue(
+        new AccessDeniedError(USER.id, practice.practice.contentId, { reason })
+      );
+      return dispatch(
+        buildApp(USER),
+        getReq(`/api/journeys/courses/${COURSE_ID}/practices/${CONTENT_SLUG}`)
+      );
+    };
+
+    it('for the team → 200, shut: its name, and neither its words nor its stream', async () => {
+      const res = await refusedFor('team_only');
+      expect(res.status).toBe(200);
+      const text = await res.text();
+      expect(text).not.toContain('eyes');
+      const { data } = JSON.parse(text);
+      expect(data).toMatchObject({
+        shut: 'team',
+        practice: { title: practice.practice.title },
+        description: null,
+        topics: [],
+        body: null,
+        bodyHtml: null,
+        streamingUrl: null,
+        waveformUrl: null,
+      });
+    });
+
+    it('for any other reason → 403, with nothing of it', async () => {
+      const res = await refusedFor('subscription_dispute');
+      expect(res.status).toBe(403);
+      expect(await res.text()).not.toContain('eyes');
+    });
+  });
+
+  it('a film not ready to play yet → 200, shut, not a failed read', async () => {
+    accessSpies.getStreamingUrl.mockRejectedValue(
+      new MediaNotReadyForStreamingError('media-1', 'transcoding')
+    );
+    const res = await dispatch(
+      buildApp(USER),
+      getReq(`/api/journeys/courses/${COURSE_ID}/practices/${CONTENT_SLUG}`)
+    );
+    expect(res.status).toBe(200);
+    expect(((await res.json()) as { data: object }).data).toMatchObject({
+      shut: 'notReady',
+      practice: { title: MEDIA_PRACTICE.practice.title },
+      streamingUrl: null,
+      waveformUrl: null,
+    });
   });
 
   it('NOT entitled → 200 { data: null }, practice read NEVER called', async () => {
@@ -1816,8 +1995,23 @@ describe('POST /api/journeys/practices/completions — idempotent write', () => 
     expect(journeySpies.recordPracticeCompletion).toHaveBeenCalledWith(
       USER.id,
       CONTENT_ID,
-      'manual'
+      'manual',
+      undefined
     );
+  });
+
+  it('a piece that is not open to them → 403, service NOT called', async () => {
+    accessSpies.mayTick.mockResolvedValue(false);
+    const res = await dispatch(
+      buildApp(USER),
+      postReq('/api/journeys/practices/completions', {
+        contentId: CONTENT_ID,
+        source: 'manual',
+      })
+    );
+    expect(res.status).toBe(403);
+    expect(accessSpies.mayTick).toHaveBeenCalledWith(USER.id, CONTENT_ID);
+    expect(journeySpies.recordPracticeCompletion).not.toHaveBeenCalled();
   });
 
   it('accepts source = auto', async () => {
@@ -1832,7 +2026,8 @@ describe('POST /api/journeys/practices/completions — idempotent write', () => 
     expect(journeySpies.recordPracticeCompletion).toHaveBeenCalledWith(
       USER.id,
       CONTENT_ID,
-      'auto'
+      'auto',
+      undefined
     );
   });
 

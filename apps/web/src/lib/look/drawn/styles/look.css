@@ -1,0 +1,24 @@
+/*
+  The shared styles, in the order they apply: the tokens, the drawing kit, the
+  frame, then the parts every page draws, and very large text last. One file
+  when it is served (`../sheets.ts`).
+*/
+@import './tokens.css';
+@import './ink-art.css';
+@import './dock-art.css';
+@import './ink.css';
+@import './ground.css';
+@import './menu.css';
+@import './lift.css';
+@import './frame.css';
+@import './seek.css';
+@import './dock.css';
+@import './card.css';
+@import './rings.css';
+@import './band.css';
+@import './deck.css';
+@import './into.css';
+@import './parts.css';
+@import './move.css';
+@import './small.css';
+@import './big.css';

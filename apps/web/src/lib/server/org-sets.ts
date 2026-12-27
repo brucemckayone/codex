@@ -26,6 +26,7 @@ import type { ForYouRead } from '$lib/for-you/types';
 import { startPickOf } from '$lib/for-you/yours';
 import type { PieceType } from '$lib/kinds/filters';
 import { KIND_ROUTES } from '$lib/kinds/view';
+import { mayChooseLook } from '$lib/look/look';
 import { logger } from '$lib/observability';
 import {
   type ActivityPart,
@@ -63,6 +64,7 @@ import {
   readYourPortals,
 } from './for-you';
 import { readEveryPiece, readTopics } from './kind-view';
+import { logReadFailure } from './read-failure';
 
 type Api = ReturnType<typeof createServerApi>;
 
@@ -80,6 +82,8 @@ export interface SetsOrg {
 export interface SetsContext {
   now?: Date;
   appIcon?: () => Promise<boolean>;
+  /** The space's look names a portal's stages on its card. Asked with the portals. */
+  namesStages?: () => Promise<boolean>;
   /**
    * The request's one read of the org's portals, shared by the frame's two
    * reads of the sets: a topic awaits the portals' counts and streams the
@@ -145,10 +149,33 @@ function part<T>(
 }
 
 /**
+ * Whether this space's look names a portal's stages. A space that may not wear
+ * a look is not asked: it answers no, and waits for nothing. Not known is not
+ * "no": portals without their names would pass for a good read of them, and be
+ * written over the browser's copy that has them.
+ */
+async function readNamesStages(
+  org: SetsOrg,
+  ask: SetsContext['namesStages']
+): Promise<ForYouRead<boolean>> {
+  if (!ask || !mayChooseLook(org.slug)) return { ok: true, value: false };
+  try {
+    return { ok: true, value: await ask() };
+  } catch (error) {
+    logReadFailure(
+      'Org sets: whether the look names a portal’s stages was not read',
+      { orgId: org.id },
+      error
+    );
+    return { ok: false };
+  }
+}
+
+/**
  * What a portal card draws, and so what the catalogue sends of a portal row:
- * a field the worker adds (the Front's stage names) is not sent until a
- * place draws it. Every field of the card's type is named here, so a field
- * added to the type fails the type check until it is decided.
+ * a field the worker adds is not sent until a place draws it. Every field of
+ * the card's type is named here, so a field added to the type fails the type
+ * check until it is decided.
  */
 const PORTAL_FIELDS = {
   pageId: true,
@@ -163,12 +190,13 @@ const PORTAL_FIELDS = {
   practiceCount: true,
   featured: true,
   coverImageUrl: true,
+  coverEngraving: true,
   includedInTierIds: true,
   world: true,
   lettered: true,
   categorySlugs: true,
-  // The Front's lead portal draws these ($lib/server/front.ts); no place in
-  // the frame does, and the worker adds them to every row.
+  // Sent only where the look draws them (`namesStages`): some 95 bytes over
+  // the wire for four portals, 1.3 kB for a full page of 48.
   stageNames: false,
 } satisfies Record<keyof TopicPortal, boolean>;
 
@@ -195,7 +223,11 @@ function countsOf(
  * org's slug (every reader falls back to the page's org); a portal sends its
  * card's fields alone. Nothing reads a piece's fields to change them.
  */
-function compact(catalogue: OrgCatalogue, orgSlug: string): void {
+function compact(
+  catalogue: OrgCatalogue,
+  orgSlug: string,
+  namesStages: boolean
+): void {
   const once = new Map<string, unknown>();
   const shared = <T>(value: T): T => {
     const key = JSON.stringify(value);
@@ -224,6 +256,7 @@ function compact(catalogue: OrgCatalogue, orgSlug: string): void {
         ][]) {
           if (sent && field in row) card[field] = row[field];
         }
+        if (namesStages && row.stageNames) card.stageNames = row.stageNames;
         if (row.categorySlugs) card.categorySlugs = shared(row.categorySlugs);
         if (row.includedInTierIds) {
           card.includedInTierIds = shared(row.includedInTierIds);
@@ -264,6 +297,10 @@ export async function readCatalogue(
   }
   const portalsRead =
     want('portals') || want('portalCounts') ? context.portalsRead : undefined;
+  // Begun beside the reads, and never a rejection.
+  const askNames = want('portals')
+    ? readNamesStages(org, context.namesStages)
+    : undefined;
   const [kinds, topics, portals, people, plans, appIcon] = await Promise.all([
     want('kinds')
       ? Promise.all(TYPES.map((type) => readKind(api, org.id, type, described)))
@@ -293,6 +330,7 @@ export async function readCatalogue(
       ? (context.appIcon ?? (async () => false))().catch(() => false)
       : undefined,
   ]);
+  const namesStages = await askNames;
   const catalogue: OrgCatalogue = {
     ...(kinds
       ? {
@@ -302,7 +340,9 @@ export async function readCatalogue(
         }
       : {}),
     ...(topics ? { topics } : {}),
-    ...(portals && want('portals') ? { portals } : {}),
+    ...(portals && namesStages
+      ? { portals: namesStages.ok ? portals : { ok: false } }
+      : {}),
     ...(portals && want('portalCounts')
       ? { portalCounts: countsOf(portals) }
       : {}),
@@ -310,7 +350,7 @@ export async function readCatalogue(
     ...(plans ? { plans } : {}),
     ...(appIcon !== undefined ? { appIcon } : {}),
   };
-  compact(catalogue, org.slug);
+  compact(catalogue, org.slug, !!namesStages?.ok && namesStages.value);
   if (!catalogue.kinds) return catalogue;
   // Start here rides with the kinds: picked from them, as they are read.
   const start = startPickOf(forYouNewestOf(catalogue));
@@ -323,22 +363,32 @@ export async function readCatalogue(
 }
 
 /**
- * Your standing: what opens the cards and the membership behind it. Both
+ * Your standing: what opens the cards and the membership behind it. All
  * or nothing, as the cards' access always was: a card must never price
- * what was bought, nor say Members to a member.
+ * what was bought or what a portal of theirs opens, nor say Members to a
+ * member.
+ *
+ * WHAT MAKES IT STALE. Their library version moves with what they bought, a
+ * refund, a dispute opened, won or lost, a portal's subscription begun or
+ * ended, and a support grant given or taken back; their membership moves its
+ * own; a portal changed, or a practice added to one, moves the org's portals
+ * version. What simply runs out on its date (a membership, a portal's
+ * subscription, a grant) moves none of them until its event arrives, so its
+ * cards wait for that or for the next read.
  */
 export function readStanding(
   api: Api,
   orgId: string
 ): Promise<ForYouRead<OrgStanding>> {
   return part('standing', orgId, async () => {
-    const [viewer, bought] = await Promise.all([
+    const [viewer, bought, inPortals] = await Promise.all([
       readViewer(api, orgId, false),
       readBought(api),
+      api.access.listPiecesOpenedByPortals(orgId),
     ]);
     const member = viewer.member;
     return {
-      ...accessOf(viewer, bought),
+      ...accessOf(viewer, bought, inPortals),
       membership: member
         ? {
             tierId: member.tier.id,

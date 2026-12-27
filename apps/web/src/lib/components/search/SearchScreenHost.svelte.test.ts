@@ -10,6 +10,7 @@
  * module afresh (`resetModules`), svelte with them.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { SearchMotion } from './search-motion';
 
 const seen = vi.hoisted(() => ({
   reads: 0,
@@ -58,14 +59,14 @@ afterEach(async () => {
   vi.unstubAllGlobals();
 });
 
-async function draw() {
+async function draw(motion?: SearchMotion) {
   const svelte = await import('svelte');
   const { default: Harness } = await import(
     './__fixtures__/SearchScreenHostHarness.test.svelte'
   );
   const target = document.createElement('div');
   document.body.appendChild(target);
-  const mounted = svelte.mount(Harness, { target });
+  const mounted = svelte.mount(Harness, { target, props: { motion } });
   cleanup = () => svelte.unmount(mounted);
   svelte.flushSync();
   if (document.readyState !== 'complete')
@@ -183,5 +184,71 @@ describe('SearchScreenHost', () => {
     await settle();
     expect(shown()).toBe('shut');
     expect(target.querySelector('.srw')).toBeNull();
+  });
+
+  describe('where a look has a search of its own', () => {
+    const itsOwn = () => {
+      let enter = () => {};
+      const screen = vi.fn(async () => {
+        const { default: Stub } = await import(
+          './__fixtures__/SearchScreenStub.test.svelte'
+        );
+        return Stub as unknown as Awaited<
+          ReturnType<NonNullable<SearchMotion['screen']>>
+        >;
+      });
+      const motion: SearchMotion = {
+        open: () => {},
+        close: async () => {},
+        screen,
+        onSought: (open) => {
+          enter = open;
+        },
+      };
+      return { motion, screen, enter: () => enter() };
+    };
+
+    it('reads that one, once, and never today’s', async () => {
+      const its = itsOwn();
+      const { target, button, until } = await draw(its.motion);
+      button?.click();
+      await until(() =>
+        expect(
+          target.querySelector('.stub-screen')?.hasAttribute('data-open')
+        ).toBe(true)
+      );
+      expect(its.screen).toHaveBeenCalledOnce();
+      expect(seen.reads).toBe(0);
+    });
+
+    it('may ask to be read only when somebody goes for it', async () => {
+      const its = itsOwn();
+      const { target, button, settle, until } = await draw({
+        ...its.motion,
+        onlyWhenAsked: true,
+      });
+      await settle();
+      // Nothing waits for an idle moment, and none that comes reads it.
+      expect(idle).toBeNull();
+      expect(its.screen).not.toHaveBeenCalled();
+      button?.dispatchEvent(new Event('pointerover', { bubbles: true }));
+      await until(() => expect(its.screen).toHaveBeenCalledOnce());
+      await until(() =>
+        expect(target.querySelector('.stub-screen')).not.toBeNull()
+      );
+    });
+
+    it('opens when a page is entered at the address of a search', async () => {
+      const its = itsOwn();
+      const { target, until, shown } = await draw(its.motion);
+      expect(shown()).toBe('shut');
+      its.enter();
+      await until(() => expect(shown()).toBe('open'));
+      await until(() =>
+        expect(
+          target.querySelector('.stub-screen')?.hasAttribute('data-open')
+        ).toBe(true)
+      );
+    });
   });
 });

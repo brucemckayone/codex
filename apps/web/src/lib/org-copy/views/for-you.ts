@@ -115,6 +115,7 @@ export function forYouStandingOf(
     following: following ?? standing.following,
     offer: cheapest
       ? {
+          tierName: cheapest.name,
           monthlyCents: cheapest.priceMonthly,
           saving: yearSaving(cheapest.priceMonthly, cheapest.priceAnnual),
         }
@@ -144,6 +145,10 @@ export function forYouPageOf(
     return null;
   }
   const newest = forYouNewestOf(catalogue);
+  const unread = {
+    pieces: piecesOf(catalogue) === null,
+    portals: !catalogue.portals.ok,
+  };
   const start = catalogue.startHere;
   const listed = catalogue.portals.ok ? catalogue.portals.value : [];
   const portals = listed.slice(0, TOPIC_PORTALS);
@@ -158,7 +163,11 @@ export function forYouPageOf(
   const standing = sets.later('standing');
   const activity = sets.later('activity');
   return {
-    remember: picks.length > 0 ? memory.remember : null,
+    // Picks made without one of the two reads are not the org's: never kept.
+    remember:
+      picks.length > 0 && !unread.pieces && !unread.portals
+        ? memory.remember
+        : null,
     data: {
       yours: {
         standing: Promise.all([standing, whole]).then(
@@ -214,6 +223,7 @@ export function forYouPageOf(
         newest: newest.filter((piece) => !picked.has(piece.id)),
         portals,
         portalsAtCap: listed.length >= TOPIC_PORTALS,
+        unread,
         topics: whole.then(
           (org): ForYouRead<TopicItem[]> => org?.topics ?? FAILED
         ),

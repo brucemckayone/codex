@@ -5,7 +5,11 @@
  * Extends base errors from @codex/service-errors.
  */
 
-import { InternalServiceError, ValidationError } from '@codex/service-errors';
+import {
+  BusinessLogicError,
+  InternalServiceError,
+  ValidationError,
+} from '@codex/service-errors';
 
 /**
  * Thrown when logo file type is not allowed
@@ -40,6 +44,20 @@ export class FileTooLargeError extends ValidationError {
 }
 
 /**
+ * Thrown when the `tokenOverrides` a brand save would write can't be read:
+ * storing it would lose the map that is there, or leave a look with no map to
+ * go in.
+ * HTTP 422 Unprocessable Entity
+ */
+export class UnreadableOverridesError extends BusinessLogicError {
+  constructor() {
+    super(
+      "Some of your brand settings can't be read, so nothing was changed. Reload the page and try again."
+    );
+  }
+}
+
+/**
  * Settings table type for error context
  */
 export type SettingsTable = 'branding' | 'contact' | 'feature';
@@ -53,7 +71,7 @@ export class SettingsUpsertError extends InternalServiceError {
   constructor(
     settingsType: SettingsTable,
     organizationId: string,
-    operation: 'update' | 'logo_upload' | 'intro_video' | 'front' = 'update'
+    operation: 'update' | 'logo_upload' | 'intro_video' = 'update'
   ) {
     super(
       `${settingsType} settings ${operation} returned no rows for organization ${organizationId}`,

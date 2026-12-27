@@ -13,4 +13,6 @@ export const CALLER_OWNED_STILL_BASE = {
   course_cover: (courseId: string) => `courses/${courseId}/cover`,
   course_hero: (courseId: string) => `courses/${courseId}/hero`,
   course_signature: (courseId: string) => `courses/${courseId}/signature`,
+  course_guide: (courseId: string) => `courses/${courseId}/guide`,
+  stage_picture: (stageId: string) => `course-stages/${stageId}/picture`,
 } as const;

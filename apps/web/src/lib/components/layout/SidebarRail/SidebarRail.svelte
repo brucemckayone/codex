@@ -46,7 +46,7 @@
 		/** The org's id, for History (inside only). */
 		orgId?: string;
 		/** Your portals, streamed by the org layout (inside only). */
-		portals?: Promise<SidebarPortal[]>;
+		portals?: Promise<SidebarPortal[] | null>;
 		/** What it remembers: folded or open, per width band (inside only). */
 		fold?: SidebarFold;
 		onFoldChange?: (fold: SidebarFold) => void;

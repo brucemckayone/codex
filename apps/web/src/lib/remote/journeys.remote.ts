@@ -15,7 +15,11 @@
  */
 
 import type { CourseFilmStreamResponse } from '@codex/access';
+import { leavesLibraryOnSave } from '@codex/constants';
+import type { CoverEngraving } from '@codex/shared-types';
 import {
+  COVER_ENGRAVING_INKS,
+  COVER_ENGRAVING_MAX_UPLOAD_BYTES,
   courseFilmParamsSchema,
   courseFilmQuerySchema,
   createJourneyBodySchema,
@@ -32,7 +36,7 @@ import {
 import { error } from '@sveltejs/kit';
 import { z } from 'zod';
 import { command, form, getRequestEvent, query } from '$app/server';
-import type { PracticeCompletionRecord } from '$lib/journeys/types';
+import type { PracticeTick } from '$lib/journeys/types';
 import { logger } from '$lib/observability';
 import type {
   CourseOffer,
@@ -48,10 +52,14 @@ import type {
 } from '$lib/page-builder';
 import type { SellPreview } from '$lib/page-builder/render';
 import { createServerApi } from '$lib/server/api';
+import { drawnPicture, fileFromDataUrl } from '$lib/server/data-url-file';
 import { ApiError } from '$lib/server/errors';
 import { persistPracticeCompletion } from '$lib/server/journeys/round-d-seam';
+import { logReadFailure } from '$lib/server/read-failure';
 import { requestApi } from '$lib/server/request-reads';
+import type { SharePicture } from '$lib/utils/image';
 import { getSubdomainContext } from '$lib/utils/subdomain';
+import { type WhyNot, whyNot } from './why-not';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // WP-3 · Public course sales page (awaited shell + streamed preview)
@@ -68,7 +76,11 @@ const coursePageSchema = z.object({ slug: z.string().min(1) });
  */
 export const getCoursePage = query(
   coursePageSchema,
-  async ({ slug }): Promise<JourneyCoursePage | null> => {
+  async ({
+    slug,
+  }): Promise<
+    (JourneyCoursePage & { course: { share?: SharePicture | null } }) | null
+  > => {
     const event = getRequestEvent();
     const context = getSubdomainContext(event.url.hostname);
     if (context.type !== 'organization') return null;
@@ -149,6 +161,8 @@ export const requestCourseFilm = command(
 const markCompleteSchema = z.object({
   contentId: z.string().uuid(),
   source: z.enum(['manual', 'auto']),
+  /** The day it had, when one that was taken back is put back (Undo). */
+  completedAt: z.string().datetime().optional(),
 });
 
 /**
@@ -169,16 +183,41 @@ const markCompleteSchema = z.object({
  * SELF-SCOPED, and that is the whole authorisation story: `contentId` is the only
  * input, the worker derives the user from the FORWARDED SESSION (the seam's
  * `_userId` parameter is vestigial and unused), and the row is unique per
- * (user, content) — so no caller can record a completion for anyone else.
+ * (user, content) — so no caller can record a completion for anyone else. The
+ * worker refuses a piece that is not open to them (403), and answers the portals
+ * this tick finished.
  */
 export const markPracticeCompleted = command(
   markCompleteSchema,
-  async ({ contentId, source }): Promise<PracticeCompletionRecord> => {
+  async (tick): Promise<PracticeTick> => {
     const event = getRequestEvent();
     const userId = event.locals.user?.id;
     if (!userId) error(401, 'Sign in to record progress');
 
-    return persistPracticeCompletion(event, userId, { contentId, source });
+    return persistPracticeCompletion(event, userId, tick);
+  }
+);
+
+/**
+ * Take a practice's tick back, in every portal that holds it, and the finished
+ * day with it. Done too when there was none to take back. A page calls the
+ * store's `takeBackPractice` (`$lib/collections`), which has the Undo.
+ */
+export const unmarkPracticeCompleted = command(
+  z.object({ contentId: z.string().uuid() }),
+  async ({ contentId }): Promise<{ ok: true } | { ok: false; why: WhyNot }> => {
+    const event = getRequestEvent();
+    if (!event.locals.user) return { ok: false, why: 'signedOut' };
+    try {
+      await requestApi(event).access.takeBackCompletion(contentId);
+      return { ok: true };
+    } catch (err) {
+      const why = whyNot(err);
+      if (why === 'failed') {
+        logReadFailure('A practice was not taken back', { contentId }, err);
+      }
+      return { ok: false, why };
+    }
   }
 );
 
@@ -1233,6 +1272,70 @@ export const uploadJourneyCoverForm = form(
   }
 );
 
+/** One of a cover's drawings: a PNG where the browser can't make a WebP. */
+const drawing = drawnPicture(
+  ['image/webp', 'image/png'],
+  COVER_ENGRAVING_MAX_UPLOAD_BYTES
+);
+
+/** What became of a cover's drawings; `message` is the worker's own words. */
+type CoverEngravingResult =
+  | { ok: true; coverEngraving: CoverEngraving | null }
+  | { ok: false; why: 'changed' | 'busy' | 'refused'; message: string };
+
+/**
+ * Keep a cover's two drawings, made in this browser from the cover whose
+ * `coverKey` the studio loaded. A command, with each as a data URL, because
+ * the page draws them: there is no form. The worker decodes both and checks
+ * their size and weight, and keeps both or neither.
+ *
+ * `changed` means the cover is another one by now: load it, and draw that.
+ * `busy` means too many at once: wait, and send the same pair again. Every
+ * other refusal is `refused`, in words the creator can act on. Anything
+ * that isn't a refusal throws, as the cover's own upload does.
+ */
+export const uploadCoverEngraving = command(
+  z.object({
+    pageId: z.string().uuid(),
+    coverKey: z.string().min(1).max(500),
+    inks: z.string().regex(COVER_ENGRAVING_INKS),
+    paper: drawing,
+    dark: drawing,
+  }),
+  async ({
+    pageId,
+    coverKey,
+    inks,
+    paper,
+    dark,
+  }): Promise<CoverEngravingResult> => {
+    const ctx = await resolveStudioOrg();
+    if (!ctx) {
+      error(400, 'A cover can only be drawn within an organization');
+    }
+    try {
+      const { coverEngraving } = await ctx.api.access.uploadCoverEngraving(
+        ctx.orgId,
+        pageId,
+        {
+          inks,
+          coverKey,
+          paper: fileFromDataUrl(paper, 'paper'),
+          dark: fileFromDataUrl(dark, 'dark'),
+        }
+      );
+      return { ok: true, coverEngraving };
+    } catch (err) {
+      if (ApiError.isApiError(err) && err.status >= 400 && err.status < 500) {
+        const known = whyNot(err);
+        const why = known === 'changed' || known === 'busy' ? known : 'refused';
+        return { ok: false, why, message: err.message };
+      }
+      throw err;
+    }
+  }
+);
+
 /** Clear the journey's cover — the card falls back to its typographic form. */
 export const deleteJourneyCover = command(
   journeyPageIdSchema,
@@ -1336,6 +1439,93 @@ export const deleteJourneyHeroImage = command(
     await withServiceErrors(() =>
       ctx.api.access.deleteJourneyHeroImage(ctx.orgId, pageId)
     );
+  }
+);
+
+/** Which of a portal's own pictures: the guide's, or a stage's by its id. */
+const portalPictureSchema = z.object({
+  pageId: z.string().uuid(),
+  for: z.enum(['stage', 'guide']),
+  stageId: z.string().uuid().optional(),
+});
+type PortalPictureInput = z.infer<typeof portalPictureSchema>;
+const saysWhichStage = (input: PortalPictureInput) =>
+  input.for === 'guide' || input.stageId !== undefined;
+const WHICH_STAGE = { message: 'Say which stage', path: ['stageId'] };
+
+const pictureTargetOf = (input: PortalPictureInput) =>
+  input.for === 'stage' && input.stageId
+    ? { for: 'stage' as const, stageId: input.stageId }
+    : { for: 'guide' as const };
+
+/** A refusal is an answer, in the worker's words; a failure is thrown. */
+async function pictureAnswer<T>(run: () => Promise<T>) {
+  try {
+    return await run();
+  } catch (err) {
+    if (ApiError.isApiError(err) && err.status >= 400 && err.status < 500) {
+      return { outcome: 'failed' as const, message: err.message };
+    }
+    throw err;
+  }
+}
+const NO_SPACE = {
+  outcome: 'failed' as const,
+  message: 'A picture can only be set within an organization',
+};
+
+/**
+ * Upload (or replace) one of a portal's own pictures: a stage's, or the
+ * guide's photograph. A `form()`, as {@link uploadJourneyCoverForm}: a command's
+ * arguments go through devalue, which has no form for a `File`.
+ * A page with several at once takes one each: `.for(stageId ?? 'guide')`.
+ */
+export const uploadPortalPictureForm = form(
+  portalPictureSchema
+    .extend({
+      picture: z
+        .instanceof(File)
+        .refine(
+          (file) => !file.type || SUPPORTED_IMAGE_MIME_TYPES.has(file.type),
+          'Use a JPG, PNG, WebP, or GIF image — HEIC and other formats are not supported.'
+        )
+        .refine(
+          (file) => file.size <= MAX_IMAGE_SIZE_BYTES,
+          `The picture must be ${Math.round(
+            MAX_IMAGE_SIZE_BYTES / 1024 / 1024
+          )}MB or smaller.`
+        ),
+    })
+    .refine(saysWhichStage, WHICH_STAGE),
+  async (input) => {
+    const ctx = await resolveStudioOrg();
+    if (!ctx) return NO_SPACE;
+    return pictureAnswer(async () => {
+      const { pictureUrl } = await ctx.api.access.uploadPortalPicture(
+        ctx.orgId,
+        input.pageId,
+        pictureTargetOf(input),
+        input.picture
+      );
+      return { outcome: 'uploaded' as const, pictureUrl };
+    });
+  }
+);
+
+/** Take one of those pictures away. `removed` when there was none, too. */
+export const removePortalPicture = command(
+  portalPictureSchema.refine(saysWhichStage, WHICH_STAGE),
+  async (input) => {
+    const ctx = await resolveStudioOrg();
+    if (!ctx) return NO_SPACE;
+    return pictureAnswer(async () => {
+      await ctx.api.access.deletePortalPicture(
+        ctx.orgId,
+        input.pageId,
+        pictureTargetOf(input)
+      );
+      return { outcome: 'removed' as const };
+    });
   }
 );
 
@@ -1512,6 +1702,7 @@ export const listCurriculumContentOptions = query(
           ? c.status
           : 'draft',
       thumbnailUrl: c.thumbnailUrl ?? null,
+      leavesLibrary: leavesLibraryOnSave(c),
     }));
   }
 );
@@ -1546,6 +1737,11 @@ export const saveCourseCurriculum = command(
           id: s.id ?? null,
           name: s.name,
           gloss: s.gloss ?? null,
+          // Never `?? null`: left out means "keep what the stage has", and
+          // `null` clears it, so an editor that does not send one of these
+          // must not wipe it.
+          about: s.about,
+          mediaId: s.mediaId,
           practices: s.practices,
         })),
       })

@@ -90,6 +90,11 @@ declare global {
 
     interface PageData {
       user: UserData | null;
+      /**
+       * The page as the org's look draws it, when it has one and this page is
+       * drawn (`$lib/look/pages`): the org layout links its stylesheet.
+       */
+      drawn?: { sheet: string } | null;
     }
 
     /** Shallow-routing state (`pushState`/`replaceState`), restored on Back and Forward. */
@@ -106,6 +111,23 @@ declare global {
        * See `$lib/components/layout/frame-steps`.
        */
       frame?: 'you' | 'search' | 'piece';
+      /**
+       * How many things are raised over the page at this step (a sheet, a
+       * card's menu, the whole screen), one step for each: Back puts away the
+       * last (`$lib/look/drawn/parts/step.svelte`).
+       */
+      raised?: number;
+      /**
+       * Where they are inside a portal, as its address says it (`home`, or a
+       * practice's), when each move there is a step in history
+       * (`$lib/portals/inside/walk.svelte`): Back goes to the one before.
+       */
+      insideAt?: string;
+      /**
+       * The plan in this step's address (`?tierId=` on pricing) has been acted
+       * on: Back to it must not open a checkout again (`$lib/pricing/checkout`).
+       */
+      planAsked?: boolean;
       /**
        * The immersive listening view open, as a history step
        * (Codex-4mxee.10.6): Back closes it before it leaves the page.

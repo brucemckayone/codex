@@ -29,9 +29,14 @@
  */
 import { flushSync, getContext, setContext } from 'svelte';
 import {
+  loadPlayerPreferences,
+  savePlayerPreferences,
+} from '$lib/components/VideoPlayer/preferences';
+import {
   getPlaybackProgress,
   getStreamingUrl,
 } from '$lib/remote/library.remote';
+import type { Face } from './face';
 import { claim, release } from './now-playing.svelte';
 import { type Frame, type PlaySpot, pipFit, pipStart } from './pip';
 import { type Refusal, refusalOf, type Takes } from './refusal';
@@ -86,6 +91,11 @@ export interface Stage {
   cinema?: boolean;
   oncinemachange?: (cinema: boolean) => void;
   /**
+   * The page leads on itself when it ends (a portal's inside has its own
+   * finish): on it, nothing in Up next begins by itself.
+   */
+  leads?: boolean;
+  /**
    * Up next where the page knows it (a portal's practice page: its next
    * practices, not its readings). Taken when the page's piece is loaded here.
    */
@@ -94,6 +104,9 @@ export interface Stage {
 }
 
 export type Sleep = 'off' | '15' | '30' | 'end';
+
+/** How long the next one waits to begin, where the wait is drawn. */
+export const NEXT_MS = 7000;
 
 /** A host's hooks: what the layout's component does for the store. */
 interface Host {
@@ -128,8 +141,12 @@ class GlobalPlayer {
   duration = $state(0);
   /** The page drawing it in place, if any. */
   stage = $state.raw<Stage | null>(null);
-  /** Where the small player sits; null until it first shows. */
-  spot = $state<PlaySpot | null>(null);
+  /** Where the small player was put: one place, or one for each kind (`frame.corners`). */
+  #put = $state<Record<PlayKind | 'any', PlaySpot | null>>({
+    video: null,
+    audio: null,
+    any: null,
+  });
   /** Up next: what came after it where you pressed play. */
   queue = $state.raw<PlayablePiece[]>([]);
   /** Where Up next came from ("Watch", a row's name, a portal's). */
@@ -138,6 +155,23 @@ class GlobalPlayer {
   sleep = $state<Sleep>('off');
   /** Up next is open. */
   upNext = $state(false);
+  /** How loud, 0 to 1, and whether it is silent: from the element's own events. */
+  volume = $state(1);
+  muted = $state(false);
+  /** It has been played to its end, and not begun again. */
+  ended = $state(false);
+  /** The sleep timer stopped it: after its minutes, or at the end of one. */
+  slept = $state<'time' | 'end' | null>(null);
+  /** The next in Up next, while it waits to begin by itself (`drawn`). */
+  coming = $state.raw<PlayablePiece | null>(null);
+  /** What the player says of itself where a look draws it (`bare`). */
+  face = $state.raw<Face | null>(null);
+  /**
+   * A look draws the player (GlobalPlayer says). The next one then waits
+   * NEXT_MS, with a way to stay, and Up next stands open beside what plays
+   * until it is put away. Off, both are as they always have been.
+   */
+  drawn = false;
   /** There is a page of this app to go back to (GlobalPlayer notes it). */
   inApp = false;
   /** The frame it sits in (GlobalPlayer keeps it): a phone's, a dock to join. */
@@ -162,6 +196,8 @@ class GlobalPlayer {
   /** Bumped per start, so a late stream read for an older press is dropped. */
   #ticket = 0;
   #sleepTimer: ReturnType<typeof setTimeout> | null = null;
+  #comingTimer: ReturnType<typeof setTimeout> | null = null;
+  #faceOf: PlayKind | null = null;
 
   /** The layout's player registers its hooks while mounted. */
   attach(host: Host): () => void {
@@ -195,6 +231,14 @@ class GlobalPlayer {
     );
   }
 
+  /** Where the small player was put; null until it is moved. */
+  get spot(): PlaySpot | null {
+    return this.#put[this.#putFor];
+  }
+  set spot(at: PlaySpot | null) {
+    this.#put[this.#putFor] = at;
+  }
+
   /** Small, and in the dock: the frame draws it (NowPlaying). */
   get docked(): boolean {
     return this.small && this.at === 'dock' && this.frame.docks;
@@ -224,7 +268,10 @@ class GlobalPlayer {
       this.from = opts.from ?? '';
     }
     this.refusal = null;
-    this.upNext = false;
+    if (!this.drawn) this.upNext = false;
+    this.slept = null;
+    this.ended = false;
+    this.stay();
     this.#asked = true;
     if (same) {
       // Already loaded: play it, in the tap.
@@ -301,6 +348,9 @@ class GlobalPlayer {
       // Nothing playing: the page's piece loads into the player, paused,
       // and the player stands on the page as the page's own did.
       this.#clearSleep(true);
+      this.stay();
+      this.slept = null;
+      this.ended = false;
       this.piece = stage.piece;
       this.#asked = false;
       this.started = false;
@@ -364,6 +414,9 @@ class GlobalPlayer {
     this.queue = [];
     this.from = '';
     this.upNext = false;
+    this.slept = null;
+    this.ended = false;
+    this.stay();
     this.#wantPlay = false;
   }
 
@@ -392,6 +445,40 @@ class GlobalPlayer {
       ? el.duration
       : Number.POSITIVE_INFINITY;
     el.currentTime = Math.max(0, Math.min(end, el.currentTime + by));
+  }
+
+  /** To a second of it, playing or not. */
+  seek(to: number): void {
+    const el = this.#mine();
+    if (!el || !Number.isFinite(to)) return;
+    const end = Number.isFinite(el.duration) ? el.duration : to;
+    el.currentTime = Math.max(0, Math.min(end, to));
+    // Shown at once: paused, the element says so only when it has the frame.
+    this.time = el.currentTime;
+  }
+
+  /** How loud, 0 to 1. Asked for, it is heard: silence ends. */
+  setVolume(volume: number): void {
+    const el = this.#host?.media();
+    this.volume = Math.max(0, Math.min(1, volume));
+    this.muted = this.volume === 0;
+    if (el) {
+      el.volume = this.volume;
+      el.muted = this.muted;
+    }
+    savePlayerPreferences({ volume: this.volume, muted: this.muted });
+  }
+
+  /** Silent, and back to what it was; from nothing, to half. */
+  toggleSound(): void {
+    if (this.volume === 0) {
+      this.setVolume(0.5);
+      return;
+    }
+    const el = this.#host?.media();
+    this.muted = !this.muted;
+    if (el) el.muted = this.muted;
+    savePlayerPreferences({ muted: this.muted });
   }
 
   setRate(rate: number): void {
@@ -423,13 +510,69 @@ class GlobalPlayer {
     return true;
   }
 
-  /** Jump to a piece in Up next: it plays, and what was before it goes. */
+  /** What is left of its 15 or 30 minutes, in seconds; null without them. */
+  get sleepLeft(): number | null {
+    if (this.sleep !== '15' && this.sleep !== '30') return null;
+    // It goes down as the piece plays, so it is read again with its time.
+    void this.time;
+    const all = this.#sleepLeft || Number(this.sleep) * 60_000;
+    const gone = this.#sleepTimer ? Date.now() - this.#sleepAt : 0;
+    return Math.max(0, all - gone) / 1000;
+  }
+
+  /**
+   * Jump to a piece in Up next: it plays, and what was before it goes. Drawn
+   * by a look, a page showing what plays goes along, as when it plays on.
+   */
   jump(id: string): void {
     const at = this.queue.findIndex((p) => p.id === id);
     if (at < 0) return;
     const next = this.queue[at];
     this.queue = this.queue.slice(at + 1);
-    this.start(next);
+    this.#play(next, this.drawn && this.big);
+  }
+
+  /** One up in Up next. */
+  up(id: string): void {
+    const at = this.queue.findIndex((p) => p.id === id);
+    if (at < 1) return;
+    const list = [...this.queue];
+    [list[at - 1], list[at]] = [list[at], list[at - 1]];
+    this.#requeue(list);
+  }
+
+  /**
+   * Out of Up next. Returns how to put it back where it was: never twice,
+   * and not once it plays.
+   */
+  take(id: string): () => void {
+    const at = this.queue.findIndex((p) => p.id === id);
+    if (at < 0) return () => {};
+    const out = this.queue[at];
+    this.#requeue(this.queue.filter((p) => p.id !== id));
+    return () => {
+      if (this.piece?.id === id || this.queue.some((p) => p.id === id)) return;
+      const list = [...this.queue];
+      list.splice(at, 0, out);
+      this.#requeue(list);
+    };
+  }
+
+  /** Stay here: the next one does not begin by itself. */
+  stay(): void {
+    if (this.#comingTimer) clearTimeout(this.#comingTimer);
+    this.#comingTimer = null;
+    this.coming = null;
+  }
+
+  /** The next in Up next, now. On its own page, the page goes with it. */
+  goOn(): void {
+    const next = this.queue[0];
+    this.stay();
+    if (!next) return;
+    this.queue = this.queue.slice(1);
+    // As YouTube's autoplay does.
+    this.#play(next, this.big);
   }
 
   // ── The element's own events (GlobalPlayer listens in the capture phase) ──
@@ -438,6 +581,9 @@ class GlobalPlayer {
   onPlay(el: HTMLMediaElement): void {
     if (this.held) return;
     claim(el);
+    this.stay();
+    this.slept = null;
+    this.ended = false;
     this.started = true;
     this.paused = false;
     this.#armSleep();
@@ -461,6 +607,23 @@ class GlobalPlayer {
     this.rate = el.playbackRate;
   }
 
+  onVolume(el: HTMLMediaElement): void {
+    this.volume = el.volume;
+    this.muted = el.muted;
+  }
+
+  /** A player drawn by a look came (what it says of itself), or went. */
+  onFace(kind: PlayKind, face: Face | null): void {
+    // One going after the other has come does not take its place.
+    if (!face && this.#faceOf !== kind) return;
+    this.#faceOf = face ? kind : null;
+    this.face = face;
+    if (!face) return;
+    const { volume, muted } = loadPlayerPreferences();
+    this.volume = volume;
+    this.muted = muted;
+  }
+
   /**
    * It can play now: a press that asked plays it. While its address is still
    * being read it is the one before that says so (its line was moved).
@@ -476,24 +639,47 @@ class GlobalPlayer {
 
   /** At the end: the next in Up next, unless the sleep timer says stop. */
   onEnded(): void {
+    this.ended = true;
     if (this.sleep === 'end') {
       this.#clearSleep(true);
+      this.slept = 'end';
       return;
     }
-    const next = this.queue[0];
-    if (!next) return;
-    this.queue = this.queue.slice(1);
-    // On its own page the page goes with it, as YouTube's autoplay does.
-    const follow = this.big;
+    if (this.big && this.stage?.leads) return;
+    if (this.drawn) this.#come();
+    else this.goOn();
+  }
+
+  // ── Inside ──
+
+  get #putFor(): PlayKind | 'any' {
+    return (this.frame.corners && this.piece?.kind) || 'any';
+  }
+
+  /** The next one plays; `along`, the page goes to its page. */
+  #play(next: PlayablePiece, along: boolean): void {
     this.start(next);
-    if (follow && typeof window !== 'undefined') {
+    if (along && typeof window !== 'undefined') {
       window.dispatchEvent(
         new CustomEvent('player:follow', { detail: next.href })
       );
     }
   }
 
-  // ── Inside ──
+  /** The first in Up next is about to begin, if there is one. */
+  #come(): void {
+    this.stay();
+    const next = this.queue[0];
+    if (!next) return;
+    this.coming = next;
+    this.#comingTimer = setTimeout(() => this.goOn(), NEXT_MS);
+  }
+
+  /** Up next, changed by hand: another first one has its own wait. */
+  #requeue(list: PlayablePiece[]): void {
+    this.queue = list;
+    if (this.coming && this.coming.id !== list[0]?.id) this.#come();
+  }
 
   /** The element, once it has the film of what is in the player. */
   #mine(): HTMLMediaElement | null {
@@ -570,6 +756,7 @@ class GlobalPlayer {
       this.#sleepTimer = null;
       this.#sleepLeft = 0;
       this.sleep = 'off';
+      this.slept = 'time';
       this.#host?.media()?.pause();
     }, this.#sleepLeft);
   }

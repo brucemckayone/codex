@@ -31,70 +31,38 @@
     asked for first; the press it missed is handed on (`early`).
 -->
 <script lang="ts">
-  import { reducedMotion } from '$lib/motion/view-transition';
   import { firstLetter } from '$lib/utils/format';
   import Awaits, { PENDING } from '$lib/components/ui/Skeleton/Awaits.svelte';
   import Skeleton from '$lib/components/ui/Skeleton/Skeleton.svelte';
-  import {
-    gateSearchQuery,
-    isSearchQueryBelowFloor,
-    SEARCH_MIN_QUERY_LENGTH,
-  } from '@codex/validation/pure';
-  import { tick, untrack } from 'svelte';
-  import { MediaQuery } from 'svelte/reactivity';
-  import { afterNavigate } from '$app/navigation';
-  import { page } from '$app/state';
-  import { libraryCollection } from '$lib/collections';
-  import { savedCollection } from '$lib/collections/saved';
-  import { coverFrame } from '$lib/components/layout/cover-frame';
+  import { SEARCH_MIN_QUERY_LENGTH } from '@codex/validation/pure';
   import { FilterDrawer } from '$lib/components/ui/FilterDrawer';
   import { CheckIcon, ClockIcon, GlobeIcon, LockIcon, SearchIcon, SlidersIcon, XIcon } from '$lib/components/ui/Icon';
-  import type { ForYouAccess, ForYouRead } from '$lib/for-you/types';
-  import { logger } from '$lib/observability';
-  import { getSearchStart, searchOrg } from '$lib/remote/search.remote';
   import {
-    arrangeResults,
-    carriedScope,
     filterGroups,
     kindName,
     lenName,
     LIST_PAGE,
-    GROUP_CAP,
     metaOf,
     NO_SCOPE,
-    nameFound,
     passesScope,
     pieceHit,
-    placeholderOf,
-    placeOf,
-    portalHit,
-    RECENT_SEARCHES_KEY,
     RECENT_SHOWN,
-    type RecentSearch,
-    rankHits,
-    readRecentSearches,
-    rememberSearch,
-    type ScopeContext,
-    type ScopeFacet,
-    type ScopeNames,
     type SearchHit,
-    type SearchKind,
     type SearchScope,
-    scopeChips,
-    scopeCount,
     scopeLabel,
     scopeOn,
     tagOf,
     toggleScope,
     whoName,
-    wordsOf,
   } from '$lib/search/screen';
-  import type { SearchRead, SearchStart } from '$lib/server/search';
+  import { createSearch } from '$lib/search/search-screen.svelte';
   import { getThumbnailUrl } from '$lib/utils/image';
-  import { buildContentUrl, buildJourneyUrl } from '$lib/utils/subdomain';
+  import { buildJourneyUrl } from '$lib/utils/subdomain';
+  import { page } from '$app/state';
   import * as m from '$paraglide/messages';
   import SearchRow from './SearchRow.svelte';
-  import { type EarlyPress, SEARCH_BUTTONS, opensSearch, shownSearchButton } from './search-open';
+  import type { EarlyPress } from './search-open';
+  import type { SearchMotion } from './search-motion';
 
   interface Props {
     open?: boolean;
@@ -106,593 +74,33 @@
      * that press, which this screen never saw.
      */
     early?: EarlyPress | null;
+    /** A look's own way out of the button and back into it; else the screen's. */
+    motion?: SearchMotion;
   }
 
-  let { open = $bindable(false), org, onleave, early = null }: Props = $props();
+  let { open = $bindable(false), org, onleave, early = null, motion }: Props = $props();
 
-  // ── What the screen holds ────────────────────────────────────────────
-  let q = $state('');
-  let scope = $state<SearchScope>({ ...NO_SCOPE });
-  /** The kind of the place you came from: it wins a tie. */
-  let place = $state<SearchKind | null>(null);
-  /** A pick with no words (a maker, a filter): its things are listed. */
-  let picked = $state(false);
-  let listShown = $state(LIST_PAGE);
-  let recents = $state<RecentSearch[]>([]);
-  let filtersOpen = $state(false);
-  /** Drawn: open, or shrinking back into its button. */
-  let visible = $state(false);
-  /** A press inside opened a page: the screen stays until it lands. */
-  let leaving = false;
-
-  type Read<T> = { status: 'idle' | 'loading' | 'ok' | 'failed'; key: string; value?: T };
-  let start = $state<Read<SearchStart>>({ status: 'idle', key: '' });
-  let read = $state<Read<SearchRead>>({ status: 'idle', key: '' });
-
-  /** What you have, for "In your library": read as the screen opens. */
-  let library = $state<ReadonlySet<string>>(new Set());
-
-  /** As it was when a page opened from it, for Back. */
-  let kept: {
-    q: string;
-    scope: SearchScope;
-    place: SearchKind | null;
-    picked: boolean;
-    listShown: number;
-    scrollTop: number;
-    focus: string | null;
-  } | null = null;
-
-  let screen = $state<HTMLDivElement>();
-  let inner = $state<HTMLDivElement>();
-  let field = $state<HTMLInputElement>();
-  /** The button it grew out of, and goes back into. */
-  let opener: Element | null = null;
-  /** The last Search button pressed, and when (a fresh search, not Back). */
-  let lastPress: { el: Element; at: number } | null = null;
-  /** The press it was drawn open by, if it came before its code: read once, at the first opening. */
-  // svelte-ignore state_referenced_locally
-  let pressedEarly = early;
-
-  const wide = new MediaQuery('(min-width: 64rem)');
-  const wider = new MediaQuery('(min-width: 80rem)');
-
-  // ── Derived ──────────────────────────────────────────────────────────
-  const gated = $derived(gateSearchQuery(q));
-  const tokens = $derived(gated ? wordsOf(gated) : []);
-  const pick = $derived(scope.kind || scope.topic || scope.maker ? scope : null);
-  const showResults = $derived(!!gated || (picked && !!pick));
-  const belowFloor = $derived(isSearchQueryBelowFloor(q));
-
-  const startValue = $derived(start.status === 'ok' ? start.value : undefined);
-  const access = $derived<ForYouRead<ForYouAccess>>(startValue?.access ?? { ok: false });
-  const yours = $derived<ReadonlySet<string>>(new Set(startValue?.yours ?? []));
-  const ctx = $derived<ScopeContext>({ access, library, yours });
-
-  const topicNames = $derived(new Map((startValue?.names ?? []).map((t) => [t.slug, t.name])));
-  const makerNames = $derived.by(() => {
-    const map = new Map<string, string>();
-    if (startValue?.makers.ok) for (const maker of startValue.makers.value) map.set(maker.id, maker.name);
-    for (const { piece } of read.value?.pieces ?? []) {
-      if (piece.creator.id && piece.creator.name) map.set(piece.creator.id, piece.creator.name);
-    }
-    return map;
+  // All it does; what follows is how it is drawn.
+  const search = createSearch({
+    get open() {
+      return open;
+    },
+    set open(next) {
+      open = next;
+    },
+    get org() {
+      return org;
+    },
+    get motion() {
+      return motion;
+    },
+    get early() {
+      return early;
+    },
+    onleave: () => onleave?.(),
   });
-  const names: ScopeNames = {
-    topic: (slug) => topicNames.get(slug) ?? null,
-    maker: (id) => makerNames.get(id) ?? null,
-  };
-
-  const hits = $derived.by<SearchHit[]>(() => {
-    const value = read.status === 'ok' || read.status === 'loading' ? read.value : undefined;
-    if (!value) return [];
-    const all = [
-      ...value.pieces.map(({ piece, description }) => pieceHit(piece, description)),
-      ...value.portals.map(portalHit),
-    ];
-    return tokens.length ? rankHits(all, tokens, { place, topicName: names.topic }) : all;
-  });
-  const arranged = $derived(
-    arrangeResults(hits, scope, ctx, {
-      tokens,
-      place,
-      cap: wide.current ? GROUP_CAP.wide : GROUP_CAP.narrow,
-      listShown,
-    })
-  );
-  const topicOrder = $derived((startValue?.names ?? []).map((t) => t.slug));
-  const chips = $derived(scopeChips(scope, names));
-  const placeholder = $derived(placeholderOf(scope, names, org.name));
-  const filtersOnCount = $derived(scopeCount(scope));
-  const where = $derived(scopeOn(scope) ? scopeLabel(scope, names) : m.search_in_all({ org: org.name }));
-
-  /** A topic or a maker whose name you typed: one tap narrows to it. */
-  const hintTopics = $derived(
-    tokens.length
-      ? (startValue?.names ?? []).filter((t) => nameFound(t.name, tokens) && scope.topic !== t.slug)
-      : []
-  );
-  const hintMakers = $derived(
-    tokens.length
-      ? [...makerNames].filter(([id, name]) => nameFound(name, tokens) && scope.maker !== id)
-      : []
-  );
-
-  const liveText = $derived.by(() => {
-    if (!showResults) return '';
-    if (read.status === 'failed') return m.search_failed();
-    if (read.status !== 'ok') return m.search_loading();
-    return countLine(arranged.count);
-  });
-
-  function countLine(n: number): string {
-    if (!gated) return n === 1 ? m.search_pieces_one({ count: '1' }) : m.search_pieces({ count: String(n) });
-    if (n === 0) return m.search_results_live_none({ q: gated });
-    return n === 1 ? m.search_count_one({ q: gated, where }) : m.search_count({ count: String(n), q: gated, where });
-  }
-
-  // ── Reads ────────────────────────────────────────────────────────────
-  /**
-   * A remote query, fresh on a Retry: kit's `refresh()` of a failed query
-   * leaves a new query in its place, so the read after it is a new handle.
-   */
-  async function settle<T>(make: () => Promise<T> & { refresh?: () => Promise<unknown> }, retry: boolean) {
-    if (retry) {
-      try {
-        await make().refresh?.();
-      } catch {
-        // The read below says whether it worked.
-      }
-    }
-    return await make();
-  }
-
-  const startArgs = $derived({
-    orgId: org.id,
-    kind: scope.kind && scope.kind !== 'portal' ? scope.kind : null,
-    topic: scope.topic,
-  });
-  const startKey = $derived(JSON.stringify(startArgs));
-
-  async function readStart(retry = false) {
-    const key = startKey;
-    const args = startArgs;
-    start = { status: 'loading', key, value: start.key === key ? start.value : undefined };
-    try {
-      const value = await settle(() => getSearchStart(args), retry);
-      if (start.key === key) start = { status: 'ok', key, value };
-    } catch (error) {
-      logger.warn('Search: its start was not read', {
-        error: error instanceof Error ? error.message : String(error),
-      });
-      if (start.key === key) start = { status: 'failed', key };
-    }
-  }
-
-  const readArgs = $derived(
-    gated
-      ? { orgId: org.id, q: gated }
-      : picked && pick
-        ? { orgId: org.id, q: '', kind: pick.kind, topic: pick.topic, maker: pick.maker }
-        : null
-  );
-  const readKey = $derived(readArgs ? JSON.stringify(readArgs) : '');
-  let debounce: ReturnType<typeof setTimeout> | null = null;
-
-  async function readResults(retry = false) {
-    const key = readKey;
-    const args = readArgs;
-    if (!args) {
-      read = { status: 'idle', key: '' };
-      return;
-    }
-    // While the next words are read, the last results stay (said so in the count).
-    read = { status: 'loading', key, value: read.value };
-    try {
-      const value = await settle(() => searchOrg(args), retry);
-      if (read.key === key) read = { status: 'ok', key, value };
-    } catch (error) {
-      logger.warn('Search: a search failed', {
-        error: error instanceof Error ? error.message : String(error),
-      });
-      if (read.key === key) read = { status: 'failed', key };
-    }
-  }
-
-  $effect(() => {
-    if (!visible) return;
-    void startKey;
-    untrack(() => {
-      if (start.key !== startKey || start.status === 'idle') void readStart();
-    });
-  });
-
-  $effect(() => {
-    if (!visible) return;
-    const key = readKey;
-    untrack(() => {
-      if (debounce) clearTimeout(debounce);
-      if (!key) {
-        read = { status: 'idle', key: '' };
-        return;
-      }
-      if (read.key === key && read.status !== 'idle') return;
-      // Words wait for a pause in the typing; a pick is read at once.
-      debounce = setTimeout(() => void readResults(), gated ? 250 : 0);
-    });
-  });
-
-  // ── Recent searches: this browser only ───────────────────────────────
-  function loadRecents(): RecentSearch[] {
-    try {
-      return readRecentSearches(JSON.parse(localStorage.getItem(RECENT_SEARCHES_KEY) ?? '[]'));
-    } catch {
-      return [];
-    }
-  }
-  function saveRecents(next: RecentSearch[]) {
-    recents = next;
-    try {
-      if (next.length) localStorage.setItem(RECENT_SEARCHES_KEY, JSON.stringify(next));
-      else localStorage.removeItem(RECENT_SEARCHES_KEY);
-    } catch {
-      // A private window: carry on without them.
-    }
-  }
-  function remember() {
-    if (!gated) return;
-    saveRecents(rememberSearch(recents, gated, scope, scopeOn(scope) ? scopeLabel(scope, names) : ''));
-  }
-
-  // ── Opening and closing ──────────────────────────────────────────────
-  const backInto = () =>
-    opener?.isConnected && opener.getClientRects().length > 0 ? opener : shownSearchButton(wide.current);
-
-  function cover(on: boolean) {
-    document.documentElement.toggleAttribute('data-search-open', on);
-    coverFrame('search', on);
-  }
-  // Gone while open (the frame left with it): the page is not left covered.
-  $effect(() => () => cover(false));
-
-  /** The last Search button pressed: what the screen grows out of, fresh. */
-  function notePress(event: Event) {
-    const target = event.target instanceof Element ? event.target.closest(SEARCH_BUTTONS) : null;
-    if (target) lastPress = { el: target, at: performance.now() };
-  }
-
-  function begin() {
-    const pre = pressedEarly;
-    pressedEarly = null;
-    const fresh = lastPress && performance.now() - lastPress.at < 1500 && lastPress.el.isConnected ? lastPress.el : null;
-    const press = pre ? (pre.el?.isConnected ? pre.el : null) : fresh;
-    lastPress = null;
-    recents = loadRecents();
-    library = new Set([
-      ...[...(libraryCollection?.state.values() ?? [])]
-        .filter((item) => item.content.organizationId === org.id)
-        .map((item) => item.content.id),
-      ...(savedCollection?.state.keys() ?? []),
-    ]);
-    if (!press && kept) {
-      ({ q, scope, place, picked, listShown } = kept);
-    } else {
-      const everything = !!press?.closest('.rail-search-btn');
-      q = '';
-      scope = everything ? { ...NO_SCOPE } : carriedScope(page.url);
-      place = everything ? null : placeOf(page.url.pathname);
-      picked = false;
-      listShown = LIST_PAGE;
-      kept = null;
-    }
-    opener = press ?? shownSearchButton(wide.current);
-    cover(true);
-    // Inside the tap: the screen is drawn (this effect runs after the DOM is),
-    // so the field takes the focus now and a phone's keyboard comes up.
-    field?.focus({ preventScroll: true });
-    const back = kept;
-    if (back && screen) {
-      kept = null;
-      void tick().then(() => {
-        if (!screen) return;
-        screen.scrollTop = back.scrollTop;
-        const row = back.focus ? screen.querySelector<HTMLElement>(`[data-sr-key="${CSS.escape(back.focus)}"]`) : null;
-        row?.focus({ preventScroll: true });
-      });
-    } else {
-      if (screen) screen.scrollTop = 0;
-      // Opened before its code was in, past the wait's threshold: its frame
-      // already stands where it opens (the host's shapes), and becomes it.
-      if (!pre || !screen || performance.now() - pre.at < msOf(getComputedStyle(screen).getPropertyValue('--delay-wait')))
-        grow();
-    }
-  }
-
-  const msOf = (value: string) => {
-    const n = Number.parseFloat(value);
-    return Number.isFinite(n) ? (value.trim().endsWith('ms') ? n : n * 1000) : 0;
-  };
-
-  /**
-   * The motion. It grows out of the button's own box, its colour the
-   * button's, settling to the page's; the words come in once there is room.
-   * The travel spring times it (`--duration-travel`, `--ease-travel`).
-   */
-  function grow() {
-    if (!screen || !inner) return;
-    if (reducedMotion()) {
-      screen.animate([{ opacity: 0 }, { opacity: 1 }], { duration: calmMs(), easing: 'linear' });
-      return;
-    }
-    const from = opener;
-    if (!from || from.getClientRects().length === 0) return;
-    const style = getComputedStyle(screen);
-    const duration = msOf(style.getPropertyValue('--duration-travel'));
-    const easing = style.getPropertyValue('--ease-travel').trim() || 'ease-out';
-    screen.animate(
-      [
-        { clipPath: clipFrom(from), backgroundColor: getComputedStyle(from).backgroundColor },
-        { clipPath: 'inset(0px round 0px)', backgroundColor: style.backgroundColor },
-      ],
-      { duration, easing }
-    );
-    inner.animate([{ opacity: 0 }, { opacity: 0, offset: 0.3 }, { opacity: 1 }], { duration, easing });
-  }
-
-  function clipFrom(el: Element): string {
-    if (!screen) return 'inset(0)';
-    const r = el.getBoundingClientRect();
-    const box = screen.getBoundingClientRect();
-    const radius = getComputedStyle(el).borderTopLeftRadius || '0px';
-    const px = (n: number) => `${Math.max(0, Math.round(n))}px`;
-    return `inset(${px(r.top - box.top)} ${px(box.right - r.right)} ${px(box.bottom - r.bottom)} ${px(r.left - box.left)} round ${radius})`;
-  }
-
-  /** The crossfade's length under Reduce Motion: the one value with no token (H's --sr-calm). */
-  const calmMs = () => (screen ? msOf(getComputedStyle(screen).getPropertyValue('--search-calm')) : 0);
-
-  /** Closed by its own controls (Cancel, Esc): back into the button, and the next one starts fresh. */
-  let cancelling = false;
-  function cancel() {
-    if (!open) return;
-    kept = null;
-    cancelling = true;
-    open = false;
-  }
-
-  function end(viaLeave: boolean) {
-    cover(false);
-    filtersOpen = false;
-    if (debounce) clearTimeout(debounce);
-    const back = backInto();
-    if (viaLeave || !screen || !inner) {
-      visible = false;
-      return;
-    }
-    if (reducedMotion()) {
-      const fade = screen.animate([{ opacity: 1 }, { opacity: 0 }], { duration: calmMs(), easing: 'linear' });
-      fade.onfinish = () => {
-        if (!open) visible = false;
-      };
-    } else if (back) {
-      const style = getComputedStyle(screen);
-      const duration = msOf(style.getPropertyValue('--duration-quick'));
-      const easing = style.getPropertyValue('--ease-quick').trim() || 'ease-in';
-      inner.animate([{ opacity: 1 }, { opacity: 0, offset: 0.4 }, { opacity: 0 }], { duration, easing });
-      const shrink = screen.animate(
-        [
-          { clipPath: 'inset(0px round 0px)' },
-          { clipPath: clipFrom(back), backgroundColor: getComputedStyle(back).backgroundColor },
-        ],
-        { duration, easing }
-      );
-      shrink.onfinish = () => {
-        if (!open) visible = false;
-      };
-    } else {
-      visible = false;
-    }
-    if (back instanceof HTMLElement) back.focus({ preventScroll: true });
-  }
-
-  /** Something inside opened a page: keep how it was, and the step under the page. */
-  function keepForBack(focus: string | null) {
-    kept = {
-      q,
-      scope: { ...scope },
-      place,
-      picked,
-      listShown,
-      scrollTop: screen?.scrollTop ?? 0,
-      focus,
-    };
-    leaving = true;
-  }
-
-  let wasOpen = false;
-  $effect(() => {
-    const now = open;
-    untrack(() => {
-      if (now === wasOpen) return;
-      wasOpen = now;
-      if (now) {
-        visible = true;
-        begin();
-      } else {
-        const viaLeave = leaving;
-        const byCancel = cancelling;
-        leaving = false;
-        cancelling = false;
-        // Closed from outside (Back): Forward brings it back as it was.
-        if (!viaLeave && !byCancel && kept === null && (q || scopeOn(scope))) {
-          kept = { q, scope: { ...scope }, place, picked, listShown, scrollTop: screen?.scrollTop ?? 0, focus: null };
-        }
-        end(viaLeave);
-      }
-    });
-  });
-
-  // A page opened from the screen has landed: the screen goes, and Back
-  // returns to it. Any other navigation while it is open (a place in the
-  // sidebar) closes it on the way there, as H does.
-  afterNavigate((navigation) => {
-    if (!open) return;
-    if (navigation.type === 'popstate' && !leaving) return;
-    if (!leaving) keepForBack(null);
-    onleave?.();
-    open = false;
-  });
-
-  // ── Presses ──────────────────────────────────────────────────────────
-  function openResult(hit: SearchHit) {
-    remember();
-    keepForBack(hit.key);
-  }
-
-  function openTopic() {
-    keepForBack(null);
-  }
-
-  function setScope(next: SearchScope) {
-    scope = next;
-    listShown = LIST_PAGE;
-    // Nothing typed and nothing narrowed is the start.
-    picked = !!gated || !!(next.kind || next.topic || next.maker);
-  }
-
-  function dropChip(facet: ScopeFacet) {
-    const next = { ...scope };
-    if (facet === 'lib') next.lib = false;
-    else next[facet] = null as never;
-    if (facet === 'kind') place = null;
-    scope = next;
-    listShown = LIST_PAGE;
-    if (!gated && !scopeOn(next)) picked = false;
-    void tick().then(() => {
-      (screen?.querySelector<HTMLElement>('.sr-tok') ?? field)?.focus({ preventScroll: true });
-    });
-  }
-
-  function searchAll() {
-    scope = { ...NO_SCOPE };
-    place = null;
-    listShown = LIST_PAGE;
-    picked = false;
-  }
-
-  function clearWords() {
-    q = '';
-    if (!scopeOn(scope)) picked = false;
-    field?.focus();
-  }
-
-  function narrowTo(facet: 'topic' | 'maker', value: string, clearTheWords: boolean) {
-    if (clearTheWords) q = '';
-    scope = { ...scope, [facet]: value };
-    listShown = LIST_PAGE;
-    picked = true;
-  }
-
-  function seeKind(kind: SearchKind) {
-    scope = { ...scope, kind };
-    listShown = LIST_PAGE;
-    if (screen) screen.scrollTop = 0;
-  }
-
-  function useRecent(recent: RecentSearch) {
-    q = recent.q;
-    scope = { ...NO_SCOPE, ...recent.scope };
-    place = recent.scope.kind ?? place;
-    picked = false;
-    listShown = LIST_PAGE;
-    saveRecents(rememberSearch(recents, recent.q, scope, recent.label));
-  }
-
-  function forgetRecent(index: number) {
-    saveRecents(recents.filter((_, i) => i !== index));
-    void tick().then(() => {
-      (screen?.querySelector<HTMLElement>('.sr-rec') ?? field)?.focus({ preventScroll: true });
-    });
-  }
-
-  // ── The keyboard (a desktop): / or Cmd/Ctrl+K opens, Esc closes, the arrows move ──
-  const navs = () =>
-    [...(screen?.querySelectorAll<HTMLElement>('.sr__body [data-sr-nav]') ?? [])].filter(
-      (el) => el.getClientRects().length > 0
-    );
-
-  function onKey(event: KeyboardEvent) {
-    const key = event.key;
-    const mod = event.metaKey || event.ctrlKey;
-    const active = document.activeElement as HTMLElement | null;
-    if (!open) {
-      if (opensSearch(event)) {
-        if (event.repeat) return;
-        event.preventDefault();
-        const button = shownSearchButton(wide.current);
-        if (button) lastPress = { el: button, at: performance.now() };
-        open = true;
-      }
-      return;
-    }
-    // What is on top of the screen (its Filters) takes the keys: its own Esc
-    // closes it first, so by now it may say it is shut.
-    const target = event.target instanceof Element ? event.target : null;
-    if (filtersOpen || event.defaultPrevented || target?.closest('[role="dialog"]:not([data-search-screen])')) {
-      return;
-    }
-    if (key === 'Escape') {
-      event.preventDefault();
-      cancel();
-      return;
-    }
-    if (mod && key.toLowerCase() === 'k') {
-      event.preventDefault();
-      field?.focus();
-      field?.select();
-      return;
-    }
-    if (key === 'ArrowDown' || key === 'ArrowUp') {
-      const list = navs();
-      if (!list.length) return;
-      event.preventDefault();
-      const at = active ? list.indexOf(active) : -1;
-      if (key === 'ArrowDown') (at < 0 ? list[0] : list[Math.min(list.length - 1, at + 1)])?.focus();
-      else if (at <= 0) {
-        field?.focus();
-        field?.setSelectionRange(field.value.length, field.value.length);
-      } else list[at - 1]?.focus();
-      return;
-    }
-    // A letter typed on a result goes to the words.
-    if (key.length === 1 && !mod && !event.altKey && active !== field && active?.closest('.sr__body')) {
-      field?.focus();
-    }
-  }
-
-  function onSubmit(event: SubmitEvent) {
-    event.preventDefault();
-    remember();
-    const best = screen?.querySelector<HTMLElement>('.sr-row--best') ?? (gated ? navs()[0] : null);
-    // A desktop opens the best match; a phone puts the keyboard away and keeps the results.
-    if (wide.current && best) best.click();
-    else field?.blur();
-  }
 
   // ── Words ────────────────────────────────────────────────────────────
-  const pieceHref = (hit: SearchHit): string => {
-    if (hit.piece) {
-      return buildContentUrl(page.url, {
-        slug: hit.piece.slug,
-        id: hit.piece.id,
-        organizationSlug: hit.piece.organizationSlug ?? org.slug,
-      });
-    }
-    if (hit.portal) {
-      return buildJourneyUrl(page.url, { slug: hit.portal.slug, id: hit.portal.pageId, organizationSlug: org.slug });
-    }
-    return '/';
-  };
   const pieces = (n: number) => (n === 1 ? m.search_pieces_one({ count: '1' }) : m.search_pieces({ count: String(n) }));
   const initials = (name: string) =>
     name
@@ -702,42 +110,24 @@
       .map((word) => (Array.from(word)[0] ?? '').toUpperCase())
       .join('');
   const topicCoverOf = (slug: string): string | null =>
-    startValue?.topics.ok ? (startValue.topics.value.find((t) => t.slug === slug)?.coverImageUrl ?? null) : null;
+    search.started?.topics.ok ? (search.started.topics.value.find((t) => t.slug === slug)?.coverImageUrl ?? null) : null;
 
   // ── The filters ──────────────────────────────────────────────────────
-  /** Before you type, the Filters choose among what is here (no words, no counts of who or how long). */
-  const startGroups = $derived.by(() => {
-    const kinds = startValue?.kinds.ok ? startValue.kinds.value : null;
-    return {
-      kind: kinds
-        ? (['video', 'audio', 'written', 'portal'] as const)
-            .map((value) => ({ value, count: kinds[value], pressed: scope.kind === value }))
-            .filter((c) => c.count > 0 || c.pressed)
-        : [],
-      topic: startValue?.topics.ok
-        ? startValue.topics.value.map((t) => ({ value: t.slug, count: t.count, pressed: scope.topic === t.slug }))
-        : [],
-      maker: startValue?.makers.ok
-        ? startValue.makers.value.map((mk) => ({ value: { id: mk.id, name: mk.name }, count: mk.count, pressed: scope.maker === mk.id }))
-        : [],
-    };
-  });
-
   function applyLabel(staged: SearchScope): string {
-    if (!showResults) return m.kind_done();
-    const n = hits.filter((hit) => passesScope(hit, staged, ctx)).length;
+    if (!search.showResults) return m.kind_done();
+    const n = search.hits.filter((hit) => passesScope(hit, staged, search.ctx)).length;
     if (n === 0) return m.search_filter_none();
     return n === 1 ? m.search_filter_show_one() : m.search_filter_show({ count: String(n) });
   }
 </script>
 
-<svelte:window onkeydown={onKey} onclickcapture={notePress} onpointerdowncapture={notePress} />
+<svelte:window onkeydown={search.onKey} onclickcapture={search.notePress} onpointerdowncapture={search.notePress} />
 
 {#snippet groupsOf(view: SearchScope, set: (next: SearchScope) => void, idp: string)}
-  {@const g = showResults ? filterGroups(hits, view, ctx, topicOrder, startValue?.who ?? null) : null}
-  {@const kinds = g ? g.kind : startGroups.kind}
-  {@const topics = g ? g.topic : startGroups.topic}
-  {@const makers = g ? g.maker : startGroups.maker}
+  {@const g = search.showResults ? filterGroups(search.hits, view, search.ctx, search.topicOrder, search.started?.who ?? null) : null}
+  {@const kinds = g ? g.kind : search.startGroups.kind}
+  {@const topics = g ? g.topic : search.startGroups.topic}
+  {@const makers = g ? g.maker : search.startGroups.maker}
   <div class="sr-filters">
     {#if kinds.length > 1 || view.kind}
       <div class="sr-fgroup" role="group" aria-labelledby="{idp}-kind">
@@ -782,7 +172,7 @@
               disabled={choice.count === 0 && !choice.pressed}
               onclick={() => set(toggleScope(view, 'topic', choice.value))}
             >
-              {names.topic(choice.value) ?? choice.value}<b>{choice.count}</b>
+              {search.names.topic(choice.value) ?? choice.value}<b>{choice.count}</b>
             </button>
           {/each}
         </div>
@@ -851,7 +241,7 @@
     href="/topics/{encodeURIComponent(topic.slug)}"
     data-topic-way={topic.slug}
     data-sr-nav
-    onclick={openTopic}
+    onclick={search.openTopic}
   >
     <span class="sr-cover__media" aria-hidden="true" data-topic-pic>
       {#if topic.coverImageUrl}
@@ -878,12 +268,12 @@
   <li>
     <SearchRow
       {hit}
-      href={pieceHref(hit)}
-      {tokens}
-      tag={tagOf(hit, ctx)}
-      meta={metaOf(hit, tokens, names.topic)}
+      href={search.hrefOf(hit)}
+      tokens={search.tokens}
+      tag={tagOf(hit, search.ctx)}
+      meta={metaOf(hit, search.tokens, search.names.topic)}
       {best}
-      onopen={openResult}
+      onopen={search.openResult}
     />
   </li>
 {/snippet}
@@ -897,24 +287,24 @@
 
 <div
   class="sr"
-  bind:this={screen}
-  hidden={!(open || visible)}
+  bind:this={search.screen}
+  hidden={!(open || search.visible)}
   role="dialog"
-  aria-modal={wide.current ? undefined : 'true'}
+  aria-modal={search.wide ? undefined : 'true'}
   aria-label={m.search_screen()}
-  data-results={showResults ? '' : undefined}
+  data-results={search.showResults ? '' : undefined}
   data-search-screen
   data-open={open ? "" : undefined}
 >
-  <div class="sr__in" bind:this={inner}>
+  <div class="sr__in" bind:this={search.inner}>
     <header class="sr__top">
-      <form class="sr__bar" role="search" action="#" onsubmit={onSubmit}>
+      <form class="sr__bar" role="search" action="#" onsubmit={search.onSubmit}>
         <label class="sr__field" data-field-box>
           <SearchIcon size={20} />
           <span class="sr-only">{m.search_screen()}</span>
           <input
-            bind:this={field}
-            bind:value={q}
+            bind:this={search.field}
+            bind:value={search.q}
             class="sr__q"
             type="search"
             name="q"
@@ -923,45 +313,42 @@
             autocapitalize="off"
             spellcheck="false"
             maxlength={80}
-            {placeholder}
-            oninput={() => {
-              listShown = LIST_PAGE;
-              if (!q.trim() && !scopeOn(scope)) picked = false;
-            }}
+            placeholder={search.placeholder}
+            oninput={search.typed}
           />
-          {#if q}
-            <button type="button" class="sr__clear" aria-label={m.search_clear_words()} onclick={clearWords}>
+          {#if search.q}
+            <button type="button" class="sr__clear" aria-label={m.search_clear_words()} onclick={search.clearWords}>
               <XIcon size={20} />
             </button>
           {/if}
         </label>
-        <button type="button" class="sr__cancel" onclick={cancel}>
+        <button type="button" class="sr__cancel" onclick={search.cancel}>
           <span class="sr__cancel-p">{m.search_cancel()}</span>
           <span class="sr__cancel-d"><kbd>Esc</kbd>{m.search_close()}</span>
         </button>
       </form>
       <div class="sr__scope">
-        {#if chips.length > 0}
+        {#if search.chips.length > 0}
           <div class="sr-scope__row sr-scope__row--chips" role="group" aria-label={m.search_scope_label()}>
-            {#each chips as chip (chip.facet)}
-              <button type="button" class="sr-tok" aria-label={m.search_chip_remove({ label: chip.label })} onclick={() => dropChip(chip.facet)}>
+            {#each search.chips as chip (chip.facet)}
+              <button type="button" class="sr-tok" data-sr-chip aria-label={m.search_chip_remove({ label: chip.label })} onclick={() => search.dropChip(chip.facet)}>
                 {chip.label}<XIcon size={16} />
               </button>
             {/each}
           </div>
           <div class="sr-scope__row">
-            <button type="button" class="sr-allbtn" onclick={searchAll}>
+            <button type="button" class="sr-allbtn" onclick={search.searchAll}>
               <GlobeIcon size={16} /><span class="sr-allbtn__w">{m.search_all({ org: org.name })}</span>
             </button>
             <button
               type="button"
               class="sr-filt"
               aria-haspopup="dialog"
-              aria-label={filtersOnCount ? m.search_filters_on({ count: String(filtersOnCount) }) : m.search_filters()}
-              onclick={() => (filtersOpen = true)}
+              aria-label={search.filtersOnCount ? m.search_filters_on({ count: String(search.filtersOnCount) }) : m.search_filters()}
+              onclick={() => (search.filtersOpen = true)}
             >
               <SlidersIcon size={16} /><span class="sr-filt__w" aria-hidden="true">{m.search_filters()}</span>
-              {#if filtersOnCount}<b aria-hidden="true">{filtersOnCount}</b>{/if}
+              {#if search.filtersOnCount}<b aria-hidden="true">{search.filtersOnCount}</b>{/if}
             </button>
           </div>
         {:else}
@@ -972,7 +359,7 @@
               class="sr-filt"
               aria-haspopup="dialog"
               aria-label={m.search_filters()}
-              onclick={() => (filtersOpen = true)}
+              onclick={() => (search.filtersOpen = true)}
             >
               <SlidersIcon size={16} /><span class="sr-filt__w" aria-hidden="true">{m.search_filters()}</span>
             </button>
@@ -982,17 +369,17 @@
     </header>
 
     <div class="sr__main">
-      <div class="sr__body" aria-busy={read.status === 'loading' || start.status === 'loading'}>
-        {#if showResults}
+      <div class="sr__body" data-sr-body aria-busy={search.read.status === 'loading' || search.startLoading}>
+        {#if search.showResults}
           <!-- An each of one, never {#if}: see DockBannerHost (async mode). -->
-          {#each [read.status] as status (status)}
+          {#each [search.read.status] as status (status)}
             {#if status === 'failed'}
               <div class="sr-fail" role="alert">
                 <p class="sr-fail__h">{m.search_failed()}</p>
-                <button type="button" class="sr-more" onclick={() => void readResults(true)}>{m.search_retry()}</button>
+                <button type="button" class="sr-more" onclick={search.readAgain}>{m.search_retry()}</button>
               </div>
             {:else}
-              <Awaits value={read.value ?? PENDING}>
+              <Awaits value={search.read.value ?? PENDING}>
               {#snippet waiting()}
               <p class="sr-count">{m.search_loading()}</p>
               <ul class="sr-list" aria-hidden="true">
@@ -1002,103 +389,103 @@
               </ul>
               {/snippet}
               {#snippet children()}
-              <p class="sr-count" id="sr-count" hidden={arranged.count === 0 && arranged.outside.length === 0}>
-                {countLine(arranged.count)}
+              <p class="sr-count" id="sr-count" hidden={search.arranged.count === 0 && search.arranged.outside.length === 0}>
+                {search.countLine(search.arranged.count)}
               </p>
-              {#if hintTopics.length > 0 || hintMakers.length > 0}
+              {#if search.hintTopics.length > 0 || search.hintMakers.length > 0}
                 <div class="sr-chips sr-chips--hint">
-                  {#each hintTopics as topic (topic.slug)}
+                  {#each search.hintTopics as topic (topic.slug)}
                     {@const picture = topicCoverOf(topic.slug)}
-                    <button type="button" class="sr-chip" onclick={() => narrowTo('topic', topic.slug, true)}>
+                    <button type="button" class="sr-chip" onclick={() => search.narrowTo('topic', topic.slug, true)}>
                       <span class="sr-dot" aria-hidden="true">
                         {#if picture}<img src={getThumbnailUrl(picture, 'sm')} alt="" />{:else}{firstLetter(topic.name) || '·'}{/if}
                       </span>
                       <span>{m.search_hint_topic()}{topic.name}</span>
                     </button>
                   {/each}
-                  {#each hintMakers as [id, name] (id)}
-                    <button type="button" class="sr-chip" onclick={() => narrowTo('maker', id, true)}>
+                  {#each search.hintMakers as [id, name] (id)}
+                    <button type="button" class="sr-chip" onclick={() => search.narrowTo('maker', id, true)}>
                       <span class="sr-dot sr-dot--who" aria-hidden="true">{firstLetter(name) || '·'}</span>
                       <span>{m.search_hint_maker()}{name}</span>
                     </button>
                   {/each}
                 </div>
               {/if}
-              {#if arranged.count === 0 && arranged.outside.length > 0}
+              {#if search.arranged.count === 0 && search.arranged.outside.length > 0}
                 <section class="sr-sec sr-out" aria-labelledby="sr-out">
                   <header class="sr-sec__head">
-                    <h2 class="sr-sec__h" id="sr-out">{m.search_outside_heading({ org: org.name })} <span class="sr-n">{arranged.outside.length}</span></h2>
+                    <h2 class="sr-sec__h" id="sr-out">{m.search_outside_heading({ org: org.name })} <span class="sr-n">{search.arranged.outside.length}</span></h2>
                   </header>
                   <ul class="sr-list">
-                    {#each arranged.outside.slice(0, wide.current ? 6 : 4) as hit (hit.key)}{@render row(hit)}{/each}
+                    {#each search.arranged.outside.slice(0, search.wide ? 6 : 4) as hit (hit.key)}{@render row(hit)}{/each}
                   </ul>
-                  <button type="button" class="sr-allbtn sr-allbtn--big" onclick={searchAll}>
-                    <GlobeIcon size={16} />{arranged.outside.length === 1
+                  <button type="button" class="sr-allbtn sr-allbtn--big" onclick={search.searchAll}>
+                    <GlobeIcon size={16} />{search.arranged.outside.length === 1
                       ? m.search_all_count_one({ org: org.name })
-                      : m.search_all_count({ org: org.name, count: String(arranged.outside.length) })}
+                      : m.search_all_count({ org: org.name, count: String(search.arranged.outside.length) })}
                   </button>
                 </section>
-              {:else if arranged.count === 0}
+              {:else if search.arranged.count === 0}
                 <div class="sr-none">
-                  <p class="sr-none__h">{m.search_none({ q: gated ?? '', where: scopeOn(scope) ? ` ${scopeLabel(scope, names)}` : '' })}</p>
+                  <p class="sr-none__h">{m.search_none({ q: search.gated ?? '', where: scopeOn(search.scope) ? ` ${scopeLabel(search.scope, search.names)}` : '' })}</p>
                   <ul class="sr-none__try">
                     <li>{m.search_none_spell()}</li>
-                    {#if scopeOn(scope)}
+                    {#if scopeOn(search.scope)}
                       <li>
-                        <button type="button" class="sr-see" onclick={searchAll}>{m.search_all({ org: org.name })}</button>
-                        {m.search_none_all_instead({ what: chips.map((chip) => chip.label).join(' · ') })}
+                        <button type="button" class="sr-see" onclick={search.searchAll}>{m.search_all({ org: org.name })}</button>
+                        {m.search_none_all_instead({ what: search.chips.map((chip) => chip.label).join(' · ') })}
                       </li>
                     {/if}
                     <li>{m.search_none_topic()}</li>
                   </ul>
-                  {#if startValue?.topics.ok}
+                  {#if search.started?.topics.ok}
                     <div class="sr-covers">
-                      {#each startValue.topics.value.slice(0, 6) as topic (topic.slug)}{@render topicCover(topic, null)}{/each}
+                      {#each search.started.topics.value.slice(0, 6) as topic (topic.slug)}{@render topicCover(topic, null)}{/each}
                     </div>
                   {/if}
                 </div>
               {:else}
-                {#if arranged.best}
+                {#if search.arranged.best}
                   <section class="sr-sec" aria-labelledby="sr-best">
                     <header class="sr-sec__head">
-                      <h2 class="sr-sec__h" id="sr-best">{arranged.count === 1 ? m.search_the_one() : m.search_best()}</h2>
+                      <h2 class="sr-sec__h" id="sr-best">{search.arranged.count === 1 ? m.search_the_one() : m.search_best()}</h2>
                     </header>
-                    <ul class="sr-list">{@render row(arranged.best, true)}</ul>
+                    <ul class="sr-list">{@render row(search.arranged.best, true)}</ul>
                   </section>
                 {/if}
-                {#if arranged.list}
-                  {#if arranged.list.shown.length > 0}
+                {#if search.arranged.list}
+                  {#if search.arranged.list.shown.length > 0}
                     <section class="sr-sec" aria-labelledby="sr-list">
                       <header class="sr-sec__head">
                         <h2 class="sr-sec__h" id="sr-list">
-                          {arranged.best && scope.kind
-                            ? m.search_more_kind({ what: kindName(scope.kind).toLowerCase() })
-                            : scope.kind
-                              ? kindName(scope.kind)
+                          {search.arranged.best && search.scope.kind
+                            ? m.search_more_kind({ what: kindName(search.scope.kind).toLowerCase() })
+                            : search.scope.kind
+                              ? kindName(search.scope.kind)
                               : ''}
-                          <span class="sr-n">{arranged.list.total}</span>
+                          <span class="sr-n">{search.arranged.list.total}</span>
                         </h2>
                       </header>
                       <ul class="sr-list">
-                        {#each arranged.list.shown as hit (hit.key)}{@render row(hit)}{/each}
+                        {#each search.arranged.list.shown as hit (hit.key)}{@render row(hit)}{/each}
                       </ul>
-                      {#if arranged.list.total > arranged.list.shown.length}
-                        <button type="button" class="sr-more" data-sr-nav onclick={() => (listShown += LIST_PAGE)}>
+                      {#if search.arranged.list.total > search.arranged.list.shown.length}
+                        <button type="button" class="sr-more" data-sr-nav onclick={search.showMore}>
                           {m.search_show_more({
-                            count: String(Math.min(LIST_PAGE, arranged.list.total - arranged.list.shown.length)),
-                            total: String(arranged.list.total),
+                            count: String(Math.min(LIST_PAGE, search.arranged.list.total - search.arranged.list.shown.length)),
+                            total: String(search.arranged.list.total),
                           })}
                         </button>
                       {/if}
                     </section>
                   {/if}
                 {:else}
-                  {#each arranged.groups as group (group.kind)}
+                  {#each search.arranged.groups as group (group.kind)}
                     <section class="sr-sec" aria-labelledby="sr-g-{group.kind}">
                       <header class="sr-sec__head">
                         <h2 class="sr-sec__h" id="sr-g-{group.kind}">{kindName(group.kind)} <span class="sr-n">{group.total}</span></h2>
                         {#if group.more}
-                          <button type="button" class="sr-see" data-sr-nav onclick={() => seeKind(group.kind)}>
+                          <button type="button" class="sr-see" data-sr-nav onclick={() => search.seeKind(group.kind)}>
                             {m.search_see_all({ count: String(group.total) })}
                           </button>
                         {/if}
@@ -1109,19 +496,19 @@
                     </section>
                   {/each}
                 {/if}
-                {#if arranged.outside.length > 0}
+                {#if search.arranged.outside.length > 0}
                   <section class="sr-sec sr-out" aria-labelledby="sr-out">
                     <header class="sr-sec__head">
                       <h2 class="sr-sec__h" id="sr-out">
-                        {arranged.outside.length === 1
+                        {search.arranged.outside.length === 1
                           ? m.search_outside_one({ org: org.name })
-                          : m.search_outside_many({ org: org.name, count: String(arranged.outside.length) })}
+                          : m.search_outside_many({ org: org.name, count: String(search.arranged.outside.length) })}
                       </h2>
                     </header>
                     <ul class="sr-list">
-                      {#each arranged.outside.slice(0, 2) as hit (hit.key)}{@render row(hit)}{/each}
+                      {#each search.arranged.outside.slice(0, 2) as hit (hit.key)}{@render row(hit)}{/each}
                     </ul>
-                    <button type="button" class="sr-allbtn" onclick={searchAll}>
+                    <button type="button" class="sr-allbtn" onclick={search.searchAll}>
                       <GlobeIcon size={16} />{m.search_all({ org: org.name })}
                     </button>
                   </section>
@@ -1132,25 +519,25 @@
             {/if}
           {/each}
         {:else}
-          {#if belowFloor}
+          {#if search.belowFloor}
             <p class="sr-count">{m.search_floor({ min: String(SEARCH_MIN_QUERY_LENGTH) })}</p>
           {/if}
           <div class="sr-zero">
             <div class="sr-zero__a">
-              {#if recents.length > 0}
+              {#if search.recents.length > 0}
                 <section class="sr-sec" data-o="rec" aria-labelledby="sr-rec">
                   <header class="sr-sec__head">
                     <h2 class="sr-sec__h" id="sr-rec">{m.search_recent_heading()}</h2>
-                    <button type="button" class="sr-see" onclick={() => { saveRecents([]); field?.focus(); }}>{m.search_recent_clear()}</button>
+                    <button type="button" class="sr-see" onclick={search.forgetRecents}>{m.search_recent_clear()}</button>
                   </header>
                   <ul class="sr-recs">
-                    {#each recents.slice(0, RECENT_SHOWN) as recent, i (recent.q)}
+                    {#each search.recents.slice(0, RECENT_SHOWN) as recent, i (recent.q)}
                       <li>
-                        <button type="button" class="sr-rec" data-sr-nav onclick={() => useRecent(recent)}>
+                        <button type="button" class="sr-rec" data-sr-nav data-sr-recent onclick={() => search.useRecent(recent)}>
                           <ClockIcon size={20} />
                           <span class="sr-rec__w"><b>{recent.q}</b>{#if recent.label}<i>{recent.label}</i>{/if}</span>
                         </button>
-                        <button type="button" class="sr-rec__x" aria-label={m.search_recent_remove({ q: recent.q })} onclick={() => forgetRecent(i)}>
+                        <button type="button" class="sr-rec__x" aria-label={m.search_recent_remove({ q: recent.q })} onclick={() => search.forgetRecent(i)}>
                           <XIcon size={16} />
                         </button>
                       </li>
@@ -1161,13 +548,13 @@
               <section class="sr-sec" data-o="pop" aria-labelledby="sr-pop">
                 <header class="sr-sec__head">
                   <h2 class="sr-sec__h" id="sr-pop">
-                    {scope.kind && scope.kind !== 'portal' ? m.search_popular_kind({ kind: kindName(scope.kind) }) : m.search_popular()}
+                    {search.scope.kind && search.scope.kind !== 'portal' ? m.search_popular_kind({ kind: kindName(search.scope.kind) }) : m.search_popular()}
                   </h2>
                 </header>
-                {#if start.status === 'failed' || (startValue && !startValue.popular.ok)}
-                  {@render partFailed(() => void readStart(true))}
+                {#if search.startFailed || (search.started && !search.started.popular.ok)}
+                  {@render partFailed(search.readStartAgain)}
                 {:else}
-                  <Awaits value={startValue ?? PENDING}>
+                  <Awaits value={search.started ?? PENDING}>
                     {#snippet waiting()}
                       <ul class="sr-list" aria-hidden="true">
                         {#each { length: 3 } as _, i (i)}
@@ -1187,13 +574,13 @@
               </section>
             </div>
             <div class="sr-zero__b">
-              {#if start.status === 'failed' || (startValue && !startValue.topics.ok)}
+              {#if search.startFailed || (search.started && !search.started.topics.ok)}
                 <section class="sr-sec" data-o="top" aria-labelledby="sr-top">
                   <header class="sr-sec__head"><h2 class="sr-sec__h" id="sr-top">{m.search_topics()}</h2></header>
-                  {@render partFailed(() => void readStart(true))}
+                  {@render partFailed(search.readStartAgain)}
                 </section>
               {:else}
-                <Awaits value={startValue ?? PENDING}>
+                <Awaits value={search.started ?? PENDING}>
                 {#snippet waiting()}
                 <section class="sr-sec" data-o="top" aria-labelledby="sr-top">
                   <header class="sr-sec__head"><h2 class="sr-sec__h" id="sr-top">{m.search_topics()}</h2></header>
@@ -1207,7 +594,7 @@
                 <section class="sr-sec" data-o="top" aria-labelledby="sr-top">
                   <header class="sr-sec__head">
                     <h2 class="sr-sec__h" id="sr-top">
-                      {scope.kind ? m.search_topics_kind({ kind: kindName(scope.kind) }) : m.search_topics()}
+                      {search.scope.kind ? m.search_topics_kind({ kind: kindName(search.scope.kind) }) : m.search_topics()}
                     </h2>
                   </header>
                   <div class="sr-covers">
@@ -1218,12 +605,12 @@
                 {/snippet}
                 </Awaits>
               {/if}
-              {#if startValue?.makers.ok && startValue.makers.value.length > 1}
+              {#if search.started?.makers.ok && search.started.makers.value.length > 1}
                 <section class="sr-sec" data-o="mk" aria-labelledby="sr-mk">
                   <header class="sr-sec__head"><h2 class="sr-sec__h" id="sr-mk">{m.search_made_by()}</h2></header>
                   <div class="sr-marks">
-                    {#each startValue.makers.value as maker (maker.id)}
-                      <button type="button" class="sr-mark" data-sr-nav onclick={() => narrowTo('maker', maker.id, false)}>
+                    {#each search.started.makers.value as maker (maker.id)}
+                      <button type="button" class="sr-mark" data-sr-nav onclick={() => search.narrowTo('maker', maker.id, false)}>
                         <span class="sr-mark__l" aria-hidden="true">{initials(maker.name)}</span>
                         <span class="sr-mark__name">{maker.name}</span>
                         <span class="sr-mark__n">{pieces(maker.count)}</span>
@@ -1232,7 +619,7 @@
                   </div>
                 </section>
               {/if}
-              {#each startValue?.ask ? [startValue.ask] : [] as ask (ask.kind)}
+              {#each search.started?.ask ? [search.started.ask] : [] as ask (ask.kind)}
                 <p class="sr-ask" data-o="ask">
                   {#if ask.kind === 'included'}
                     <CheckIcon size={16} />
@@ -1240,12 +627,12 @@
                     <a
                       class="sr-see"
                       href={buildJourneyUrl(page.url, { slug: ask.slug, id: ask.slug, organizationSlug: org.slug })}
-                      onclick={() => keepForBack(null)}
+                      onclick={search.openPage}
                     >{m.search_ask_look_inside()}</a>
                   {:else}
                     <LockIcon size={16} />
                     <span>{ask.count === 1 ? m.search_ask_members_one() : m.search_ask_members({ count: String(ask.count) })}</span>
-                    <a class="sr-see" href="/pricing" onclick={() => keepForBack(null)}>{m.search_ask_membership()}</a>
+                    <a class="sr-see" href="/pricing" onclick={search.openPage}>{m.search_ask_membership()}</a>
                   {/if}
                 </p>
               {/each}
@@ -1253,34 +640,34 @@
           </div>
         {/if}
       </div>
-      {#if showResults && wider.current && read.value}
+      {#if search.showResults && search.wider && search.read.value}
         <aside class="sr__side" aria-labelledby="sr-filters-h">
           <header class="sr-filters__head">
             <h2 class="sr-sec__h" id="sr-filters-h">{m.search_filters()}</h2>
-            {#if filtersOnCount}
-              <button type="button" class="sr-see" onclick={() => setScope({ ...NO_SCOPE })}>{m.kind_clear()}</button>
+            {#if search.filtersOnCount}
+              <button type="button" class="sr-see" onclick={() => search.setScope({ ...NO_SCOPE })}>{m.kind_clear()}</button>
             {/if}
           </header>
-          {@render groupsOf(scope, setScope, 'srf')}
+          {@render groupsOf(search.scope, search.setScope, 'srf')}
         </aside>
       {/if}
     </div>
-    <p class="sr-only" aria-live="polite">{liveText}</p>
+    <p class="sr-only" aria-live="polite">{search.liveText}</p>
   </div>
 </div>
 
 <FilterDrawer
-  open={filtersOpen}
-  onOpenChange={(next) => (filtersOpen = next)}
+  open={search.filtersOpen}
+  onOpenChange={(next) => (search.filtersOpen = next)}
   title={m.search_filters()}
-  filters={scope}
+  filters={search.scope}
   sort=""
   defaultFilters={NO_SCOPE}
   defaultSort=""
-  onFilterChange={(next) => setScope({ ...next })}
+  onFilterChange={(next) => search.setScope({ ...next })}
   onSortChange={() => {}}
-  onClearAll={() => setScope({ ...NO_SCOPE })}
-  activeCount={filtersOnCount}
+  onClearAll={() => search.setScope({ ...NO_SCOPE })}
+  activeCount={search.filtersOnCount}
   {applyLabel}
   doneLabel={m.kind_done()}
   clearLabel={m.kind_clear()}

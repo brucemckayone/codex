@@ -52,8 +52,11 @@ const db = createDbClient(bindings);
 const email = `forgot-${crypto.randomUUID()}@example.test`;
 const FIRST = 'a-password-1';
 const PLATFORM = 'http://lvh.me:3000';
+const SPACE = 'http://marrow.lvh.me:3000';
 let userId = '';
 
+/** The auth worker's bindings, where a test gives it others. */
+let given = bindings;
 /** Ask the auth worker, as the web app's server does. */
 async function ask(
   path: string,
@@ -62,7 +65,7 @@ async function ask(
 ) {
   const later: Promise<unknown>[] = [];
   const auth = createAuthInstance({
-    env: bindings,
+    env: given,
     executionCtx: {
       waitUntil: (promise: Promise<unknown>) => void later.push(promise),
       passThroughOnException: () => {},
@@ -81,8 +84,12 @@ async function ask(
   await Promise.all(later);
   return response;
 }
-const forget = (whose = email) =>
-  ask('/request-password-reset', { email: whose });
+const forget = (whose = email, from?: string) =>
+  ask(
+    '/request-password-reset',
+    { email: whose },
+    from === undefined ? {} : { 'X-Joined-From': from }
+  );
 /** The link of the last email, which must be the one for a new password. */
 function link(): URL {
   const last = sent.emails.at(-1);
@@ -136,6 +143,7 @@ beforeAll(async () => {
   userId = person?.id ?? '';
 });
 beforeEach(() => {
+  given = bindings;
   sent.emails.length = 0;
 });
 afterAll(async () => {
@@ -148,6 +156,23 @@ describe('a forgotten password', () => {
     expect(link().origin).toBe(PLATFORM);
     expect(link().pathname).toBe('/reset-password');
     expect([...link().searchParams.keys()]).toEqual(['token']);
+  });
+
+  it('has a link that opens on the space it was asked for on', async () => {
+    await forget(email, `${SPACE}/reset-password`);
+    expect(link().origin).toBe(SPACE);
+    expect(link().pathname).toBe('/reset-password');
+    expect([...link().searchParams.keys()]).toEqual(['token']);
+  });
+
+  // Every address that must not be used is in `emailed-links.test.ts`.
+  it('and never on another site, though it is still sent', async () => {
+    const asked = await forget(
+      email,
+      'https://elsewhere.example/reset-password'
+    );
+    expect(asked.status).toBe(200);
+    expect(link().origin).toBe(PLATFORM);
   });
 
   it('is set by the link, once; the new one signs in and the old one does not', async () => {
@@ -163,9 +188,11 @@ describe('a forgotten password', () => {
   });
 
   it('says the same to somebody with no account, and sends nothing', async () => {
-    const known = await forget();
+    const from = `${SPACE}/reset-password`;
+    const known = await forget(email, from);
     sent.emails.length = 0;
-    const unknown = await forget(`nobody-${crypto.randomUUID()}@example.test`);
+    const nobody = `nobody-${crypto.randomUUID()}@example.test`;
+    const unknown = await forget(nobody, from);
     expect(unknown.status).toBe(known.status);
     expect(await unknown.json()).toEqual(await known.json());
     expect(sent.emails).toEqual([]);
@@ -238,6 +265,43 @@ describe('a new password signs every device out', () => {
     expect(await answer.text()).toBe('Not Found');
     expect(answer.status).toBe(404);
     expect(await answers(now)).toBe(200);
+  });
+
+  it.each([
+    ['once, and then all are out', 1],
+    ['every time, and the others are out', Number.POSITIVE_INFINITY],
+  ])('when KV refuses to delete one %s', async (_, times) => {
+    await reset('a-password-12');
+    const refused = await device('a-password-12');
+    const other = await device('a-password-12');
+    let left = times;
+    given = {
+      ...bindings,
+      AUTH_SESSION_KV: new Proxy(bindings.AUTH_SESSION_KV, {
+        get(kv, name) {
+          if (name !== 'delete') {
+            const own = Reflect.get(kv, name);
+            return typeof own === 'function' ? own.bind(kv) : own;
+          }
+          return async (key: string) => {
+            if (key === bare(refused) && left-- > 0) {
+              throw new Error('KV DELETE failed: 429 Too Many Requests');
+            }
+            await kv.delete(key);
+          };
+        },
+      }),
+    };
+
+    await reset('a-password-13');
+    expect(await answers(other)).toBe(401);
+    expect(await answers(refused)).toBe(times === 1 ? 401 : 200);
+    // Whatever KV does, no row is left to sign in by.
+    const rows = await db
+      .select({ token: schema.sessions.token })
+      .from(schema.sessions)
+      .where(eq(schema.sessions.userId, userId));
+    expect(rows).toEqual([]);
   });
 
   it('and nobody else', async () => {

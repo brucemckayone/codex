@@ -7,7 +7,7 @@
   here instead:
 
   - once the page has settled (`inBackground`: after the load, at an idle
-    moment), and
+    moment; not where a look asks for it only when it is wanted), and
   - at once when a Search button is pointed at, focused or pressed, or a key
     that opens it is typed,
 
@@ -22,7 +22,9 @@
   that fails closes it; the next press reads again.
 
   Nothing opens it on a page's first load: no route or parameter does, and
-  SvelteKit gives the first page no history state (`page.state.frame`).
+  SvelteKit gives the first page no history state (`page.state.frame`). An
+  org's look may bring a screen of its own, and one that keeps a search in the
+  address opens at it (`motion`, `./search-motion`).
 -->
 <script lang="ts" module>
   /** The screen itself (its module's component: a module is no value to wait on). */
@@ -31,14 +33,17 @@
   // Read once for the whole visit: a page's frame is drawn again on each move.
   let screen: Screen | null = null;
   let reading: Promise<Screen> | null = null;
+  /** Whose that is: a look's own, or, with none, today's. */
+  let whose: SearchMotion['screen'];
 </script>
 
 <script lang="ts">
-  import { onMount } from 'svelte';
+  import { onMount, untrack } from 'svelte';
   import { MediaQuery } from 'svelte/reactivity';
   import Awaits from '$lib/components/ui/Skeleton/Awaits.svelte';
   import { inBackground } from '$lib/utils/in-background';
   import SearchScreenSkeleton from './SearchScreenSkeleton.svelte';
+  import type { SearchMotion } from './search-motion';
   import { type EarlyPress, SEARCH_BUTTONS, opensSearch, shownSearchButton } from './search-open';
 
   interface Props {
@@ -46,10 +51,18 @@
     org: { id: string; slug: string; name: string };
     /** A result or a topic is about to open its page: the step stays under it. */
     onleave?: () => void;
+    /** A look's own way out of the button and back into it. */
+    motion?: SearchMotion;
   }
 
-  let { open = $bindable(false), org, onleave }: Props = $props();
+  let { open = $bindable(false), org, onleave, motion }: Props = $props();
 
+  const its = untrack(() => motion?.screen);
+  if (its !== whose) {
+    whose = its;
+    screen = null;
+    reading = null;
+  }
   let have = $state.raw(screen);
   /** A Search button has been near: from then on the screen is drawn, shut or open. */
   let near = $state(false);
@@ -59,11 +72,11 @@
 
   /** The screen's code, read once; a failed read closes it, and is asked again. */
   function want(): Promise<Screen> {
-    reading ??= import('./SearchScreen.svelte').then(
+    reading ??= (its?.() ?? import('./SearchScreen.svelte').then((read) => read.default)).then(
       (read) => {
-        screen = read.default;
-        have = read.default;
-        return read.default;
+        screen = read;
+        have = read;
+        return read;
       },
       (error: unknown) => {
         reading = null;
@@ -76,9 +89,14 @@
 
   const warm = () => void want().catch(() => {});
 
+  untrack(() => motion)?.onSought?.(() => {
+    near = true;
+    open = true;
+  });
+
   // Once the page has settled.
   onMount(() => {
-    if (have) return;
+    if (have || motion?.onlyWhenAsked) return;
     return inBackground(warm);
   });
 
@@ -136,7 +154,7 @@
   <Awaits value={have ?? want()}>
     {#snippet waiting()}<SearchScreenSkeleton />{/snippet}
     {#snippet children(Screen)}
-      <Screen {org} bind:open {onleave} early={open ? early : null} />
+      <Screen {org} bind:open {onleave} early={open ? early : null} {motion} />
     {/snippet}
   </Awaits>
 {/if}

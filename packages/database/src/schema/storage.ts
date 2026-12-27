@@ -27,8 +27,15 @@ export const ORPHANED_IMAGE_TYPES = [
   'course_cover',
   'course_hero',
   'course_signature',
+  // A portal's cover drawn as an engraving (`courses.cover_engraving`): two
+  // files beside the cover's own, under names the cover's clean-up can't guess.
+  'course_engraving',
+  // The guide's photograph (`courses.guide_picture_key`) and a stage's own
+  // picture (`course_stages.picture_key`).
+  'course_guide',
+  'stage_picture',
   // Free-placement landing-page images (Codex-61zsk.10, contract amendment
-  // A3). UNLIKE the seven types above, this one has no DB column at all —
+  // A3). UNLIKE the types above, this one has no DB column at all —
   // `imageId` is a fresh uuid per upload, so there is nothing to overwrite in
   // place, and a key becomes orphaned only when `CourseJourneyService.
   // saveJourneyPage` finds it no longer referenced anywhere in the page's
@@ -49,6 +56,7 @@ export const ORPHANED_ENTITY_TYPES = [
   'media_item',
   'category',
   'course',
+  'course_stage',
   // Owns `page_image` orphans (Codex-61zsk.10) — the landing page itself, NOT
   // its subject course, since a page image can sit on any block regardless of
   // what (or whether) the page presents.
@@ -157,11 +165,11 @@ export const orphanedImageFiles = pgTable(
     // CHECK constraints
     check(
       'check_image_type',
-      sql`${table.imageType} IN ('avatar', 'logo', 'content_thumbnail', 'transcoding_artifact', 'category_cover', 'course_cover', 'course_hero', 'course_signature', 'page_image')`
+      sql`${table.imageType} IN ('avatar', 'logo', 'content_thumbnail', 'transcoding_artifact', 'category_cover', 'course_cover', 'course_hero', 'course_signature', 'course_engraving', 'course_guide', 'stage_picture', 'page_image')`
     ),
     check(
       'check_entity_type',
-      sql`${table.originalEntityType} IS NULL OR ${table.originalEntityType} IN ('user', 'organization', 'content', 'media_item', 'category', 'course', 'landing_page')`
+      sql`${table.originalEntityType} IS NULL OR ${table.originalEntityType} IN ('user', 'organization', 'content', 'media_item', 'category', 'course', 'course_stage', 'landing_page')`
     ),
     check(
       'check_orphan_status',

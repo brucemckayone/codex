@@ -14,12 +14,12 @@
   old renderer's sections.)
 -->
 <script lang="ts">
-  import { getShareImage } from '$lib/utils/image';
+  import { headPicture } from '$lib/utils/image';
   import { page } from '$app/state';
   import PortalSalesPage from '$lib/components/portal-page/PortalSalesPage.svelte';
   import { resolveWorld } from '$lib/components/ui/PortalWorld';
   import { StructuredData } from '$lib/components/seo';
-  import { salesPageOf } from '$lib/portals/sales/chapters';
+  import { type SalesInput, salesPageOf } from '$lib/portals/sales/chapters';
   import {
     checkoutUrlForPath,
     deriveOfferPathsForPage,
@@ -105,21 +105,23 @@
   // stays the TRUE entitlement, read by the load only.
   const pageOffer = $derived(previewing ? offerAsVisitor(data.offer) : data.offer);
 
-  // ── THE PAGE: the creator's sections as its chapters (Codex-4mxee.10.2) ────
-  const sales = $derived(
-    salesPageOf({
-      sections: data.kitPage.sections,
-      course,
-      stages: data.coursePage.stages,
-      testimonials: data.coursePage.testimonials,
-      offer: pageOffer,
-      orgName: data.org?.name ?? '',
-      // A disputed owner is offered no Buy or Join (Codex-2hxff.60); under
-      // `?preview` the page is a visitor's, so the creator sees their own.
-      hold: previewing ? null : (data.disputeHold ?? null),
-      lettered: data.kitPage.design.lettered === true,
-    })
-  );
+  // ── THE PAGE: what it is made from, whichever page draws it ────────────────
+  const salesInput = $derived<SalesInput>({
+    sections: data.kitPage.sections,
+    course,
+    stages: data.coursePage.stages,
+    testimonials: data.coursePage.testimonials,
+    offer: pageOffer,
+    orgName: data.org?.name ?? '',
+    // A disputed owner is offered no Buy or Join (Codex-2hxff.60); under
+    // `?preview` the page is a visitor's, so the creator sees their own.
+    hold: previewing ? null : (data.disputeHold ?? null),
+    lettered: data.kitPage.design.lettered === true,
+  });
+  // A space whose look is drawn has a page of its own (`+page.ts`); every other
+  // space's is the creator's sections as chapters (Codex-4mxee.10.2).
+  const drawn = $derived(data.drawn ?? null);
+  const sales = $derived(drawn ? null : salesPageOf(salesInput));
   const world = $derived(resolveWorld(data.kitPage.design.world));
   // The checkout, and a way in on it, by the PAGE slug the checkout resolves.
   const checkoutHref = $derived(
@@ -161,10 +163,11 @@
   // flushed past. Null → a text-only share card, same as today.
   //
   // The cover URL names its md (400px), and a large share card wants about
-  // 1200x630: the largest file there is, xl when the address records the
-  // picture's size, else lg (Codex-kk9nv.2; owner: "xl when known, else lg").
+  // 1200x630: the JPEG content-api makes for links (`share`), and where it says
+  // none the largest file there is, xl when the address records the picture's
+  // size, else lg (Codex-kk9nv.2; owner: "xl when known, else lg").
   const shareImage = $derived(
-    course.coverImageUrl ? getShareImage(course.coverImageUrl) : null
+    headPicture(data.coursePage.course.share, course.coverImageUrl)
   );
   const shareImageUrl = $derived(shareImage?.url ?? null);
 
@@ -357,15 +360,34 @@
 
 <StructuredData data={structuredData} />
 
-<PortalSalesPage
-  chapters={sales.chapters}
-  lead={sales.lead}
-  {world}
-  cover={course.coverImageUrl ?? null}
-  title={course.title}
-  sellPreview={data.sellPreview}
-  {requestFilm}
-  checkout={checkoutFor}
-  builder={builderFor}
-  backHref="/portals"
-/>
+{#if drawn}
+  <!-- Named here: `<drawn.Shell>` on a `$derived` draws nothing on the server. -->
+  {@const DrawnShell = drawn.Shell}
+  <!-- A move from one portal to another starts the page afresh: its wall is that portal's. -->
+  {#key course.id}
+    <DrawnShell
+      {drawn}
+      input={salesInput}
+      signedIn={!!data.user}
+      checkout={checkoutHref}
+      sellPreview={data.sellPreview}
+      {requestFilm}
+      builder={draftPreview ? builderHref : null}
+      path={page.url.pathname}
+      world={data.kitPage.design.world}
+    />
+  {/key}
+{:else if sales}
+  <PortalSalesPage
+    chapters={sales.chapters}
+    lead={sales.lead}
+    {world}
+    cover={course.coverImageUrl ?? null}
+    title={course.title}
+    sellPreview={data.sellPreview}
+    {requestFilm}
+    checkout={checkoutFor}
+    builder={builderFor}
+    backHref="/portals"
+  />
+{/if}

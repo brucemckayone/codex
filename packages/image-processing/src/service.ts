@@ -25,6 +25,12 @@ import {
   getUserAvatarBaseKey,
 } from '@codex/transcoding';
 import {
+  COVER_ENGRAVING_GROUNDS,
+  COVER_ENGRAVING_MAX_STORED_BYTES,
+  COVER_ENGRAVING_SIZE,
+  type CoverEngravingGround,
+  coverEngravingKeys,
+  coverEngravingWord,
   extractMimeType,
   FRONT_POSTER_SIZES,
   type FrontPicture,
@@ -33,10 +39,14 @@ import {
   frontPosterKey,
   MAX_IMAGE_SIZE_BYTES,
   readStillFolderName,
+  type SharedKind,
   SUPPORTED_IMAGE_MIME_TYPES,
+  sharePictureName,
+  UNSIZED_SHARE_NAME,
   validateImageSignature,
 } from '@codex/validation';
 import {
+  isCoverEngravingReferenced,
   isStillFolderReferenced,
   type OrphanedFileService,
 } from './orphaned-file-service';
@@ -51,15 +61,19 @@ import {
   processStillVariants,
   type StillVariants,
 } from './processor';
+import { sharedPictureFolder } from './shared-picture';
 import { CALLER_OWNED_STILL_BASE } from './still-bases';
 import {
   deleteStillFiles,
   immutableImagePutOptions,
+  newNonce,
   newStillFolder,
   ownedStillFolder,
   recordOrphansOrLog,
   type StillKeys,
   type StillOrphanTarget,
+  stillFileList,
+  stillShareKey,
   stillVariantKeys,
   uploadImageVariants,
   variantKeyList,
@@ -157,8 +171,22 @@ async function prepareStill(file: File): Promise<PreparedStill> {
 type CallerOwnedStill =
   | { imageType: 'category_cover'; entityType: 'category' }
   | {
-      imageType: 'course_cover' | 'course_hero' | 'course_signature';
+      imageType:
+        | 'course_cover'
+        | 'course_hero'
+        | 'course_signature'
+        | 'course_guide';
       entityType: 'course';
+    }
+  | { imageType: 'stage_picture'; entityType: 'course_stage' };
+
+/** Whose picture an upload is: the guide's, by their portal, or a stage's own. */
+export type PortalPictureOwner =
+  | { imageType: 'course_guide'; entityType: 'course'; entityId: string }
+  | {
+      imageType: 'stage_picture';
+      entityType: 'course_stage';
+      entityId: string;
     };
 
 /** The log/orphan context of a dropped avatar, by why it was dropped. */
@@ -185,8 +213,19 @@ export function ownContentThumbnailFolder(
   );
 }
 
-/** A Front picture's link-preview copy, beside its four WebP widths. */
-const frontShareKey = (key: string): string => `${key}/share.jpg`;
+/** A pair of drawings a portal named: which portal, which cover, which word. */
+export interface DroppedEngraving {
+  courseId: string;
+  coverImageKey: string;
+  word: string;
+}
+
+/** The picture of a shared link, as it goes out. */
+export interface SharePicture {
+  body: ArrayBuffer;
+  /** Its address names this very picture, so it may be kept for good. */
+  lasting: boolean;
+}
 
 /**
  * Image Processing Service
@@ -232,14 +271,14 @@ export class ImageProcessingService extends BaseService {
     return { folder, keys };
   }
 
-  /** Delete a folder's four files; a failed delete is recorded, never thrown. */
+  /** Delete a folder's files; a failed delete is recorded, never thrown. */
   private deleteStill(
     folder: string,
     target: StillOrphanTarget,
     context: string
   ): Promise<void> {
     return deleteStillFiles({
-      keys: variantKeyList(stillVariantKeys(folder)),
+      keys: stillFileList(folder),
       target,
       r2: this.r2Service,
       obs: this.obs,
@@ -393,9 +432,7 @@ export class ImageProcessingService extends BaseService {
     if (sized.length > 0) {
       await recordOrphansOrLog(
         this.orphanedFileService,
-        sized
-          .flatMap((f) => variantKeyList(stillVariantKeys(f)))
-          .map((r2Key) => ({ r2Key, ...target })),
+        sized.flatMap(stillFileList).map((r2Key) => ({ r2Key, ...target })),
         this.obs,
         context
       );
@@ -768,6 +805,140 @@ export class ImageProcessingService extends BaseService {
   }
 
   /**
+   * Keep a cover's two drawings and point its portal at them.
+   *
+   * The studio's browser drew them (`engrave`, apps/web), so nothing about
+   * them is taken on trust: each is decoded and saved again here, which keeps
+   * pixels and nothing else, and must be exactly {@link COVER_ENGRAVING_SIZE}
+   * and light enough to serve on a card. Both are checked before either is
+   * stored.
+   *
+   * `write` is the caller's: it names the new pair on the row and answers the
+   * pair it replaced, whose files then go ({@link dropCoverEngraving}). When
+   * it fails, both the new pair and the one stored before are put to that
+   * question: it may have landed all the same, and only the row can say which
+   * of the two is the portal's.
+   *
+   * @param cover - The portal, its cover's key AS STORED (never as sent: the
+   *   files are written under it), and the word it had then.
+   * @returns The word that names the new pair.
+   */
+  async keepCoverEngraving(
+    cover: {
+      courseId: string;
+      coverImageKey: string;
+      coverEngraving: string | null;
+    },
+    inks: string,
+    files: Record<CoverEngravingGround, File>,
+    write: (word: string) => Promise<{ replaced: DroppedEngraving | null }>
+  ): Promise<string> {
+    const drawings = await Promise.all(
+      COVER_ENGRAVING_GROUNDS.map(async (ground) => {
+        const { buffer } = await validateImageFile(files[ground]);
+        const bytes = processExactPicture(
+          new Uint8Array(buffer),
+          COVER_ENGRAVING_SIZE,
+          'webp'
+        );
+        if (!bytes) {
+          throw new ValidationError(
+            `The ${ground} drawing must be ${COVER_ENGRAVING_SIZE[0]} by ${COVER_ENGRAVING_SIZE[1]} pixels`
+          );
+        }
+        if (bytes.byteLength > COVER_ENGRAVING_MAX_STORED_BYTES) {
+          throw new ValidationError(
+            `The ${ground} drawing is too heavy to put on a page. Draw it with fewer inks.`
+          );
+        }
+        return { ground, bytes };
+      })
+    );
+
+    const { courseId, coverImageKey, coverEngraving } = cover;
+    const word = coverEngravingWord(inks, newNonce());
+    const keys = coverEngravingKeys(coverImageKey, word);
+    let replaced: DroppedEngraving | null;
+    try {
+      // Both settled first: a file still on its way when the other failed
+      // would land after the clean-up, and nothing would name it.
+      const puts = await Promise.allSettled(
+        drawings.map(({ ground, bytes }) =>
+          this.r2Service.put(
+            keys[ground],
+            bytes,
+            {},
+            immutableImagePutOptions('image/webp')
+          )
+        )
+      );
+      const failed = puts.find((put) => put.status === 'rejected');
+      if (failed) throw failed.reason;
+      ({ replaced } = await write(word));
+    } catch (error) {
+      for (const pair of [word, coverEngraving]) {
+        if (pair)
+          await this.dropCoverEngraving({
+            courseId,
+            coverImageKey,
+            word: pair,
+          });
+      }
+      throw error;
+    }
+    if (replaced) await this.dropCoverEngraving(replaced);
+    return word;
+  }
+
+  /**
+   * Delete a pair of drawings, unless its portal still names it. The one way a
+   * drawing is ever deleted: after a new pair, a new or cleared cover, and a
+   * write that failed (it may have landed all the same, and then the pair is
+   * the portal's own). When the row can't be read, the sweep is left to ask
+   * again. Never throws: every caller has its own outcome to deliver.
+   */
+  async dropCoverEngraving(drawing: DroppedEngraving): Promise<void> {
+    const { courseId, coverImageKey, word } = drawing;
+    const keys = Object.values(coverEngravingKeys(coverImageKey, word));
+    const target: StillOrphanTarget = {
+      imageType: 'course_engraving',
+      entityType: 'course',
+      entityId: courseId,
+    };
+    const context = 'course_engraving-dropped';
+    try {
+      const named = await isCoverEngravingReferenced(this.db, {
+        r2Key: keys[0] ?? '',
+        originalEntityId: courseId,
+      });
+      if (named) return;
+    } catch (error) {
+      this.obs.warn('Cover drawing left to the sweep; its row was not read', {
+        context,
+        resourceId: courseId,
+        error: messageForLog(error),
+      });
+      if (this.orphanedFileService) {
+        await recordOrphansOrLog(
+          this.orphanedFileService,
+          keys.map((r2Key) => ({ r2Key, ...target })),
+          this.obs,
+          context
+        );
+      }
+      return;
+    }
+    await deleteStillFiles({
+      keys,
+      target,
+      r2: this.r2Service,
+      obs: this.obs,
+      orphanedFileService: this.orphanedFileService,
+      context,
+    });
+  }
+
+  /**
    * Process and store a COURSE (journey) HERO image — the still the sales page's
    * loudest section paints (Codex-490z7, contract amendment A32).
    *
@@ -836,6 +1007,30 @@ export class ImageProcessingService extends BaseService {
       size: still.variants.lg.byteLength,
       mimeType: 'image/webp',
     };
+  }
+
+  /**
+   * Process and store a stage's own picture, or the guide's photograph.
+   *
+   * The same pipeline and the same split as {@link processCourseHero}: a new
+   * folder per upload, and the caller writes the key it returns through
+   * {@link persistStillWithOrphanCleanup}. The address is the `lg` variant:
+   * both stand wide on the sales page.
+   *
+   * @returns The folder's R2 key, and its address on the CDN.
+   */
+  async processPortalPicture(
+    owner: PortalPictureOwner,
+    file: File
+  ): Promise<{ key: string; url: string }> {
+    const still = await prepareStill(file);
+    const { folder, keys } = await this.putNewStill(
+      CALLER_OWNED_STILL_BASE[owner.imageType](owner.entityId),
+      still,
+      owner,
+      owner.imageType === 'course_guide' ? 'Guide picture' : 'Stage picture'
+    );
+    return { key: folder, url: `${this.r2PublicUrlBase}/${keys.lg}` };
   }
 
   /**
@@ -1335,6 +1530,103 @@ export class ImageProcessingService extends BaseService {
     }
   }
 
+  // ── The picture of a shared link ─────────────────────────────────────
+
+  /**
+   * The JPEG a link to a piece, a portal or a topic shows, made when somebody
+   * first asks for it and kept beside the picture: not every app that shows
+   * link previews reads WebP.
+   *
+   * `name` is what the address calls it (`sharePictureName`). One that is not
+   * the picture it has now is not found, so an old address never answers with
+   * a new picture. A picture with no size in its address can be written again
+   * at the same one, so there the JPEG remembers which file it was made from
+   * and is made again when that has changed.
+   *
+   * Two who ask at once may both make it: the same bytes at the same key.
+   *
+   * @throws {NotFoundError} No such thing, not public, no picture, or an old
+   *   address
+   */
+  async sharePicture(
+    kind: SharedKind,
+    id: string,
+    name: string
+  ): Promise<SharePicture> {
+    const current = () =>
+      sharedPictureFolder(this.db, kind, id, this.r2PublicUrlBase);
+    const folder = await current();
+    if (!folder || sharePictureName(folder) !== name) {
+      throw new NotFoundError('Picture not found', { kind, id });
+    }
+    const lasting = name !== UNSIZED_SHARE_NAME;
+    const shareKey = stillShareKey(folder);
+    const { lg, xl } = stillVariantKeys(folder);
+    // The largest file it has. The upload itself is not kept (kk9nv.5).
+    const sourceKey = lasting ? xl : lg;
+
+    const [kept, source] = await Promise.all([
+      this.r2Service.get(shareKey),
+      lasting ? null : this.r2Service.head(sourceKey),
+    ]);
+    if (kept && (lasting || kept.customMetadata?.from === source?.etag)) {
+      return { body: await kept.arrayBuffer(), lasting };
+    }
+    await kept?.body.cancel();
+
+    const file = await this.r2Service.get(sourceKey);
+    if (!file) {
+      this.obs.warn('Share picture: its picture is not in the bucket', {
+        kind,
+        id,
+        name,
+      });
+      throw new NotFoundError('Picture not found', { kind, id });
+    }
+    const jpeg = this.makeShareJpeg(new Uint8Array(await file.arrayBuffer()), {
+      kind,
+      id,
+      name,
+    });
+
+    try {
+      await this.r2Service.put(
+        shareKey,
+        jpeg,
+        { from: file.etag },
+        { contentType: 'image/jpeg' }
+      );
+      // Changed or taken away while this one was made: whoever did it deleted
+      // the folder's files before this was among them, so it goes here.
+      if ((await current()) !== folder) await this.r2Service.delete(shareKey);
+    } catch (error) {
+      // It was made, so it is sent; the next to ask makes it again.
+      this.obs.warn('Share picture made but not kept', {
+        kind,
+        id,
+        name,
+        error: messageForLog(error),
+      });
+    }
+    return { body: jpeg, lasting };
+  }
+
+  /** A picture of ours that cannot be read is our failure, not the asker's. */
+  private makeShareJpeg(
+    bytes: Uint8Array,
+    context: Record<string, string>
+  ): ArrayBuffer {
+    try {
+      return new Uint8Array(processShareJpeg(bytes)).buffer;
+    } catch (error) {
+      this.obs.error('Share picture could not be made', {
+        ...context,
+        error: messageForLog(error),
+      });
+      throw new InternalServiceError('Picture could not be made');
+    }
+  }
+
   // ── The Front's picture and poster (Codex-4mxee.12.3) ────────────────
 
   /**
@@ -1370,7 +1662,7 @@ export class ImageProcessingService extends BaseService {
         obs: this.obs,
       });
       await this.r2Service.put(
-        frontShareKey(key),
+        stillShareKey(key),
         share,
         {},
         immutableImagePutOptions('image/jpeg')
@@ -1393,10 +1685,7 @@ export class ImageProcessingService extends BaseService {
    * at ERROR with its key, the one line that can still name it.
    */
   async deleteFrontPicture(key: string): Promise<void> {
-    const objects = [
-      ...variantKeyList(stillVariantKeys(key)),
-      frontShareKey(key),
-    ];
+    const objects = stillFileList(key);
     const results = await Promise.allSettled(
       objects.map((r2Key) => this.r2Service.delete(r2Key))
     );

@@ -6,6 +6,7 @@
  */
 import { describe, expect, test } from 'vitest';
 import type { BrandEditorState } from '$lib/brand-editor';
+import { CARD_STYLE_REGISTRY } from '$lib/card-styles/registry';
 import {
   controlMatchesQuery,
   diffBrandState,
@@ -17,6 +18,7 @@ import {
   RAIL_GROUPS,
   type RailControlId,
   type RailControlMeta,
+  railGroups,
 } from './rail-model';
 
 /** Resolve a control by id or throw — keeps tests free of non-null assertions. */
@@ -75,6 +77,26 @@ describe('RAIL_GROUPS structure', () => {
     expect(findControlGroup('hero-film')).toBe('hero');
     // Codex-7104r: the one card style for every card on the site.
     expect(findControlGroup('cards')).toBe('page');
+  });
+});
+
+describe('the look, offered only where a space may choose one', () => {
+  const ids = (may: boolean) =>
+    flattenControls(railGroups(may)).map((c) => c.id);
+
+  test('adds one control to Page and changes nothing else', () => {
+    expect(railGroups(false)).toBe(RAIL_GROUPS);
+    expect(ids(false)).not.toContain('look');
+    expect(ids(true).filter((id) => id !== 'look')).toEqual(ids(false));
+    const page = railGroups(true).find((g) => g.id === 'page');
+    expect(page?.controls[0]?.id).toBe('look');
+  });
+
+  test('is what a search for "look" opens, and only there', () => {
+    expect(firstControlMatch('look', railGroups(true))?.control.id).toBe(
+      'look'
+    );
+    expect(firstControlMatch('look')?.control.id).toBe('front');
   });
 });
 
@@ -185,6 +207,57 @@ describe('diffBrandState + isFieldDirty (change ledger)', () => {
     const pending = makeState({ tokenOverrides: { 'shader-preset': 'flow' } });
     const changes = diffBrandState(saved, pending);
     expect(changes.map((c) => c.field)).toContain('tokenOverrides');
+  });
+
+  describe('the choices kept in the override map', () => {
+    const labels = (
+      saved: Record<string, string | null>,
+      pending: Record<string, string | null>
+    ) =>
+      diffBrandState(
+        makeState({ tokenOverrides: saved }),
+        makeState({ tokenOverrides: pending })
+      ).map((c) => c.label);
+
+    test('are each named, with what they were changed to', () => {
+      expect(labels({}, { 'org-look': 'drawn' })).toEqual([
+        'How your pages look: Drawn',
+      ]);
+      expect(labels({ 'org-look': 'drawn' }, {})).toEqual([
+        'How your pages look: Today’s pages',
+      ]);
+      expect(labels({}, { 'card-style': 'frost' })).toEqual([
+        `Card style: ${CARD_STYLE_REGISTRY.frost.name}`,
+      ]);
+      expect(labels({}, { 'org-focus': 'watch' })).toEqual([
+        'What you mainly make: Mostly videos',
+      ]);
+      expect(labels({}, { 'front-lead': 'portal' })).toEqual([
+        'Your selling page opens with: The main portal',
+      ]);
+    });
+
+    test('stand beside the fine-tunes, which keep one line between them', () => {
+      expect(
+        labels(
+          { 'heading-color': '#111111' },
+          {
+            'heading-color': '#222222',
+            'shader-preset': 'flow',
+            'org-look': 'drawn',
+            'card-dial-frost-blur': '12',
+          }
+        )
+      ).toEqual([
+        'How your pages look: Drawn',
+        'Card style adjustments',
+        FIELD_LABELS.tokenOverrides,
+      ]);
+    });
+
+    test('say nothing when only the order of the map changed', () => {
+      expect(labels({ a: '1', b: '2' }, { b: '2', a: '1' })).toEqual([]);
+    });
   });
 
   test('isFieldDirty targets a single field', () => {

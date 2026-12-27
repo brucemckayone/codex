@@ -10,8 +10,12 @@
  * 404 through the app's error page, never an empty page; a topics read that
  * FAILED is a 503 (it is not "no such topic"). The page is this person's
  * (what opens the cards), so it is never shared-cached.
+ *
+ * Where the org's look draws this page, its load brings it (`drawn`), over
+ * the same sets.
  */
 import { error, redirect } from '@sveltejs/kit';
+import { drawnPage } from '$lib/look/pages';
 import { drawPlace } from '$lib/org-copy/ensure-drawn';
 import { placeSets } from '$lib/org-copy/place-sets';
 import type { PageLoad } from './$types';
@@ -24,16 +28,20 @@ import type { PageLoad } from './$types';
  */
 const TOPIC_SLUG = /^[\p{L}\p{N}-]{1,120}$/u;
 
-export const load: PageLoad = async ({ params, parent, route, setHeaders }) => {
+export const load: PageLoad = async (event) => {
+  const { params, parent, route, setHeaders } = event;
   const slug = params.topicSlug;
   if (!TOPIC_SLUG.test(slug)) error(404, 'Topic not found');
   const { org, inside, sets, setsLater } = await parent();
   if (!inside) redirect(303, `/explore?category=${encodeURIComponent(slug)}`);
-  await drawPlace({ route, setHeaders }, org, { sets, setsLater });
+  const [drawn] = await Promise.all([
+    drawnPage(event, () => import('$lib/look/drawn/pages/Topic.svelte')),
+    drawPlace({ route, setHeaders }, org, { sets, setsLater }),
+  ]);
   const topics = placeSets(org, { sets, setsLater }).now('catalogue')?.topics;
   if (!topics?.ok) error(503, 'Topics are not available');
   if (!topics.value.some((topic) => topic.slug === slug)) {
     error(404, 'Topic not found');
   }
-  return { slug };
+  return { slug, drawn };
 };

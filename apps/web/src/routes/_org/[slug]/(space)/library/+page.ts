@@ -12,10 +12,12 @@
  */
 import { CACHE_PRESETS } from '@codex/constants';
 import { redirect } from '@sveltejs/kit';
+import { drawnPage } from '$lib/look/pages';
 import { ensureDrawn } from '$lib/org-copy/ensure-drawn';
 import type { PageLoad } from './$types';
 
-export const load: PageLoad = async ({ parent, route, url, setHeaders }) => {
+export const load: PageLoad = async (event) => {
+  const { parent, route, url, setHeaders } = event;
   const { org, user, sets, setsLater } = await parent();
   // Only has an effect while the server draws the first page.
   setHeaders({ 'Cache-Control': CACHE_PRESETS.private });
@@ -25,6 +27,11 @@ export const load: PageLoad = async ({ parent, route, url, setHeaders }) => {
       `/login?redirect=${encodeURIComponent(`${url.pathname}${url.search}`)}`
     );
   }
-  await ensureDrawn(org, route.id, { sets, setsLater });
-  return {};
+  // The page as the org's look draws it, when it has one, asked for beside
+  // the parts it draws and not after them.
+  const [drawn] = await Promise.all([
+    drawnPage(event, () => import('$lib/look/drawn/pages/Library.svelte')),
+    ensureDrawn(org, route.id, { sets, setsLater }),
+  ]);
+  return { drawn };
 };

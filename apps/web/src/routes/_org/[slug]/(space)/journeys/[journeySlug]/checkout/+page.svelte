@@ -29,11 +29,11 @@
 -->
 <script lang="ts">
   import { page } from '$app/state';
-  import { buildJourneyUrl } from '@codex/urls';
+  import { heldLine } from '$lib/checkout/held';
+  import { portalWays } from '$lib/checkout/portal-ways.svelte';
   import '$lib/page-builder/journey-palette.css';
   import { brandOverridesToStyleAttr } from '$lib/page-builder/render/brand-overrides';
-  import { startJourneyCheckout } from '$lib/remote/journey-checkout.remote';
-  import { sent } from '$lib/utils/remote-form';
+  import { supportMailto } from '$lib/utils/support-mailto';
   import * as m from '$paraglide/messages';
   import type { PageData } from './$types';
 
@@ -47,30 +47,10 @@
   // checkout stays visually coherent with the sales page it continues.
   const brandStyle = $derived(brandOverridesToStyleAttr(data.brandOverrides));
 
-  const salesUrl = $derived(
-    buildJourneyUrl(
-      page.url,
-      { slug: course.slug, id: course.id },
-      { surface: 'sales' }
-    )
-  );
-  const dashboardUrl = $derived(
-    buildJourneyUrl(
-      page.url,
-      { slug: course.slug, id: course.id },
-      { surface: 'dashboard' }
-    )
-  );
-
-  // The selected way in — deep-linkable via `?offer=`, then user-driven. `data`
-  // seeds the preselection; a user pick (`override`) then wins. Deriving rather
-  // than snapshotting `data` avoids capturing a stale server value and keeps the
-  // selection correct if the loader re-runs with a different `?offer=`.
-  let override = $state<string | null>(null);
-  const selectedId = $derived(override ?? data.preselectedOfferId);
-  const selectedOffer = $derived(
-    offers.find((offer) => offer.id === selectedId) ?? offers[0]
-  );
+  // Which way in is chosen (deep-linkable via `?offer=`, then theirs), and the
+  // form that sends it: the same for every look (`$lib/checkout/portal-ways`).
+  const ways = portalWays(() => data);
+  const selectedOffer = $derived(ways.chosen);
 
   // Live fine print follows the chosen path's KIND, not just its cadence — a
   // tier is a whole-org membership that happens to include this course, so
@@ -93,19 +73,6 @@
   const ctaLabel = $derived(
     data.signedIn ? 'Continue' : 'Sign in to continue'
   );
-
-  /**
-   * Not the bare form object: it cleared the form after every answer. Refused
-   * once, no way in was chosen any more while the page still showed theirs,
-   * so the next press sent none and nothing happened. Nothing is cleared
-   * here, and a request that never got through is said in the form instead of
-   * taking the page.
-   */
-  let lost = $state(false);
-  const payAttrs = startJourneyCheckout.enhance(async ({ submit }) => {
-    lost = false;
-    lost = !(await sent(submit, () => {}));
-  });
 </script>
 
 <svelte:head>
@@ -130,6 +97,10 @@
   </svg>
 {/snippet}
 
+{#if data.drawn}
+  <!-- The space draws this page itself (`$lib/look/pages`). -->
+  <data.drawn.Page {data} journeySlug={page.params.journeySlug} />
+{:else}
 <section
   class="checkout journey-palette"
   data-org-brand={brandStyle ? '' : undefined}
@@ -144,13 +115,13 @@
     custom-property cycle. See `$lib/page-builder/journey-palette.css`.
   -->
   <div class="checkout__inner journey-palette--page">
-    <a class="checkout__back" href={salesUrl}>← Back to {course.title}</a>
+    <a class="checkout__back" href={ways.salesHref}>← Back to {course.title}</a>
 
     <header class="co-head">
       {#if course.kicker}
         <p class="co-head__kicker">{course.kicker}</p>
       {/if}
-      <h1 class="co-head__title">Choose your way in</h1>
+      <h1 class="co-head__title">{data.disputeHold ? course.title : 'Choose your way in'}</h1>
       {#if data.headNote}
         <p class="co-head__note">{data.headNote}</p>
       {/if}
@@ -176,16 +147,28 @@
               {/each}
             </ul>
           {/if}
-          <p class="summary__taste">
-            Meet the practice before you decide.
-            <a href={salesUrl}>Watch the intro →</a>
-          </p>
+          {#if !data.disputeHold}
+            <p class="summary__taste">
+              Meet the practice before you decide.
+              <a href={ways.salesHref}>Watch the intro →</a>
+            </p>
+          {/if}
         </div>
       </aside>
 
       <!-- RIGHT: the ways in -->
       <div class="ways">
-        {#if offers.length > 0}
+        {#if data.disputeHold}
+          <!-- They paid already, and that payment is being looked into: no way
+               in is offered, whatever is on sale. The words are the piece's. -->
+          <div class="co-held" role="status">
+            <h2>{m.access_paused_dispute_title()}</h2>
+            <p>
+              {heldLine(data.disputeHold)}
+            </p>
+            <a class="co-cta" href={supportMailto('Access issue')}>{m.access_contact_support()}</a>
+          </div>
+        {:else if offers.length > 0}
           <!--
             A REAL form POST (`form()` remote), not a click handler: the pay step
             must work with JS off. The checked radio supplies `offerId`; the
@@ -193,26 +176,28 @@
             the PRICE from the course/plan/tier row, so nothing in this markup
             can influence what is charged.
           -->
-          <form {...payAttrs} class="co-form">
+          <form {...ways.attrs} class="co-form">
             <input
               type="hidden"
               name="journeySlug"
               value={page.params.journeySlug}
             />
+            <!-- There from the start, so a line that comes is read out. -->
+            <p class="co-gone" role="status">{#if ways.gone}{m.checkout_way_gone()}{/if}</p>
             <div
               class="offers"
               role="radiogroup"
               aria-label="Choose how to join {course.title}"
             >
             {#each offers as offer (offer.id)}
-              <label class="offer" class:offer--selected={selectedId === offer.id}>
+              <label class="offer" class:offer--selected={selectedOffer?.id === offer.id}>
                 <input
                   class="offer__input"
                   type="radio"
                   name="offerId"
                   value={offer.id}
-                  checked={selectedId === offer.id}
-                  onchange={() => (override = offer.id)}
+                  checked={selectedOffer?.id === offer.id}
+                  onchange={() => ways.choose(offer.id)}
                 />
                 {#if offer.best}
                   <span class="offer__best">Best value</span>
@@ -244,7 +229,7 @@
 
             <div class="co-actions">
               {#if data.enrolled}
-                <a class="co-cta" href={dashboardUrl}>
+                <a class="co-cta" href={ways.insideHref}>
                   Enter the journey <span aria-hidden="true">→</span>
                 </a>
                 <span class="co-actions__fine">
@@ -254,9 +239,9 @@
                 <button
                   type="submit"
                   class="co-cta"
-                  disabled={startJourneyCheckout.pending > 0}
+                  disabled={ways.sending}
                 >
-                  {startJourneyCheckout.pending > 0
+                  {ways.sending
                     ? 'Taking you to checkout…'
                     : ctaLabel}
                   <span aria-hidden="true">→</span>
@@ -265,11 +250,9 @@
               {/if}
             </div>
 
-            {#if lost}
-              <p class="co-error" role="alert">{m.checkout_refusal_problem()}</p>
-            {:else if startJourneyCheckout.result?.success === false}
+            {#if ways.problem}
               <p class="co-error" role="alert">
-                {startJourneyCheckout.result.error}
+                {ways.problem}
               </p>
             {/if}
           </form>
@@ -302,7 +285,7 @@
         {:else}
           <p class="co-note">
             {course.title} isn't open for enrolment just now.
-            <a href={salesUrl}>Back to the journey →</a>
+            <a href={ways.salesHref}>Back to the journey →</a>
           </p>
         {/if}
 
@@ -321,6 +304,7 @@
     </div>
   </div>
 </section>
+{/if}
 
 <style>
   /* ── Layout only — the palette comes from `journey-palette.css` ──────────────
@@ -790,6 +774,33 @@
 
   .co-note a:hover {
     text-decoration: underline;
+  }
+
+  .co-gone {
+    margin: 0;
+    color: var(--color-text-primary);
+  }
+
+  /* Kept while it is empty, or its first words are not read out: only its gap goes. */
+  .co-gone:empty {
+    margin-block-end: calc(-1 * var(--space-6));
+  }
+
+  /* A payment being looked into: said where the ways in would be. */
+  .co-held {
+    display: grid;
+    justify-items: start;
+    gap: var(--space-3);
+  }
+
+  .co-held h2,
+  .co-held p {
+    margin: 0;
+  }
+
+  .co-held h2 {
+    font-size: var(--text-xl);
+    color: var(--color-text-primary);
   }
 
   /* ── Trust cues ─────────────────────────────────────────────────────────── */

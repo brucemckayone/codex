@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, test, vi } from 'vitest';
+import { lessMotion } from '$lib/motion/less-motion.svelte';
 import {
   createRawSnippet,
   flushSync,
@@ -62,6 +63,17 @@ describe('DropdownMenu', () => {
     ).toBeNull();
   });
 
+  test('takes no focus as the page is drawn, whether or not it is told how it starts', async () => {
+    for (const props of [{ open: false }, {}, { defaultOpen: false }]) {
+      component = mount(DropdownMenuHarness, { target: document.body, props });
+      flushSync();
+      await new Promise((done) => setTimeout(done, 5));
+      expect(document.activeElement).toBe(document.body);
+      unmount(component);
+      component = null;
+    }
+  });
+
   test('renders menu content when open', () => {
     component = mount(DropdownMenuHarness, {
       target: document.body,
@@ -78,6 +90,28 @@ describe('DropdownMenu', () => {
   // A guard against `preventScroll = true`, Melt's default, coming back.
   // It cannot tell `false` from unset: Melt's effect reads an undefined
   // preventScroll as falsy too (review G4-N4).
+  test('a menu flies out, and goes at once for somebody who asked for less movement here', () => {
+    const left = () => {
+      const props = $state({ open: true });
+      component = mount(DropdownMenuHarness, { target: document.body, props });
+      flushSync();
+      props.open = false;
+      flushSync();
+      const still = document.querySelector('[data-testid="dropdown-content"]');
+      unmount(component);
+      component = null;
+      document.body.innerHTML = '';
+      return still !== null;
+    };
+    expect(left()).toBe(true);
+    lessMotion.toggle();
+    try {
+      expect(left()).toBe(false);
+    } finally {
+      lessMotion.toggle();
+    }
+  });
+
   test('a menu never locks the page', () => {
     component = mount(DropdownMenuHarness, {
       target: document.body,
@@ -434,6 +468,16 @@ describe('DropdownMenuTrigger', () => {
       component = null;
     }
     document.body.innerHTML = '';
+  });
+
+  test('says that it opens a menu, open or shut', () => {
+    component = mount(DropdownMenuHarness, {
+      target: document.body,
+      props: { open: false },
+    });
+    flushSync();
+    const trigger = document.querySelector('[data-testid="dropdown-trigger"]');
+    expect(trigger?.getAttribute('aria-haspopup')).toBe('menu');
   });
 
   test('has aria-expanded reflecting open state', () => {

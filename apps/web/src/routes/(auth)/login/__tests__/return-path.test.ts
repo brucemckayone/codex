@@ -23,12 +23,11 @@ async function signIn(redirect?: string): Promise<string> {
   form.set('email', 'sam@example.com');
   form.set('password', 'a-password-1');
   if (redirect !== undefined) form.set('redirect', redirect);
+  const url = new URL('http://space.example.com/login');
   try {
     await actions.default({
-      request: new Request('http://space.example.com/login', {
-        method: 'POST',
-        body: form,
-      }),
+      request: new Request(url, { method: 'POST', body: form }),
+      url,
       cookies: { set: vi.fn() },
       platform: undefined,
     } as never);

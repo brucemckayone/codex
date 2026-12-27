@@ -18,6 +18,44 @@ export function extractPlainText(value: string | null | undefined): string {
   return extractTextFromNodes(Array.isArray(doc.content) ? doc.content : []);
 }
 
+/** Where a sentence may end: its mark, with a closing quote or bracket. */
+const STOP = /[.!?…]+["'”’)\]]*(?=\s|$)/g;
+/** What a stop after it does not end. */
+const SHORT_FORM = /(?:^|[\s(])(?:Dr|Mr|Mrs|Ms|St|No|vs|e\.g|i\.e)$/;
+
+/**
+ * A text's first sentence, or all of it. Not ended by a short form's stop
+ * ("Dr. Moss"), nor within the first few letters, where a stop is hardly ever
+ * an end ("1. Breathe"). No lookbehind: this file goes to browsers that would
+ * not load it.
+ */
+function firstSentence(text: string): string {
+  for (const stop of text.matchAll(STOP)) {
+    const before = text.slice(0, stop.index);
+    if (before.length >= 8 && !SHORT_FORM.test(before)) return before + stop[0];
+  }
+  return text;
+}
+
+/**
+ * The one line that says what a text is about: its first sentence, or, when
+ * that is longer than `most` letters, as many whole words as fit and "…".
+ * Plain, on one line, never longer than `most`. Null when there is no text.
+ */
+export function firstLine(
+  value: string | null | undefined,
+  most: number
+): string | null {
+  const text = extractPlainText(value).replace(/\s+/g, ' ').trim();
+  if (!text) return null;
+  const sentence = firstSentence(text);
+  if (sentence.length <= most) return sentence;
+  const room = sentence.slice(0, most - 1);
+  // The words that are whole: the last one is, when a space follows it.
+  const words = sentence[most - 1] === ' ' ? room : room.replace(/ \S*$/, '');
+  return `${words.replace(/[\s,;:.!?–—-]+$|[\uD800-\uDBFF]$/, '')}…`;
+}
+
 /**
  * A serialised TipTap document, parsed, or null when `value` is not one:
  * legacy text or HTML, or JSON of another shape. The one test of "is this

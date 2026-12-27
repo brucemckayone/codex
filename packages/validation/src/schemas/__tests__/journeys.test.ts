@@ -14,12 +14,13 @@
  */
 
 import { describe, expect, it } from 'vitest';
+import { STAGE_ABOUT_MAX_LENGTH } from '../../pure/limits';
 import {
   journeyInsightsQuerySchema,
   listPublishedJourneysQuerySchema,
   orgJourneyRevenueQuerySchema,
   pageSectionSchema,
-  STAGE_ABOUT_MAX_LENGTH,
+  portalPictureQuerySchema,
   saveCurriculumStageSchema,
   saveJourneyPageBodySchema,
   sectionDesignSchema,
@@ -511,6 +512,27 @@ describe('saveJourneyPageBodySchema with structural sections', () => {
     ).toBe(false);
   });
 
+  describe('which sales page it draws', () => {
+    it('a builder save keeps the page chosen, and refuses an unknown one', () => {
+      const save = (page: unknown) =>
+        saveJourneyPageBodySchema.safeParse({
+          ...BODY,
+          design: { style: 'bold', page },
+        });
+      expect(save('letters').data?.design).toEqual({
+        style: 'bold',
+        page: 'letters',
+      });
+      expect(save('spiral').success).toBe(false);
+    });
+
+    it('a section never carries one: it is dropped, the section kept', () => {
+      expect(
+        sectionDesignSchema.parse({ scheme: 'base', page: 'letters' })
+      ).toEqual({ scheme: 'base' });
+    });
+  });
+
   describe("the page's world (Codex-4mxee.10.1)", () => {
     it('a builder save keeps the world on the page design', () => {
       const parsed = saveJourneyPageBodySchema.parse({
@@ -795,5 +817,30 @@ describe('listPublishedJourneysQuerySchema · q', () => {
         q: 'a'.repeat(256),
       }).success
     ).toBe(false);
+  });
+});
+
+describe('portalPictureQuerySchema: which picture of a portal', () => {
+  const organizationId = ORG_ID;
+
+  it('is the guide’s, or a stage’s that is named', () => {
+    const guide = { organizationId, for: 'guide' };
+    const stage = { organizationId, for: 'stage', stageId: PAGE_ID };
+    expect(portalPictureQuerySchema.parse(guide)).toEqual(guide);
+    expect(portalPictureQuerySchema.parse(stage)).toEqual(stage);
+    // The guide's is the portal's: a stage beside it says nothing.
+    expect(
+      portalPictureQuerySchema.parse({ ...guide, stageId: PAGE_ID })
+    ).toEqual(guide);
+  });
+
+  it.each([
+    ['a stage that is not named', { organizationId, for: 'stage' }],
+    ['a stage by no id', { organizationId, for: 'stage', stageId: 'first' }],
+    ['the cover, which has its own route', { organizationId, for: 'cover' }],
+    ['no picture at all', { organizationId }],
+    ['no space', { for: 'guide' }],
+  ])('refuses %s', (_what, query) => {
+    expect(portalPictureQuerySchema.safeParse(query).success).toBe(false);
   });
 });

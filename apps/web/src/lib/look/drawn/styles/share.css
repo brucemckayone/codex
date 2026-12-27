@@ -1,0 +1,42 @@
+/*
+  The share drawer (`../share/Share.svelte`), read as it is opened. The app's
+  shared Dialog or the look's Sheet holds it, at the end of the page, so all of
+  it stands in `dr-over`.
+*/
+/* In the middle of a wider window: its name, and a way to close it. */
+.dr-over:is(.shr-t,.shr-in){background:var(--color-background);padding-inline:2.2rem}
+.dr-over.shr-t{display:flex;align-items:center;gap:1.4rem;padding-block:1.6rem .5rem}
+.dr-over.shr-in{padding-block:.4rem 2.1rem}
+.dr-over.shr-t .shr-h{margin:0 auto 0 0;font:500 var(--text-h2)/1.15 var(--font-heading);letter-spacing:-.015em;color:var(--color-heading)}
+.shr-t button{flex:none;display:grid;place-items:center;width:var(--tap);height:var(--tap);margin-right:-.7rem;border:0;background:none;color:inherit;cursor:pointer}
+
+/* The card as it arrives in a chat: the picture, and what is said of it, on a lighter paper. */
+.shr__c{margin:0;padding:.45rem .45rem .8rem;background:var(--color-surface);border-radius:1.15rem 1rem 1.2rem .95rem/1rem 1.2rem .95rem 1.15rem}
+.shr__p{position:relative;display:block;aspect-ratio:1200/630;overflow:hidden;border-radius:.8rem .7rem .85rem .75rem;background:var(--color-surface-secondary)}
+.shr__p img{display:block;width:100%;height:100%;object-fit:cover}
+/* the space's mark, where there is no picture: red on its own paper, by day and by night */
+.shr__p[data-mark]{background:#f4e8d2}.shr__p[data-mark] img{object-fit:contain;padding:9% 0}
+.shr__c figcaption{margin:.65rem .55rem 0;display:grid;gap:.12rem;line-height:1.4;overflow-wrap:break-word}
+.shr__c figcaption>*{min-width:0}.shr__c b{font-weight:600;color:var(--color-heading)}
+.shr__c :is(figcaption>span,small){font-size:var(--text-sm)}.dr-over .shr__c small{color:var(--color-text-secondary);letter-spacing:.02em}
+.shr__n{margin-top:.75rem;font-size:var(--text-sm);line-height:1.45;color:var(--color-text-secondary)}
+
+/* The ways. */
+.shr__w{list-style:none;margin:.9rem 0 0 -.6rem;padding:0;display:grid}
+.shr__w :is(a:any-link,button){display:flex;align-items:center;gap:1rem;width:100%;min-height:3.05rem;padding:.2rem .6rem;border:0;border-radius:.9rem .8rem .95rem .75rem;background:none;color:var(--color-text);font:500 var(--text-base)/1.2 var(--font-body);text-align:left;text-decoration:none;cursor:pointer}
+.shr__w .ink-i{width:1.65rem;height:1.65rem;color:var(--color-line)}
+@media (hover:hover){.shr__w :is(a:any-link,button):hover{background:var(--color-surface)}.shr__w :is(a:any-link,button):hover span{text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:.25em}}
+.shr__w :is(a:any-link,button):active{background:var(--color-surface-secondary)}
+.dr-over .shr__w :focus-visible{outline-offset:-2px}
+
+.shr__s,.shr__f{font-size:var(--text-sm);line-height:1.45;color:var(--color-text-secondary)}
+.shr__f{display:block;padding:.5rem 0 .2rem}
+.shr__f input{display:block;width:100%;min-height:var(--tap);margin-top:.35rem;padding:0 .8rem;border:1.5px solid var(--color-line);border-radius:.7rem .8rem .65rem .85rem;background:var(--color-surface);color:var(--color-text);font:400 1rem/1 var(--font-body)}
+
+/* The square code: always dark on light, or a phone cannot read it. */
+.shr__q{display:flex;align-items:center;gap:1rem;margin-top:1.1rem}
+.shr__q svg{flex:none;width:8.4rem;height:8.4rem;background:#fbf3e2;border-radius:.7rem .8rem .65rem .85rem}.shr__q path{fill:#8c0a10;shape-rendering:crispEdges}
+.shr__q p{max-width:9rem;font-size:var(--text-sm);line-height:1.45;color:var(--color-text-secondary)}
+
+/* From a tablet on, and a phone lying down: side by side. */
+@media (min-width:40rem){.shr{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:0 2rem}.shr__w{margin-top:-.3rem}}

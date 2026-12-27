@@ -1,4 +1,12 @@
-import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import {
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  test,
+  vi,
+} from 'vitest';
 import { getStreamingUrl } from '$lib/remote/library.remote';
 import {
   flushSync,
@@ -61,6 +69,13 @@ const stream = (id: string): PieceStream => ({
 });
 
 const g = globalThis as { __mediaStubMounts?: number };
+
+// The player reads these when it is first wanted: read once here, so a busy
+// machine does not decide whether they came in time.
+beforeAll(async () => {
+  await import('$lib/components/VideoPlayer/VideoPlayer.svelte');
+  await import('$lib/components/AudioPlayer');
+});
 
 beforeEach(() => {
   g.__mediaStubMounts = 0;

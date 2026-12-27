@@ -187,6 +187,22 @@ describe('updateBrandingSchema', () => {
   });
 });
 
+describe('updateBrandingSchema: the look', () => {
+  it('takes the two looks, and may be left out', () => {
+    expect(updateBrandingSchema.parse({ look: 'drawn' })).toEqual({
+      look: 'drawn',
+    });
+    expect(updateBrandingSchema.parse({ look: 'today' })).toEqual({
+      look: 'today',
+    });
+    expect(updateBrandingSchema.parse({})).not.toHaveProperty('look');
+  });
+
+  it.each(['painted', '', null, 1])('refuses %j', (look) => {
+    expect(updateBrandingSchema.safeParse({ look }).success).toBe(false);
+  });
+});
+
 describe('updateBrandingSchema token overrides (Codex-403d3)', () => {
   type Field = 'tokenOverrides' | 'darkTokenOverrides';
 

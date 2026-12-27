@@ -8,15 +8,22 @@
  * (The kind view's reads, tested here before part 10.9 as `loadKindView`,
  * are now the catalogue's.)
  */
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { logger } from '$lib/observability';
+import { _resetOrgCopyForTest, orgCopy } from '$lib/org-copy/org-copy.svelte';
 import { KIND_READ_CAP } from './kind-view';
 import { orgVersionKeys, readCatalogue, readOrgSets } from './org-sets';
 
 vi.mock('$lib/observability', () => ({
   logger: { warn: vi.fn(), error: vi.fn(), info: vi.fn() },
 }));
+// The browser's copy takes what is read here, as it does over the wire.
+vi.mock('$app/environment', () => ({ browser: true, dev: false }));
+vi.mock('$lib/remote/org-sets.remote', () => ({ readOrgSetsNow: vi.fn() }));
 
 const ORG = { id: '11111111-1111-4111-8111-111111111111', slug: 'org' };
+/** The one space that may wear a look (`mayChooseLook`). */
+const MAY = { ...ORG, slug: 'of-blood-and-bones' };
 
 function row(i: number, contentType = 'video') {
   return {
@@ -131,6 +138,7 @@ function fakeApi(totals: Totals | number) {
         pagination: { total: 1 },
       })),
       listEnrolledJourneys: vi.fn(async () => []),
+      listPiecesOpenedByPortals: vi.fn(async () => ['in-1']),
       listEnrolledCourses: vi.fn(async () => []),
       courseDashboard: vi.fn(async () => null),
     },
@@ -209,10 +217,20 @@ describe('the sets', () => {
         tierId: null,
         following: true,
         bought: [],
+        inPortals: ['in-1'],
         membership: null,
       },
     });
     expect(sets.catalogue?.kinds.video).toMatchObject({ ok: true, total: 3 });
+  });
+
+  it('says nothing of your standing when what your portals open was not read', async () => {
+    const api = fakeApi({ video: 3 });
+    api.access.listPiecesOpenedByPortals.mockRejectedValueOnce(
+      new Error('500')
+    );
+    const { standing } = await readOrgSets(api as never, ORG, ['standing']);
+    expect(standing).toEqual({ ok: false });
   });
 
   it('reads only the set asked for', async () => {
@@ -296,12 +314,78 @@ describe('the catalogue sends what the places draw, once', () => {
       lettered: false,
       categorySlugs: ['ritual'],
     };
-    api.access.listPublishedJourneys.mockResolvedValueOnce([
-      // The Front's stage names, and whatever a worker adds next: not drawn here.
+    api.access.listPublishedJourneys.mockResolvedValue([
+      // Whatever a worker adds next is not drawn here, nor its stages' names.
       { ...card, stageNames: ['One', 'Two', 'Three'], addedLater: 1 },
     ] as never);
     const { portals } = await readCatalogue(api as never, ORG);
     expect(portals).toEqual({ ok: true, value: [card] });
+  });
+});
+
+// A look names a portal's stages on its card, and finds by them. Whether this
+// space has it is a read of its own on a refresh, and can fail.
+describe('a portal’s stages by name, where the look draws them', () => {
+  const card = { pageId: 'p1', courseId: 'c1', title: 'Deep' };
+  const named = { ...card, stageNames: ['One', 'Two', 'Three'] };
+  const yes = async () => true;
+  const no = async () => false;
+  const down = vi.fn(async (): Promise<boolean> => {
+    throw new Error('worker down');
+  });
+  function names(org: typeof ORG, namesStages?: () => Promise<boolean>) {
+    const api = fakeApi({});
+    api.access.listPublishedJourneys.mockResolvedValue([named] as never);
+    return readOrgSets(api as never, org, ['catalogue'], { namesStages });
+  }
+  const without = { ok: true, value: [card] };
+  beforeEach(() => {
+    vi.clearAllMocks();
+    _resetOrgCopyForTest();
+  });
+
+  it('are sent with the look on, and not with it off', async () => {
+    expect((await names(MAY, yes)).catalogue?.portals).toEqual({
+      ok: true,
+      value: [named],
+    });
+    expect((await names(MAY, no)).catalogue?.portals).toEqual(without);
+    expect((await names(MAY)).catalogue?.portals).toEqual(without);
+    expect(logger.warn).not.toHaveBeenCalled();
+  });
+
+  it('not known, the portals are not read: said in the log, and nothing else is lost', async () => {
+    const { catalogue } = await names(MAY, down);
+    expect(catalogue?.portals).toEqual({ ok: false });
+    expect(logger.warn).toHaveBeenCalledExactlyOnceWith(
+      'Org sets: whether the look names a portal’s stages was not read',
+      expect.objectContaining({ orgId: MAY.id, error: 'worker down' })
+    );
+    // The counts name nothing, and every other part answers for itself.
+    expect(catalogue?.portalCounts).toEqual({ ok: true, value: {} });
+    for (const part of ['topics', 'people', 'plans'] as const) {
+      expect(catalogue?.[part]?.ok).toBe(true);
+    }
+  });
+
+  it('a good copy in the browser keeps its names, and the next good read is taken', async () => {
+    const held = () => orgCopy.sets(MAY.id)?.catalogue?.portals;
+    const taken = async (at: number, read: () => Promise<boolean>) =>
+      orgCopy.take({ ...(await names(MAY, read)), at });
+    await taken(1, yes);
+    await taken(2, down);
+    expect(held()).toEqual({ ok: true, value: [named] });
+    await taken(3, no);
+    expect(held()).toEqual(without);
+  });
+
+  it('no other space is asked, waits for it or loses its portals with it', async () => {
+    const never = vi.fn(() => new Promise<boolean>(() => {}));
+    expect((await names(ORG, down)).catalogue?.portals).toEqual(without);
+    expect((await names(ORG, never)).catalogue?.portals).toEqual(without);
+    expect(down).not.toHaveBeenCalled();
+    expect(never).not.toHaveBeenCalled();
+    expect(logger.warn).not.toHaveBeenCalled();
   });
 });
 
@@ -423,6 +507,25 @@ describe('the ids of what is under way, a topic’s first page', () => {
 // follow-up, the lead's step 2, 2026-12-17): Your library's first answer
 // waited on every kind and every portal's path it never draws (+62%).
 describe('only the parts asked for', () => {
+  // The frame's data is on every page of a space, and has a limit in kB.
+  it('no topic says what a link to it shows: only its own page does', async () => {
+    const api = fakeApi({});
+    const [topic] = await api.content.getPublicCategories();
+    const url = 'https://content-api.test/share/topic/t1/a.jpg';
+    api.content.getPublicCategories.mockResolvedValueOnce([
+      {
+        ...topic,
+        share: { url, width: 1200, height: 675, alt: 'Ritual' },
+      } as never,
+    ]);
+    const sets = await readOrgSets(api as never, ORG, ['topics']);
+    expect(sets.catalogue?.topics).toMatchObject({
+      ok: true,
+      value: [{ slug: 'ritual' }],
+    });
+    expect(JSON.stringify(sets)).not.toContain('share');
+  });
+
   it('Your library’s topics and your portals read nothing else', async () => {
     const api = fakeApi({ video: 3 });
     const sets = await readOrgSets(api as never, ORG, ['topics', 'courses']);

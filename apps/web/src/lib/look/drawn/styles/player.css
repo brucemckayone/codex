@@ -1,0 +1,1183 @@
+/*
+  What plays, on its own page (`../player/*`): the film's room, its controls,
+  the tools, and what comes at its end. `<html data-room>` says cinema or the
+  whole screen (`../player/room.svelte.ts`).
+*/
+
+/* ── A film: torn by hand, as every big picture is ── */
+.film {
+  position: relative;
+  isolation: isolate;
+  container-type: inline-size;
+  width: 100%;
+  max-height: min(64svh, 42rem);
+  aspect-ratio: 16 / 9;
+  clip-path: polygon(2.3% 1%,5.9% 1.1%,10.7% 1.5%,15.4% 1.2%,19.5% 1.1%,24.9% 1.2%,29.4% 0.8%,34.8% 0.9%,38.7% 1.1%,43.5% 1.4%,47.7% 0.8%,52.6% 0.7%,56.7% 0.5%,60.9% 1.1%,66.9% 1.3%,71.4% 0.7%,75.7% 1.4%,80% 1.7%,83.7% 1.5%,88.1% 1.4%,92.8% 0.8%,96.9% 0.4%,98.7% 2.7%,98.9% 8.8%,98.6% 16.2%,98.9% 24.7%,98.5% 30.8%,98.4% 35.5%,99.2% 42.6%,99.4% 48.8%,98.7% 55.4%,98.9% 64.2%,98.4% 69.1%,98.8% 76.8%,99.3% 83.2%,99% 89.1%,98.7% 97.3%,98.5% 99.3%,93% 99%,89.2% 99.4%,83.9% 99.2%,79.8% 99.4%,75.1% 99.4%,69.5% 98.7%,65.9% 98.5%,61.2% 99%,56.1% 98.5%,52.9% 99.1%,48.4% 99.1%,42.4% 98.7%,38% 98.7%,34.6% 99.2%,30.2% 98.6%,24.5% 99.1%,19.6% 99.3%,16.5% 98.8%,10.5% 99.1%,6.1% 99.2%,2.1% 99.5%,1% 95.6%,0.6% 89.7%,0.4% 84%,1.2% 75.4%,0.9% 70.9%,1.2% 64.8%,0.9% 57.3%,1.3% 50.2%,1.3% 44.6%,0.9% 37.6%,0.7% 30.4%,1.1% 23.1%,0.6% 17.7%,0.6% 10.4%,0.9% 2.2%);
+  background: var(--color-deep);
+  color: var(--color-text);
+  /* A press down on it is not the page scrolling; pinching still is. */
+  touch-action: pan-x pan-y pinch-zoom;
+}
+.film__p,
+.film__p > *,
+.film__s {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.film__v > *,
+.film__v video {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.film__v video {
+  object-fit: contain;
+  background: var(--color-deep);
+}
+.film__p > img {
+  object-fit: cover;
+  transition: opacity 0.6s;
+}
+.film[data-shown] .film__p > img {
+  opacity: 0;
+  pointer-events: none;
+}
+/* A press on the picture gives it the focus, for the arrows. It is no button. */
+:is(.film, .listen):focus {
+  outline: 0;
+}
+/* Pulled down on a phone, it goes small along the finger (`../player/pull.ts`). */
+.film[data-pulled] {
+  z-index: var(--z-fixed);
+  transform-origin: 0 0;
+}
+.film[data-pulled] > :not(.film__p) {
+  opacity: 0;
+}
+.film[data-on]:not([data-awake]),
+.film[data-on]:not([data-awake]) * {
+  cursor: none;
+}
+/* Fifteen seconds, by two quick presses at a side. */
+.film__s b {
+  position: absolute;
+  top: 50%;
+  translate: 0 -50%;
+  padding: 0.6rem 1rem;
+  border-radius: var(--radius);
+  background: color-mix(in srgb, var(--color-deep) 72%, transparent);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.film__s [data-side='back'] {
+  left: 14%;
+}
+.film__s [data-side='on'] {
+  right: 14%;
+}
+
+/* ── Before it plays: the one thing to do, on its picture ── */
+.film__go {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: flex-end;
+  gap: var(--gap-4);
+  padding: clamp(1.2rem, 3vw, 2.4rem);
+  border: 0;
+  background: linear-gradient(180deg, transparent 46%, color-mix(in srgb, var(--color-deep) 66%, transparent));
+  color: var(--color-on-interactive);
+  font: 600 var(--text-lg) / 1.2 var(--font-body);
+  text-align: left;
+  cursor: pointer;
+}
+.film__go i {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 4.6rem;
+  height: 4.6rem;
+  border-radius: 50%;
+  background: var(--color-interactive);
+  transition: scale 0.3s var(--ease);
+}
+.film__go i svg {
+  width: 2.2rem;
+  height: 2.2rem;
+}
+.film__go:hover i {
+  scale: 1.06;
+}
+.film__go:active i {
+  scale: 0.95;
+}
+.film__go span {
+  display: grid;
+  gap: 0.15rem;
+  padding-bottom: 0.95rem;
+}
+.film__go b {
+  font-weight: 600;
+}
+.film__go small {
+  font-size: var(--text-sm);
+  font-weight: 400;
+  line-height: 1.35;
+}
+.film__2,
+.film__2:any-link {
+  position: absolute;
+  right: clamp(1.2rem, 3vw, 2.4rem);
+  bottom: clamp(1.7rem, 4vw, 3.3rem);
+  max-width: 42%;
+  min-height: var(--tap);
+  padding: 0.7rem 0;
+  border: 0;
+  background: none;
+  color: var(--color-on-interactive);
+  font: 600 1rem / 1.3 var(--font-body);
+  text-align: right;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+/* ── It has not come yet: a ring, drawn round and round ── */
+.film__w {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 3.4rem;
+  height: 3.4rem;
+  translate: -50% -50%;
+  border: 3px solid color-mix(in srgb, var(--color-text) 26%, transparent);
+  border-top-color: var(--color-line);
+  border-radius: 49% 51% 52% 48% / 51% 48% 52% 49%;
+  pointer-events: none;
+  animation:
+    film-in 0.3s 0.4s both,
+    film-turn 1.4s linear infinite;
+}
+@keyframes film-turn {
+  to {
+    rotate: 1turn;
+  }
+}
+@keyframes film-in {
+  from {
+    opacity: 0;
+  }
+}
+
+/* ── The controls ── */
+.film__c {
+  position: absolute;
+  inset: auto 0 0;
+  display: flex;
+  align-items: center;
+  gap: var(--gap-2);
+  padding: 3.5rem clamp(1rem, 2.4vw, 1.8rem) clamp(0.8rem, 1.6vw, 1.3rem);
+  background: linear-gradient(180deg, transparent, color-mix(in srgb, var(--color-deep) 82%, transparent) 62%);
+  opacity: 0;
+  visibility: hidden;
+  /* Its shade is the film's: only what is on it takes a press. */
+  pointer-events: none;
+  transition:
+    opacity 0.35s,
+    visibility 0.35s;
+}
+.film__c > * {
+  pointer-events: auto;
+}
+.film[data-begun][data-awake] .film__c {
+  opacity: 1;
+  visibility: visible;
+}
+.film__c > button:not([data-tool], .film__t) {
+  position: relative;
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: var(--tap);
+  height: var(--tap);
+  border: 0;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+}
+.film__c button svg {
+  width: 1.7rem;
+  height: 1.7rem;
+}
+.film__c .film__j svg {
+  width: 1.9rem;
+  height: 1.9rem;
+}
+.film__j > span {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  translate: -50% -34%;
+  font: 600 0.56rem / 1 var(--font-body);
+}
+.film__t {
+  min-height: var(--tap);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: 400 var(--text-sm) / 1 var(--font-body);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.film__l {
+  --color-line-faint: color-mix(in srgb, var(--color-text) 50%, transparent);
+
+  position: relative;
+  flex: 1;
+  min-width: 4rem;
+}
+/* The slider is there for the hand and the keyboard; to the eye it is the line. */
+.film__l input {
+  position: absolute;
+  inset: -1.1rem 0;
+  width: 100%;
+  height: calc(100% + 2.2rem);
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.film__l:has(:focus-visible) {
+  outline: 3px solid var(--color-focus);
+  outline-offset: 0.5rem;
+  border-radius: 0.4rem;
+}
+.film__bad {
+  margin-top: var(--gap-3);
+}
+.film__bad button {
+  min-height: var(--tap);
+  border: 0;
+  background: none;
+  color: var(--color-heading);
+  font: 600 1em / 1.3 var(--font-body);
+  cursor: pointer;
+}
+
+/* A narrow film: the line has a row to itself, over the buttons. */
+@container (max-width: 44em) {
+  .film .film__c {
+    flex-wrap: wrap;
+    gap: 0 0.1rem;
+    padding-inline: 1.1rem;
+    padding-bottom: 0.35rem;
+  }
+  .film .film__l {
+    order: -2;
+    flex: 1 1 60%;
+  }
+  .film .film__t {
+    order: -1;
+    margin-left: 0.7rem;
+  }
+  /* The end of the line's row, however much room is left in it. */
+  .film .film__c::after {
+    content: '';
+    order: -1;
+    flex: 0 0 100%;
+  }
+  .film__j[data-last] {
+    margin-right: auto;
+  }
+  .film__c [data-tool] {
+    min-width: 2.6rem;
+    padding: 0 0.3rem;
+  }
+}
+@container (max-width: 30em) {
+  .film__go {
+    gap: 0.75rem;
+  }
+  .film__go b {
+    font-size: 1.05rem;
+  }
+  a.film__2 {
+    display: none;
+  }
+}
+@container (max-width: 21.5em) {
+  .film__2 {
+    display: none;
+  }
+}
+@container (max-width: 20em) {
+  .film .film__c {
+    padding-inline: 0.7rem;
+  }
+  .film__c .film__t {
+    display: none;
+  }
+}
+/* Very large text: every button is still there, close together. */
+@container (max-width: 14em) {
+  .film .film__c {
+    justify-content: space-between;
+    padding: 1rem 0.3rem 0.1rem;
+  }
+  .film .film__l {
+    flex-basis: 100%;
+    margin: 0.3rem 0.5rem 0.1rem;
+  }
+  .film__j[data-last] {
+    margin: 0;
+  }
+  .film__c :is(button, [data-tool]) {
+    min-width: 0;
+    width: 1.85rem;
+    height: 2.2rem;
+    padding: 0;
+  }
+  .film__c [data-tool] b {
+    display: none;
+  }
+  .film__c button svg,
+  .film__c .film__j svg {
+    width: 1.3rem;
+    height: 1.3rem;
+  }
+  .film__j > span {
+    display: none;
+  }
+}
+@container (max-width: 11em) {
+  .film__c .film__j {
+    display: none;
+  }
+}
+@media (max-width: 48rem) {
+  .film {
+    max-height: none;
+  }
+  .film__go i {
+    width: 3.8rem;
+    height: 3.8rem;
+  }
+  .film__go span {
+    padding-bottom: 0.55rem;
+  }
+}
+
+/* ── A recording: the room, and the mark it draws ── */
+.listen {
+  --play: 4.6rem;
+  --over-play: clamp(1.2rem, 3vh, 2rem);
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.12fr);
+  align-items: center;
+  gap: clamp(1rem, 3vw, 3rem);
+  min-height: min(100svh - 8rem, 44rem);
+  color: var(--color-text);
+}
+/* It runs out past the room on every side and fades there, so it is never a box. */
+.listen__c {
+  position: absolute;
+  z-index: -1;
+  inset: calc(var(--gap-6) * -1) calc(var(--space-page) * -1);
+  width: calc(100% + var(--space-page) * 2);
+  height: calc(100% + var(--gap-6) * 2);
+  opacity: 0;
+  transition: opacity 0.6s ease;
+  touch-action: pan-y;
+  -webkit-mask:
+    linear-gradient(90deg, transparent, #000 9%, #000 91%, transparent),
+    linear-gradient(transparent, #000 9%, #000 91%, transparent);
+  -webkit-mask-composite: source-in;
+  mask:
+    linear-gradient(90deg, transparent, #000 9%, #000 91%, transparent) intersect,
+    linear-gradient(transparent, #000 9%, #000 91%, transparent);
+}
+.listen__c[data-on] {
+  cursor: pointer;
+}
+.listen[data-drawn] .listen__c {
+  opacity: 1;
+}
+.listen__mark {
+  grid-row: 1;
+  grid-column: 2;
+  justify-self: center;
+  width: min(100%, 68svh, 40rem);
+  aspect-ratio: 1;
+  pointer-events: none;
+}
+.listen__still {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  transition: opacity 0.6s ease;
+}
+.listen__still path {
+  fill: none;
+  stroke: var(--color-line-faint);
+  stroke-width: 2.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.listen__still .on {
+  stroke: var(--color-line);
+}
+.listen[data-drawn] .listen__still {
+  opacity: 0;
+}
+.listen__words {
+  grid-row: 1;
+  grid-column: 1;
+  container-type: inline-size;
+  /* What is between the words is the room's: a press there plays. */
+  pointer-events: none;
+}
+.listen__words > * {
+  pointer-events: auto;
+}
+.listen__go {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.7rem;
+  margin: var(--over-play) 0 0 -0.5rem;
+}
+/*
+ * A phone's small sheet ends with `.pc-do` (components/piece/PiecePeek). Play is
+ * what a recording's is opened for, and it comes just after: that box is said
+ * to end where Play does, and nothing moves for it.
+ */
+[data-piece-peek] .listen .pc-do {
+  --to-play: calc(var(--over-play) + var(--play));
+  margin-bottom: calc(var(--to-play) * -1);
+  padding-bottom: var(--to-play);
+}
+/* What comes after Play would be cut by the edge of the screen: it is there once the sheet is pulled up. */
+[data-piece-peek] .listen__l {
+  transition: opacity 0.25s ease;
+}
+[data-piece-peek]:not([data-snap='full']) .listen__l {
+  opacity: 0;
+}
+.listen__go button {
+  position: relative;
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 3.5rem;
+  height: 3.5rem;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: var(--color-text);
+  cursor: pointer;
+}
+.listen__go button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.listen__go .film__j:not(:disabled):hover {
+  background: color-mix(in srgb, var(--color-text) 9%, transparent);
+}
+.listen__go svg {
+  width: 1.9rem;
+  height: 1.9rem;
+}
+.listen__go .listen__play {
+  width: var(--play);
+  height: var(--play);
+  background: var(--color-interactive);
+  color: var(--color-on-interactive);
+}
+.listen__go .listen__play:hover {
+  background: var(--color-interactive-hover);
+}
+.listen__go .listen__play.skeleton {
+  background: var(--color-surface-tertiary);
+  border-radius: 50%;
+}
+.tl[inert] {
+  opacity: 0.45;
+}
+.listen__play:active {
+  scale: 0.95;
+}
+.listen__play svg {
+  width: 2.1rem;
+  height: 2.1rem;
+}
+.listen__play[data-waits]::after {
+  content: '';
+  position: absolute;
+  inset: -0.45rem;
+  border: 3px solid transparent;
+  border-top-color: var(--color-line);
+  border-radius: 50%;
+  animation:
+    film-in 0.3s 0.4s both,
+    film-turn 1.4s linear infinite;
+}
+.listen__t {
+  margin-left: 0.7rem;
+  color: var(--color-text-secondary);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.listen__t b {
+  font-weight: 600;
+  color: var(--color-text);
+}
+.listen__l {
+  margin-top: 0.7rem;
+  color: var(--color-text-secondary);
+}
+/* Said once; its row stays, so that nothing moves under the hand that pressed Play. */
+.listen__l[data-gone] {
+  visibility: hidden;
+}
+.listen__l b {
+  font-weight: 600;
+  color: var(--color-text);
+}
+.listen__l button,
+.listen__l a:any-link {
+  display: inline-block;
+  margin-block: -0.7rem;
+  margin-left: 0.6rem;
+  padding: 0.7rem 0;
+  border: 0;
+  background: none;
+  color: var(--color-text);
+  font: 600 1rem / 1.3 var(--font-body);
+  text-decoration: none;
+  cursor: pointer;
+}
+.listen .fin {
+  margin-top: 1.1rem;
+}
+.listen__name {
+  font: 500 var(--text-lg) / 1.25 var(--font-heading);
+  color: var(--color-heading);
+  letter-spacing: -0.01em;
+  text-wrap: balance;
+}
+/* The slider is there for the keyboard and a screen reader; to the eye it is the mark. */
+.listen__s {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+  opacity: 0;
+  pointer-events: none;
+}
+.listen:has(.listen__s:focus-visible) .listen__mark {
+  outline: 3px solid var(--color-focus);
+  outline-offset: 1rem;
+  border-radius: 50%;
+}
+/* Where nothing can be drawn it is seen. */
+.listen[data-plain] .listen__s {
+  width: min(100%, 22rem);
+  height: var(--tap);
+  appearance: none;
+  background: none;
+  opacity: 1;
+  cursor: pointer;
+  pointer-events: auto;
+}
+.listen__s::-webkit-slider-runnable-track {
+  height: 3px;
+  border-radius: 3px;
+  background: linear-gradient(90deg, var(--color-line) calc(var(--at, 0) * 100%), var(--color-line-faint) 0);
+}
+.listen__s::-webkit-slider-thumb {
+  width: 1.1rem;
+  height: 1.1rem;
+  margin-top: -0.5rem;
+  appearance: none;
+  border: 0;
+  border-radius: 47% 53% 50% 50% / 52% 48% 53% 47%;
+  background: var(--color-line);
+}
+.listen__s::-moz-range-track {
+  height: 3px;
+  border-radius: 3px;
+  background: var(--color-line-faint);
+}
+.listen__s::-moz-range-progress {
+  height: 3px;
+  border-radius: 3px;
+  background: var(--color-line);
+}
+.listen__s::-moz-range-thumb {
+  width: 1.1rem;
+  height: 1.1rem;
+  border: 0;
+  border-radius: 50%;
+  background: var(--color-line);
+}
+@container (max-width: 27em) {
+  .tl {
+    gap: 0.1rem 0.15rem;
+  }
+  .tl button {
+    padding-inline: 0.35rem;
+  }
+}
+@media (max-width: 47.5rem) {
+  .listen {
+    --over-play: 0.8rem;
+    grid-template-columns: minmax(0, 1fr);
+    align-content: start;
+    gap: 1rem;
+    min-height: 0;
+  }
+  .listen__mark,
+  .listen__words {
+    grid-row: auto;
+    grid-column: 1;
+  }
+  /* In a phone's sheet it gives way to long words (`--mark`, Listen). */
+  .listen__mark {
+    width: min(100%, max(10rem, 100svh - 33.5rem), var(--mark, 100%));
+  }
+  /* What is over it stays where it is here, and the tools come up from behind the dock. */
+  .listen__l[data-gone] {
+    display: none;
+  }
+}
+/* A phone lying down: the title and the buttons come first. */
+@media (max-height: 34rem) and (min-width: 47.51rem) {
+  .listen {
+    --over-play: 0.5rem;
+    align-items: start;
+  }
+}
+@media (max-width: 22.5rem) {
+  .listen {
+    --play: 4rem;
+  }
+  .listen__go {
+    gap: 0.2rem;
+  }
+  .listen__go button {
+    width: 3rem;
+    height: 3rem;
+  }
+  .listen__t {
+    margin-left: 0.3rem;
+    font-size: 1rem;
+  }
+}
+
+/* ── The tools ── */
+.tl {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.1rem 0.5rem;
+  margin: 1rem 0 0 -0.45rem;
+  color: var(--color-text-secondary);
+}
+.tl button,
+.film__c [data-tool] {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45rem;
+  min-width: var(--tap);
+  height: var(--tap);
+  padding: 0 0.45rem;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: 500 var(--text-sm) / 1 var(--font-body);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.tl button b,
+.film__c [data-tool] b {
+  font-weight: inherit;
+}
+.film__c [data-tool] b:empty {
+  display: none;
+}
+.tl button:hover {
+  color: var(--color-text);
+}
+.tl .ink-i {
+  width: 1.45rem;
+  height: 1.45rem;
+}
+.tl [data-on],
+.film__c [data-tool][data-on] {
+  color: var(--color-glow);
+}
+
+/* How loud: over the speaker, while it is pointed at. */
+.tl-v {
+  position: relative;
+  display: inline-flex;
+}
+.tl-v__l {
+  position: absolute;
+  z-index: 3;
+  bottom: calc(100% - 0.1rem);
+  left: 50%;
+  translate: -50% 0.4rem;
+  width: max-content;
+  padding: 0.7rem 0.9rem 0.5rem;
+  border-radius: 1rem 0.85rem 1.05rem 0.8rem / 0.85rem 1.05rem 0.8rem 1rem;
+  background: color-mix(in srgb, var(--color-deep) 88%, transparent);
+  color: var(--color-text);
+  opacity: 0;
+  visibility: hidden;
+  transition:
+    opacity 0.16s,
+    translate 0.2s var(--ease),
+    visibility 0.16s;
+}
+.tl-v:is(:hover, :focus-within) .tl-v__l {
+  translate: -50% 0;
+  opacity: 1;
+  visibility: visible;
+}
+.tl-v__l svg {
+  display: block;
+  width: 5.4rem;
+  max-width: none;
+  height: 2.6rem;
+}
+.tl-v__l path {
+  fill: currentcolor;
+  opacity: 0.28;
+}
+.tl-v__l path.on {
+  opacity: 1;
+}
+.tl-v__l input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.tl-v__l:has(:focus-visible) {
+  outline: 3px solid var(--color-focus);
+  outline-offset: 2px;
+}
+/* A phone has its own buttons for how loud, and a film is as wide as it goes. */
+@media (hover: none) {
+  .tl-v {
+    display: none;
+  }
+}
+@media (max-width: 63.99rem) {
+  .film__c [data-tool='cinema'] {
+    display: none;
+  }
+}
+
+/* The few choices of a tool, beside it. */
+html .popover-content.pl-pop {
+  z-index: var(--z-popover);
+  width: max-content;
+  max-width: min(25rem, 100vw - 1.5rem);
+  padding: 1rem 1.2rem 0.9rem;
+  border: 0;
+  border-radius: 1.05rem 0.9rem 1.1rem 0.85rem / 0.9rem 1.1rem 0.85rem 1.05rem;
+  background: var(--color-surface);
+  box-shadow: none;
+}
+.ch + .ch {
+  margin-top: 0.7rem;
+}
+.ch__h {
+  font-size: var(--text-sm);
+  font-weight: 600;
+  color: var(--color-heading);
+}
+.dr-sheet__in .ch[data-same] .ch__h {
+  position: absolute;
+  clip-path: inset(50%);
+}
+.ch__b {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 1.25rem;
+}
+.ch__b button {
+  min-width: 2rem;
+  min-height: var(--tap);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: 400 1rem / 1 var(--font-body);
+  text-align: left;
+  cursor: pointer;
+}
+.ch__b button[aria-pressed='true'] {
+  font-weight: 600;
+}
+.ch__b .ink-under::after {
+  bottom: 0.35rem;
+}
+.ch__n {
+  max-width: 22rem;
+  margin-top: 0.2rem;
+  font-size: var(--text-sm);
+  line-height: 1.45;
+  color: var(--color-text-secondary);
+}
+
+/* ── The end of something ── */
+.fin {
+  display: flex;
+  align-items: center;
+  gap: var(--gap-5);
+}
+.film > .fin {
+  position: absolute;
+  z-index: 2;
+  inset: 0;
+  justify-content: center;
+  padding: 1rem;
+  background: color-mix(in srgb, var(--color-deep) 84%, transparent);
+  animation: fin-dark 0.8s both;
+}
+.fin__m {
+  flex: none;
+  width: 7rem;
+  height: 7rem;
+  color: var(--color-line);
+}
+.fin__m path {
+  fill: none;
+  stroke: currentcolor;
+  stroke-width: 5.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-dasharray: 1;
+  animation: fin-line 2.4s cubic-bezier(0.35, 0.05, 0.25, 1) both;
+}
+.fin__w {
+  display: grid;
+  justify-items: start;
+  animation: fin-in 0.8s 0.5s both;
+}
+.fin--now .fin__w {
+  animation-delay: 0.1s;
+}
+.film > .fin .fin__w {
+  max-width: min(34rem, 88%);
+}
+.fin b {
+  display: block;
+  font: 500 var(--text-h2) / 1.2 var(--font-heading);
+}
+.fin__b {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.2rem 1.5rem;
+  margin-top: 0.5rem;
+}
+.fin a:any-link,
+.fin button:not(.dr-btn) {
+  min-height: var(--tap);
+  padding: 0.6rem 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: 600 1rem / 1.2 var(--font-body);
+  text-align: left;
+  text-decoration: underline;
+  text-underline-offset: 0.25em;
+  cursor: pointer;
+}
+.fin__n {
+  display: grid;
+  gap: 0.1rem;
+  min-width: min(19rem, 70vw);
+}
+.fin__n span {
+  font-weight: 600;
+}
+.fin__n .ink-line {
+  margin: 0.5rem 0 0.1rem;
+  animation: fin-run var(--wait, 7s) linear both;
+}
+@keyframes fin-run {
+  from {
+    --at: 0;
+  }
+  to {
+    --at: 1;
+  }
+}
+@keyframes fin-line {
+  from {
+    stroke-dashoffset: 1;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+@keyframes fin-in {
+  from {
+    opacity: 0;
+    transform: translateY(0.7rem);
+  }
+}
+@keyframes fin-dark {
+  from {
+    opacity: 0;
+  }
+}
+@media (max-width: 48rem) {
+  .fin {
+    gap: var(--gap-4);
+  }
+  .fin__m {
+    width: 5.2rem;
+    height: 5.2rem;
+  }
+}
+@container (max-width: 34em) {
+  .film > .fin b {
+    font-size: 1.25rem;
+  }
+  .film > .fin .fin__m {
+    display: none;
+  }
+  .film > .fin .fin__n .ink-line {
+    margin: 0.2rem 0 0;
+  }
+}
+
+/* ── Cinema: still the page, gone dark. The film is as wide as there is room for ── */
+html[data-room='cinema'] .org-layout :is(.pc, .pa) {
+  max-width: none;
+  padding-inline: clamp(1rem, 2vw, 2rem);
+}
+html[data-room='cinema'] .film {
+  width: min(100%, (100dvh - 9.5rem) * 1.7778);
+  max-height: none;
+  margin-inline: auto;
+}
+
+/* ── The whole screen: the film, or the spiral, and nothing else ── */
+html[data-room='full'] {
+  overflow: hidden;
+}
+/* All that has stepped back (`room.svelte.ts` makes it inert) is not there: the
+   frame stands in a layer of its own, over the page's. */
+html[data-room='full'] .org-layout [inert]:not(:is(.film, .listen) *) {
+  visibility: hidden;
+}
+html[data-room='full'] .film {
+  position: fixed;
+  /* Over the frame, and under a panel or a choice of its own. */
+  z-index: calc(var(--z-modal-backdrop) - 1);
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  max-height: none;
+  aspect-ratio: auto;
+  clip-path: none;
+}
+/* A finger pulls it off again (`../player/pull.ts`): the page under it does not pan, nor is it loaded again. */
+html[data-room='full'] :is(.film, .listen) {
+  touch-action: pinch-zoom;
+}
+:is(.film, .listen)[data-pulled='whole'] {
+  transform-origin: 50% 0;
+}
+html[data-room='full'] .film__p > img {
+  object-fit: contain;
+}
+
+/* A recording: the spiral has the middle and nearly the whole height. Its name
+   and the time stand small at one side, the buttons at the other. */
+html[data-room='full'] .listen {
+  --edge: clamp(1.1rem, 2.6vw, 2.4rem);
+
+  position: fixed;
+  z-index: calc(var(--z-modal-backdrop) - 1);
+  inset: 0;
+  display: block;
+  min-height: 0;
+  background: #1a0304;
+}
+html[data-room='full'] .listen__c {
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  -webkit-mask: none;
+  mask: none;
+}
+html[data-room='full'] .listen__mark {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: min(93dvh, 96vw);
+  translate: -50% -50%;
+}
+html[data-room='full'] .listen__words {
+  display: contents;
+}
+html[data-room='full'] :is(.listen__head, .listen__l) {
+  display: none;
+}
+html[data-room='full'] .listen__name {
+  position: absolute;
+  bottom: calc(var(--edge) + 2rem);
+  left: var(--edge);
+  max-width: min(17rem, 30vw);
+}
+html[data-room='full'] .listen__go {
+  position: absolute;
+  inset: auto var(--edge) var(--edge);
+  justify-content: flex-end;
+  gap: 0.2rem;
+  margin: 0;
+  pointer-events: none;
+}
+html[data-room='full'] .listen__go button {
+  pointer-events: auto;
+}
+html[data-room='full'] .listen__t {
+  order: -1;
+  margin: auto auto 0 0;
+  font-size: var(--text-sm);
+  line-height: 1.4;
+}
+html[data-room='full'] .listen__go .listen__play {
+  width: 3.6rem;
+  height: 3.6rem;
+  background: none;
+  color: var(--color-text);
+}
+html[data-room='full'] .listen__go .listen__play:hover {
+  background: color-mix(in srgb, var(--color-text) 9%, transparent);
+}
+html[data-room='full'] .tl {
+  position: absolute;
+  top: var(--edge);
+  right: calc(var(--edge) - 0.4rem);
+  gap: 0.1rem 0.2rem;
+  margin: 0;
+}
+html[data-room='full'] .listen .tl-v__l {
+  top: calc(100% - 0.1rem);
+  bottom: auto;
+}
+html[data-room='full'] .listen .fin {
+  position: absolute;
+  bottom: calc(var(--edge) + 4.6rem);
+  left: var(--edge);
+  max-width: 18rem;
+  margin: 0;
+}
+html[data-room='full'] :is(.listen__name, .listen__go, .listen .tl) {
+  transition: opacity 0.7s;
+}
+.listen[data-away] {
+  cursor: none;
+}
+.listen[data-away] :is(.listen__go, .tl) {
+  opacity: 0;
+  pointer-events: none;
+}
+.listen[data-away] .listen__go * {
+  pointer-events: none;
+}
+.listen[data-away] .listen__name {
+  opacity: 0.42;
+}
+/* While the mark goes from one place to the other, the words change places unseen. */
+.listen[data-moving] .listen__words > * {
+  opacity: 0;
+  transition: none;
+}
+/* Held upright: the spiral above the middle, the words and buttons under it. */
+@media (max-aspect-ratio: 9/10) {
+  html[data-room='full'] .listen {
+    --mid: calc((100dvh - 14rem) / 2);
+    --s: min(100vw, 100dvh - 17.5rem);
+  }
+  html[data-room='full'] .listen__mark {
+    top: var(--mid);
+    width: var(--s);
+  }
+  html[data-room='full'] .listen__name {
+    top: calc(var(--mid) + var(--s) / 2 + 0.5rem);
+    right: var(--edge);
+    bottom: auto;
+    max-width: none;
+    text-align: center;
+  }
+  html[data-room='full'] .listen__go {
+    inset: auto var(--edge) calc(var(--edge) + 4rem + env(safe-area-inset-bottom, 0px));
+    justify-content: center;
+    gap: 0.4rem 1rem;
+  }
+  html[data-room='full'] .listen__t {
+    flex-basis: 100%;
+    margin: 0;
+    text-align: center;
+  }
+  html[data-room='full'] .tl {
+    top: auto;
+    right: var(--edge);
+    bottom: calc(var(--edge) + env(safe-area-inset-bottom, 0px));
+    left: var(--edge);
+    justify-content: center;
+  }
+  html[data-room='full'] .listen .fin {
+    right: var(--edge);
+    bottom: 12.5rem;
+    left: var(--edge);
+    justify-content: center;
+    max-width: none;
+    text-align: center;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .film__p > img,
+  .film__go i,
+  .film__c,
+  .tl-v__l {
+    transition: none;
+  }
+  .film__w,
+  .listen__play[data-waits]::after {
+    animation: none !important;
+  }
+  .listen__c,
+  .listen__still,
+  html[data-room='full'] :is(.listen__name, .listen__go, .listen .tl) {
+    transition: none;
+  }
+  .fin,
+  .fin *,
+  .fin .ink-line {
+    animation: none !important;
+  }
+}

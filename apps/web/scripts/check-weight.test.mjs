@@ -216,6 +216,43 @@ test('a place finds its route as the router would: static over a parameter, a re
   assert.equal(resolvePlace('/nowhere/at/all', routes), null);
 });
 
+test('a route that ends at the path beats one that goes on with nothing, in either order', () => {
+  const page = { leaf: 1, layouts: [0] };
+  const among = (...ids) =>
+    new Map(ids.map((id) => [`/_org/[slug]${id}`, page]));
+  for (const [place, ends, goesOn] of [
+    // A page for a lost address, beside the front page: the front page was
+    // weighed as the lost one, which holds next to nothing.
+    ['/', '/(space)', '/(space)/[...lost=address]'],
+    ['/docs', '/(space)/docs', '/(space)/docs/[...rest]'],
+    ['/docs', '/(space)/docs', '/(space)/docs/[[page]]'],
+  ]) {
+    assert.equal(
+      resolvePlace(place, among(ends, goesOn)),
+      `/_org/[slug]${ends}`,
+      `${place}: ${ends} first`
+    );
+    assert.equal(
+      resolvePlace(place, among(goesOn, ends)),
+      `/_org/[slug]${ends}`,
+      `${place}: ${goesOn} first`
+    );
+  }
+  // What only the one that goes on can draw is still its own.
+  assert.equal(
+    resolvePlace(
+      '/nowhere/at/all',
+      among('/(space)', '/(space)/[...lost=address]')
+    ),
+    '/_org/[slug]/(space)/[...lost=address]'
+  );
+  // And a page named after a rest is more than the rest alone.
+  assert.equal(
+    resolvePlace('/a/end', among('/[...rest]', '/[...rest]/end')),
+    '/_org/[slug]/[...rest]/end'
+  );
+});
+
 test('a place counts its static closure once, each file brotli 5, and its styles; never a dynamic import', () => {
   build();
   const m = measureBuild();

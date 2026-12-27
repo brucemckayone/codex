@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import { lessMotion } from '$lib/motion/less-motion.svelte';
 import {
   createRawSnippet,
   flushSync,
@@ -399,6 +400,15 @@ describe('Popover motion', () => {
   test('under reduced motion, the panel goes at once', () => {
     motion.reduce = true;
     expect(openThenClose()).toBeNull();
+  });
+
+  test('nor does it fly for somebody who asked for less movement here', () => {
+    lessMotion.toggle();
+    try {
+      expect(openThenClose()).toBeNull();
+    } finally {
+      lessMotion.toggle();
+    }
   });
 });
 

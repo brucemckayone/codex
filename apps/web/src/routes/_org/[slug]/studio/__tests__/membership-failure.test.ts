@@ -57,7 +57,8 @@ function runLoad() {
     parent: async () => ({ org: ORG }),
     depends: vi.fn(),
     platform: {},
-    cookies: {},
+    cookies: { delete: vi.fn() },
+    request: new Request('http://studio-alpha.lvh.me:3010/studio'),
     setHeaders: vi.fn(),
     url: new URL('http://studio-alpha.lvh.me:3010/studio'),
   } as unknown as LoadEvent);

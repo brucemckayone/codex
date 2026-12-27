@@ -17,22 +17,32 @@ import { browser } from '$app/environment';
 import { registerUserScopedReset } from '$lib/client/user-scoped-state';
 import type {
   CompletionSource,
+  FinishedPortal,
   PracticeCompletionRecord,
 } from '$lib/journeys/types';
+import { tickedAt } from '$lib/library/history';
 import { logger } from '$lib/observability';
-import { markPracticeCompleted } from '$lib/remote/journeys.remote';
+import {
+  markPracticeCompleted,
+  unmarkPracticeCompleted,
+} from '$lib/remote/journeys.remote';
 import {
   dismissFromContinue,
   getPlaybackProgress,
+  restartPlayback,
   restoreToContinue,
   savePlaybackProgress,
   unfinishPlayback,
 } from '$lib/remote/library.remote';
 import {
+  libraryCollection,
   markDismissed,
   markFinished as markFinishedInLibrary,
   markLibrarySent,
   markPracticeDone,
+  markPracticeTakenBack,
+  markStartedAgain,
+  onLibraryRead,
 } from './library';
 import { purgeLocalCollection } from './purge-collection';
 
@@ -78,6 +88,13 @@ export interface PlaybackProgress {
    * server's next save clears `dismissed_at` (Codex-4mxee.3.3).
    */
   dismissedAt?: string | null;
+  /**
+   * How often this piece had been started again when the place here was
+   * written, as the server last told it. Absent is 0. A place with a lower
+   * count than the server's is from before the last restart: it is not kept
+   * there, and gives way here (`learnPlace`).
+   */
+  restarts?: number;
 }
 
 /**
@@ -194,6 +211,57 @@ function isForbiddenError(error: unknown): boolean {
   return status === 403;
 }
 
+/** A piece's place as the server has it. */
+interface ServerPlace {
+  positionSeconds: number;
+  /** Absent where the read doesn't say (a portal's practice). */
+  completed?: boolean;
+  /** Absent from an older worker. */
+  restarts?: number;
+}
+
+/** Write the server's place over the one here. */
+function putPlace(draft: PlaybackProgress, place: ServerPlace): void {
+  draft.positionSeconds = place.positionSeconds;
+  if (place.completed !== undefined) draft.completed = place.completed;
+  draft.percentComplete =
+    draft.durationSeconds > 0
+      ? Math.round((place.positionSeconds / draft.durationSeconds) * 100)
+      : 0;
+  draft.restarts = place.restarts;
+}
+
+/**
+ * Take in where the server says a piece is. When it has been started again
+ * since the place here was written (on another device, say), the place here is
+ * from before that and gives way, sent or not. Otherwise nothing moves: a
+ * place only ever goes forward, and the one here may be further on.
+ */
+export function learnPlace(contentId: string, place: ServerPlace): void {
+  const row = progressCollection?.state.get(contentId);
+  if (!progressCollection || !row || place.restarts === undefined) return;
+  if ((row.restarts ?? 0) >= place.restarts) return;
+  progressCollection.update(contentId, (draft) => {
+    putPlace(draft, place);
+    draft.syncedAt = new Date().toISOString();
+  });
+}
+
+/** Take in what the server answered to a place this device sent. */
+function takeAnswer(
+  sent: PlaybackProgress,
+  answer: (ServerPlace & { kept: boolean }) | null | undefined
+): void {
+  progressCollection?.update(sent.contentId, (draft) => {
+    // Played on while this was on its way: that place is still to be sent.
+    const playedOn = draft.updatedAt !== sent.updatedAt;
+    if (!playedOn) draft.syncedAt = new Date().toISOString();
+    if (!answer) return; // an older worker answers nothing
+    if (answer.kept === false && !playedOn) putPlace(draft, answer);
+    else draft.restarts = answer.restarts;
+  });
+}
+
 /**
  * Sync unsynced progress to server
  *
@@ -216,16 +284,13 @@ export async function syncProgressToServer(): Promise<void> {
 
   for (const progress of unsynced) {
     try {
-      await savePlaybackProgress({
+      const answer = await savePlaybackProgress({
         contentId: progress.contentId,
         positionSeconds: progress.positionSeconds,
         durationSeconds: progress.durationSeconds,
+        restarts: progress.restarts ?? 0,
       });
-
-      // Mark as synced
-      progressCollection.update(progress.contentId, (draft) => {
-        draft.syncedAt = new Date().toISOString();
-      });
+      takeAnswer(progress, answer);
       // Your library's In progress reads the server's record of it.
       markLibrarySent();
     } catch (error) {
@@ -290,6 +355,34 @@ function writeRowUndoably(
 
 function errorText(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
+}
+
+/**
+ * Save a place the person has just chosen, whatever run of the piece this
+ * browser thought it was in: when the server says it has been started again
+ * since, the same place is sent once more for the run it is in now.
+ */
+async function savePlaceNow(
+  contentId: string,
+  positionSeconds: number,
+  durationSeconds: number
+): Promise<void> {
+  const send = (restarts: number) =>
+    savePlaybackProgress({
+      contentId,
+      positionSeconds,
+      durationSeconds,
+      restarts,
+    });
+  let answer = await send(
+    progressCollection?.state.get(contentId)?.restarts ?? 0
+  );
+  if (answer?.kept === false) answer = await send(answer.restarts);
+  const known = answer?.restarts;
+  if (known === undefined || !progressCollection?.state.has(contentId)) return;
+  progressCollection.update(contentId, (draft) => {
+    draft.restarts = known;
+  });
 }
 
 /**
@@ -437,11 +530,7 @@ export async function markFinished(
   let putBack = apply();
 
   try {
-    await savePlaybackProgress({
-      contentId,
-      positionSeconds: end,
-      durationSeconds: end,
-    });
+    await savePlaceNow(contentId, end, end);
   } catch (error) {
     putBack();
     logger.error('Failed to mark as finished', {
@@ -491,21 +580,24 @@ export function isPracticeComplete(contentId: string): boolean {
  * Mark a practice complete (optimistic). Idempotent — completion is
  * once-per-user, so a second call for an already-complete practice is a no-op
  * (mirrors the `uq_practice_completion_user_content` unique index). Writes the
- * store immediately, then fires the server write; failures are retried by
- * `syncCompletionsToServer`.
+ * store immediately, then sends the server write; failures are retried by
+ * `syncCompletionsToServer`. The write has been made when this returns; what it
+ * answers comes later, and never rejects: the portals this was the last
+ * practice of. None when it was ticked before, or has not reached the server.
  *
  * @param source 'manual' for an explicit action, 'auto' for a media finish.
  */
 export function markPracticeComplete(
   contentId: string,
   source: CompletionSource = 'manual'
-): void {
-  if (!progressCollection) return;
+): Promise<FinishedPortal[]> {
+  if (!progressCollection) return Promise.resolve([]);
   const now = new Date().toISOString();
   const existing = progressCollection.state.get(contentId);
 
   if (existing) {
-    if (existing.practiceCompletedAt) return; // already complete — idempotent
+    // already complete — idempotent
+    if (existing.practiceCompletedAt) return Promise.resolve([]);
     progressCollection.update(contentId, (draft) => {
       draft.practiceCompletedAt = now;
       draft.practiceCompletionSource = source;
@@ -529,8 +621,239 @@ export function markPracticeComplete(
   // The library's own row too: its Continue reads that store, not this one.
   markPracticeDone(contentId, now);
 
-  // Fire the server write; retried on failure by syncCompletionsToServer.
+  // Its own write first, then any that didn't land before it.
+  const sent = sendCompletion(contentId, source);
   void syncCompletionsToServer();
+  return sent.then(({ finished }) => finished);
+}
+
+/** What became of a completion sent to the server. */
+interface SentCompletion {
+  /** `refused`: a 403, it is not open to them. `failed`: it is to be sent again. */
+  outcome: 'kept' | 'refused' | 'failed';
+  finished: FinishedPortal[];
+}
+
+/**
+ * The completions on their way to the server. The periodic sync and the tick
+ * itself can want to send the same one at once; the server answers only the
+ * first with what it finished, so there is one request and both hear it.
+ */
+const sending = new Map<string, Promise<SentCompletion>>();
+
+/** Send one completion. Never rejects. `on` is the day an undone one had. */
+function sendCompletion(
+  contentId: string,
+  source: CompletionSource,
+  on?: string
+): Promise<SentCompletion> {
+  const held = sending.get(contentId);
+  if (held) return held;
+  const sent = persistCompletion(contentId, source, on).finally(() =>
+    sending.delete(contentId)
+  );
+  sending.set(contentId, sent);
+  return sent;
+}
+
+/**
+ * On a 403 (access revoked) the entry is marked synced, so we stop hammering
+ * the endpoint: the local completion is preserved, and the person learns of
+ * the change on their next navigation. Any other failure leaves it unsynced,
+ * for the next sync.
+ */
+async function persistCompletion(
+  contentId: string,
+  source: CompletionSource,
+  on?: string
+): Promise<SentCompletion> {
+  const settle = (completedAt?: string) => {
+    // Taken back while it was on its way: the row has no tick to mark.
+    if (!isPracticeComplete(contentId)) return;
+    progressCollection?.update(contentId, (draft) => {
+      draft.practiceCompletionSyncedAt = new Date().toISOString();
+      // The server's own time, which its later reads are compared with.
+      if (completedAt) draft.practiceCompletedAt = completedAt;
+    });
+  };
+  try {
+    const tick = await markPracticeCompleted({
+      contentId,
+      source,
+      completedAt: on,
+    });
+    settle(tick?.completedAt);
+    return { outcome: 'kept', finished: tick?.finished ?? [] };
+  } catch (error) {
+    if (isForbiddenError(error)) {
+      logger.info('Completion save forbidden — access revoked, dropping', {
+        contentId,
+      });
+      settle();
+      return { outcome: 'refused', finished: [] };
+    }
+    logger.error('Failed to sync completion', { error: errorText(error) });
+    return { outcome: 'failed', finished: [] };
+  }
+}
+
+/**
+ * Take a practice back, in every portal that holds it: its tick goes here at
+ * once, then on the server, and the finished day with it. A film played to
+ * its end is still finished: that was played, not ticked. Null when it could
+ * not be taken back, and then it stands here too.
+ *
+ * A tick still on its way lands first, or it would arrive after this and put
+ * itself back. The undo puts it back on the day it had.
+ */
+export async function takeBackPractice(
+  contentId: string
+): Promise<ContinueUndo | null> {
+  if (!progressCollection) return null;
+  const collection = progressCollection;
+  const row = collection.state.get(contentId);
+  // Ticked on another device, this browser may only have it in its library.
+  const held = libraryCollection?.state.get(contentId);
+  const on = row?.practiceCompletedAt ?? (held && tickedAt(held));
+  const source = row?.practiceCompletionSource ?? 'manual';
+
+  /** Take it off both stores; answers how to put it back. */
+  const apply = () => {
+    if (collection.state.get(contentId)?.practiceCompletedAt) {
+      collection.update(contentId, (draft) => {
+        draft.practiceCompletedAt = null;
+        draft.practiceCompletionSource = null;
+        draft.practiceCompletionSyncedAt = null;
+      });
+    }
+    const undoLibrary = markPracticeTakenBack(contentId);
+    return () => {
+      if (row?.practiceCompletedAt && collection.state.has(contentId)) {
+        collection.update(contentId, (draft) => {
+          // (ticked again since: that one stands)
+          if (draft.practiceCompletedAt) return;
+          draft.practiceCompletedAt = row.practiceCompletedAt;
+          draft.practiceCompletionSource = row.practiceCompletionSource;
+          draft.practiceCompletionSyncedAt = row.practiceCompletionSyncedAt;
+        });
+      }
+      undoLibrary();
+    };
+  };
+  let putBack = apply();
+
+  await sending.get(contentId);
+  const answer = await unmarkPracticeCompleted({ contentId }).catch(() => null);
+  if (answer === null || answer.ok === false) {
+    putBack();
+    logger.error('Failed to take a practice back', { contentId });
+    return null;
+  }
+
+  return async () => {
+    putBack();
+    const { outcome } = await sendCompletion(
+      contentId,
+      source,
+      on ?? undefined
+    );
+    if (outcome === 'kept') return true;
+    putBack = apply();
+    return false;
+  };
+}
+
+/**
+ * Start a piece again (its card's menu): its place goes to the start here at
+ * once, so it leaves Continue, then on every device. A finished one stays
+ * finished, and a tick stays. Null when the server could not be told, and
+ * then the place stands. The page that has it playing moves the player.
+ *
+ * The undo saves the old place again, for the run it is in now: the piece is
+ * back in Continue, first, as the last one used.
+ *
+ * @param was - The card's row as the server served it, for a piece this
+ *   browser holds no place for.
+ */
+export async function startAgain(
+  contentId: string,
+  was?: Pick<ContinueWas, 'positionSeconds' | 'durationSeconds'>
+): Promise<ContinueUndo | null> {
+  if (!progressCollection) return null;
+  const collection = progressCollection;
+  const now = new Date().toISOString();
+  const places = [
+    collection.state.get(contentId),
+    libraryCollection?.state.get(contentId)?.progress,
+    was,
+  ].filter((place) => !!place && place.positionSeconds > 0);
+  // The furthest: this device's may not have been sent, another's be newer.
+  const place = places.sort((a, b) => b.positionSeconds - a.positionSeconds)[0];
+  const old = place && {
+    positionSeconds: Math.round(place.positionSeconds),
+    durationSeconds: Math.max(1, Math.round(place.durationSeconds)),
+  };
+
+  /** Rewind both stores; answers how to put them back. */
+  const apply = () => {
+    const undoRow = writeRowUndoably(
+      contentId,
+      (draft) => {
+        draft.positionSeconds = 0;
+        draft.percentComplete = 0;
+        // Nothing of the old run is left to send.
+        draft.syncedAt = now;
+      },
+      {
+        contentId,
+        positionSeconds: 0,
+        durationSeconds: old?.durationSeconds ?? 0,
+        completed: false,
+        percentComplete: 0,
+        updatedAt: now,
+        syncedAt: now,
+      }
+    );
+    const undoLibrary = markStartedAgain(contentId);
+    return () => {
+      undoRow();
+      undoLibrary();
+    };
+  };
+  let putBack = apply();
+
+  const answer = await restartPlayback({ contentId }).catch(() => null);
+  if (answer === null || answer.ok === false) {
+    putBack();
+    logger.error('Failed to start a piece again', { contentId });
+    return null;
+  }
+  /** The run it is in now: what is saved from here on belongs to it. */
+  const count = () => {
+    if (!collection.state.has(contentId)) return;
+    collection.update(contentId, (draft) => {
+      draft.restarts = Math.max(draft.restarts ?? 0, answer.restarts);
+    });
+  };
+  count();
+
+  return async () => {
+    putBack();
+    count();
+    if (!old) return true;
+    try {
+      await savePlaceNow(contentId, old.positionSeconds, old.durationSeconds);
+      return true;
+    } catch (error) {
+      putBack = apply();
+      count();
+      logger.error('Failed to undo a start again', {
+        contentId,
+        error: errorText(error),
+      });
+      return false;
+    }
+  };
 }
 
 /** Completion entries written locally but not yet persisted server-side. */
@@ -545,41 +868,55 @@ export function getUnsyncedCompletions(): PlaybackProgress[] {
   return all;
 }
 
-/**
- * Persist locally-marked completions to the server. Mirrors
- * `syncProgressToServer`: retry on transient failure, and on a 403 (access
- * revoked) mark the entry synced so we stop hammering the endpoint — the local
- * completion is preserved and the user learns of the change on next navigation.
- */
+/** Persist the locally-marked completions that have not reached the server. */
 export async function syncCompletionsToServer(): Promise<void> {
   if (!browser || !progressCollection) return;
 
   for (const entry of getUnsyncedCompletions()) {
-    try {
-      await markPracticeCompleted({
-        contentId: entry.contentId,
-        source: entry.practiceCompletionSource ?? 'manual',
-      });
-      progressCollection.update(entry.contentId, (draft) => {
-        draft.practiceCompletionSyncedAt = new Date().toISOString();
-      });
-    } catch (error) {
-      if (isForbiddenError(error)) {
-        logger.info('Completion save forbidden — access revoked, dropping', {
-          contentId: entry.contentId,
-        });
-        progressCollection.update(entry.contentId, (draft) => {
-          draft.practiceCompletionSyncedAt = new Date().toISOString();
-        });
-        continue;
-      }
-      logger.error('Failed to sync completion', {
-        error: error instanceof Error ? error.message : String(error),
-      });
-      // Will retry next sync.
-    }
+    await sendCompletion(
+      entry.contentId,
+      entry.practiceCompletionSource ?? 'manual'
+    );
   }
 }
+
+/**
+ * Drop a tick the server has answered it does not have, unless it is one the
+ * answer could not know: not sent yet, on its way, or (`older` says no)
+ * recorded since the answer was read.
+ */
+function forgetTick(
+  contentId: string,
+  older: (row: PlaybackProgress) => boolean
+): void {
+  const row = progressCollection?.state.get(contentId);
+  if (!progressCollection || !row?.practiceCompletedAt) return;
+  if (!row.practiceCompletionSyncedAt || sending.has(contentId)) return;
+  if (!older(row)) return;
+  progressCollection.update(contentId, (draft) => {
+    draft.practiceCompletedAt = null;
+    draft.practiceCompletionSource = null;
+    draft.practiceCompletionSyncedAt = null;
+  });
+}
+
+// A whole read of the library is the server's word on every piece in it: one
+// started again, or taken back, on another device is so here too.
+onLibraryRead(({ items, startedAt }) => {
+  for (const item of items) {
+    const { content, progress } = item;
+    if (progress) learnPlace(content.id, progress);
+    // Never played, from a worker that does not say when it was ticked:
+    // that is not a no.
+    else if (item.practiceCompletedAt === undefined) continue;
+    if (!tickedAt(item)) {
+      forgetTick(
+        content.id,
+        (row) => Date.parse(row.practiceCompletionSyncedAt ?? '') < startedAt
+      );
+    }
+  }
+});
 
 /**
  * Hydrate the store with the server's known completions (the
@@ -587,12 +924,29 @@ export async function syncCompletionsToServer(): Promise<void> {
  * queries over the dashboard / player reflect server truth on first paint.
  * Server rows are authoritative and land as already-synced; local unsynced
  * completions (never seen by the server yet) are left untouched.
+ *
+ * @param read - The practices the server answered for, and when (its own
+ *   clock). A tick this browser has for one of them that the server no longer
+ *   has was taken back on another device, and goes. Not one it recorded after
+ *   that: a page can be drawn from an answer read before the last tick.
  */
 export function loadCourseCompletionsFromServer(
-  completions: readonly PracticeCompletionRecord[]
+  completions: readonly PracticeCompletionRecord[],
+  read?: { of: readonly string[]; at: string }
 ): void {
   if (!progressCollection) return;
   const now = new Date().toISOString();
+  if (read) {
+    const ticked = new Set(completions.map((c) => c.contentId));
+    const at = Date.parse(read.at);
+    for (const contentId of read.of) {
+      if (ticked.has(contentId)) continue;
+      forgetTick(
+        contentId,
+        (row) => Date.parse(row.practiceCompletedAt ?? '') < at
+      );
+    }
+  }
 
   for (const record of completions) {
     const existing = progressCollection.state.get(record.contentId);

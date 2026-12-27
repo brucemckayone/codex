@@ -18,6 +18,7 @@
   import { staysWithNoLine } from '$lib/client/no-line';
   import { reconcileStateOwner } from '$lib/client/user-scoped-state';
   import { pageTransition } from '$lib/motion/view-transition';
+  import { ownerName } from '$lib/utils/page-title';
   import type { LayoutData } from './$types';
   import '../lib/styles/global.css';
 
@@ -26,6 +27,22 @@
   const { data, children }: { data: LayoutData; children: Snippet } = $props();
 
   // ── Head tags this layout OWNS, rendered from page data (O32) ───────────────
+  /**
+   * Whose site this is, for the card a shared link makes: the space's on its
+   * own pages, and on the sign-in pages at its address (`branding`), which
+   * every space shares. The platform's everywhere else, and where the space
+   * could not be read.
+   */
+  const siteName = $derived.by(() => {
+    const { org, branding } = page.data as Record<
+      string,
+      { name?: string } | null | undefined
+    >;
+    const route = page.route.id ?? '';
+    if (route.startsWith('/_org/')) return ownerName(org);
+    return ownerName(route.startsWith('/(auth)/') ? branding : null);
+  });
+
   /**
    * `<meta name="description">` and `og:type` were emitted below as fixed
    * literals, on every page. `<svelte:head>` dedupes only `<title>`, so a page
@@ -191,11 +208,11 @@
   {#if data.user}<meta name={WHO_META} content={data.user.id} />{/if}
   <!--
     ONE of each, from the page's own data — see `pageMeta` above for the
-    duplication this replaces. `og:site_name` stays a literal: it names the
-    platform, not the page, so no page has cause to override it.
+    duplication this replaces. `og:site_name` is whose site it is (`siteName`),
+    never the page's to say.
   -->
   <meta name="description" content={metaDescription} />
-  <meta property="og:site_name" content="Revelations" />
+  <meta property="og:site_name" content={siteName} />
   <meta property="og:type" content={ogType} />
   <!--
     An org's address installs the org: its layout links its own manifest and

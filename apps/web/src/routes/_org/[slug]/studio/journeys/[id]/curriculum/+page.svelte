@@ -15,12 +15,20 @@
   (which carries server ids for newly-added stages).
 -->
 <script lang="ts">
+  import { STAGE_ABOUT_MAX_LENGTH } from '@codex/validation/pure';
   import { getThumbnailUrl } from '$lib/utils/image';
   import { beforeNavigate } from '$app/navigation';
   import { page } from '$app/state';
   import type { CurriculumContentOption, EditorCurriculum, JourneyContentType } from '$lib/page-builder';
   import { toast } from '$lib/components/ui/Toast/toast-store';
   import * as Dialog from '$lib/components/ui/Dialog';
+  import {
+    leavingWords,
+    titlesLeaving,
+  } from '$lib/components/studio/curriculum/leaving-library';
+  import PictureBox from '$lib/components/studio/portal-picture/PictureBox.svelte';
+  import { mayChooseLook } from '$lib/look/look';
+  import * as m from '$paraglide/messages';
   import {
     ChevronUpIcon,
     ChevronDownIcon,
@@ -33,6 +41,7 @@
   } from '$lib/components/ui/Icon';
   import {
     getCourseCurriculum,
+    getJourneyForBuilder,
     listCurriculumContentOptions,
     saveCourseCurriculum,
   } from '$lib/remote/journeys.remote';
@@ -52,12 +61,18 @@
     contentType: JourneyContentType;
     status: string;
     thumbnailUrl: string | null;
+    /** The server's word: a save would take it out of the public library. */
+    leavesLibrary: boolean;
   }
   interface LocalStage {
     key: string;
     id: string | null;
     name: string;
     gloss: string;
+    /** Undefined when the server did not send it: then a save leaves it alone. */
+    about: string | undefined;
+    /** Kept apart from the save: `null` for none, undefined when not said. */
+    pictureUrl: string | null | undefined;
     practices: LocalPractice[];
   }
 
@@ -89,6 +104,8 @@
   let stages = $state<LocalStage[]>([]);
   let loadedForPage = $state<string | null>(null);
   let dirty = $state(false);
+  /** Whether anybody can join this portal now; undefined when not said. */
+  let joinable = $state<boolean | undefined>(undefined);
   let saving = $state(false);
   // Selection: a stage (practiceKey null) or a practice within it.
   let sel = $state<{ stageKey: string; practiceKey: string | null } | null>(null);
@@ -96,11 +113,14 @@
   const seeded = $derived(loadedForPage === pageId);
 
   function seed(curr: EditorCurriculum): void {
+    joinable = curr.joinable;
     stages = curr.stages.map((s) => ({
       key: uid(),
       id: s.id,
       name: s.name,
       gloss: s.gloss ?? '',
+      about: s.about === undefined ? undefined : (s.about ?? ''),
+      pictureUrl: s.pictureUrl,
       practices: s.practices.map((p) => ({
         key: uid(),
         contentId: p.contentId,
@@ -108,6 +128,7 @@
         contentType: p.contentType,
         status: p.status,
         thumbnailUrl: p.thumbnailUrl,
+        leavesLibrary: p.leavesLibrary === true,
       })),
     }));
     dirty = false;
@@ -133,6 +154,20 @@
   // Every stage needs a name and every practice its content — the save schema
   // enforces this too, but a client guard keeps Save honest + explains why.
   const invalid = $derived(stages.some((s) => !s.name.trim()));
+  /**
+   * What a save would take out of the public library, said at the Save. There
+   * before anything is changed: coming with the first letter typed, it would
+   * push the page down under the creator's hands.
+   */
+  const leavingTitles = $derived(titlesLeaving(stages));
+  /** Whether the portal is still a draft: read only when it is to be said. */
+  const portal = $derived(
+    leavingTitles.length > 0 ? getJourneyForBuilder({ id: pageId }) : null
+  );
+  const draft = $derived(
+    portal?.current ? portal.current.status !== 'published' : undefined
+  );
+  const leaving = $derived(leavingWords(leavingTitles, joinable, draft));
 
   const selStage = $derived(sel ? (stages.find((s) => s.key === sel.stageKey) ?? null) : null);
   const selPractice = $derived(
@@ -145,9 +180,26 @@
     return t === 'audio' ? MusicIcon : t === 'written' ? FileTextIcon : VideoIcon;
   }
 
+  /**
+   * A stage's picture is saved on its own, not with the curriculum. Found by
+   * its id, because a save meanwhile replaces every stage here.
+   */
+  function setPicture(stageId: string | undefined, url: string | null): void {
+    const stage = stages.find((s) => s.id === stageId);
+    if (stage) stage.pictureUrl = url;
+  }
+
+  /**
+   * What the drawn page shows for a stage with no picture: that of its first
+   * practice that has one, of those visitors see (`stagesOf`, sales/document).
+   */
+  const standInFor = (stage: LocalStage): string | null =>
+    stage.practices.find((p) => p.status === 'published' && p.thumbnailUrl)
+      ?.thumbnailUrl ?? null;
+
   // ── Stage mutations ─────────────────────────────────────────────────────────
   function addStage(): void {
-    const stage: LocalStage = { key: uid(), id: null, name: '', gloss: '', practices: [] };
+    const stage: LocalStage = { key: uid(), id: null, name: '', gloss: '', about: '', pictureUrl: null, practices: [] };
     stages.push(stage);
     sel = { stageKey: stage.key, practiceKey: null };
     markDirty();
@@ -284,6 +336,7 @@
         practice.contentType = opt.contentType;
         practice.status = opt.status;
         practice.thumbnailUrl = opt.thumbnailUrl;
+        practice.leavesLibrary = opt.leavesLibrary === true;
         sel = { stageKey: stage.key, practiceKey: practice.key };
       }
     } else {
@@ -294,6 +347,7 @@
         contentType: opt.contentType,
         status: opt.status,
         thumbnailUrl: opt.thumbnailUrl,
+        leavesLibrary: opt.leavesLibrary === true,
       };
       stage.practices.push(practice);
       sel = { stageKey: stage.key, practiceKey: practice.key };
@@ -317,6 +371,7 @@
           id: s.id,
           name: s.name.trim(),
           gloss: s.gloss.trim() ? s.gloss.trim() : null,
+          about: s.about === undefined ? undefined : s.about.trim() || null,
           practices: s.practices.map((p) => ({ contentId: p.contentId })),
         })),
       });
@@ -406,6 +461,7 @@
           {stages.length} {stages.length === 1 ? 'stage' : 'stages'} · {practiceCount}
           {practiceCount === 1 ? 'practice' : 'practices'}
         </p>
+        <p class="ce__rule">{m.studio_curriculum_rule()}</p>
       </div>
       <div class="ce__head-actions">
         <a href="/studio/journeys/{pageId}/page" class="ce__link">Edit sales page</a>
@@ -413,12 +469,15 @@
           type="button"
           class="ce__save"
           disabled={!dirty || saving || invalid}
+          aria-describedby={leaving ? 'ce-leaving' : undefined}
           onclick={handleSave}
         >
           {saving ? 'Saving…' : 'Save'}
         </button>
       </div>
     </div>
+    <!-- Always there, so it is spoken when a practice added makes it true. -->
+    <p class="ce__leaving" id="ce-leaving" role="status">{leaving}</p>
   </header>
 
   {#if !seeded && curriculumQuery.loading}
@@ -540,7 +599,12 @@
                         (sel = { stageKey: stage.key, practiceKey: practice.key })}
                     >
                       <span class="prow__glyph"><Glyph size={15} /></span>
-                      <span class="prow__title">{practice.title}</span>
+                      <span class="prow__words">
+                        <span class="prow__title">{practice.title}</span>
+                        {#if practice.leavesLibrary}
+                          <span class="prow__leaves">{m.studio_curriculum_leaves()}</span>
+                        {/if}
+                      </span>
                       {#if practice.status !== 'published'}
                         <span class="prow__badge">{practice.status}</span>
                       {/if}
@@ -573,8 +637,7 @@
                 <div class="gate" aria-hidden="true">
                   <span class="gate__line"></span>
                   <span class="gate__txt">
-                    the gate — {next?.name || 'the next stage'} opens once
-                    {stage.name || 'this stage'} settles
+                    then {next?.name || 'the next stage'}
                   </span>
                 </div>
               {/if}
@@ -656,57 +719,92 @@
             </div>
           </div>
         {:else if selStage}
-          <div class="insp__head">
-            <div class="insp__t">{selStage.name || 'Untitled stage'}</div>
-            <div class="insp__s">Stage</div>
-          </div>
-          <div class="insp__body">
-            <div class="fld">
-              <label for="stage-name">Stage name</label>
-              <input
-                id="stage-name"
-                type="text"
-                placeholder="e.g. Arriving"
-                bind:value={selStage.name}
-                oninput={markDirty}
-              />
+          <!-- Keyed each-of-one, never a bare {#if} child: a save puts the
+               selection away, and the boxes' bindings would read it as null. -->
+          {#each selStage ? [selStage] : [] as stage (stage.key)}
+            <div class="insp__head">
+              <div class="insp__t">{stage.name || 'Untitled stage'}</div>
+              <div class="insp__s">Stage</div>
             </div>
-            <div class="fld">
-              <label for="stage-gloss">Felt meaning</label>
-              <textarea
-                id="stage-gloss"
-                placeholder="The one line a member reads at the top of the stage…"
-                bind:value={selStage.gloss}
-                oninput={markDirty}
-              ></textarea>
-              <p class="fld__hint">What this part of the work is <em>for</em>.</p>
-            </div>
-            <p class="insp__callout">
-              <b>The gate.</b> This stage's practices are a free pool — members move
-              among them in any order.
-              {#if stages.findIndex((s) => s.key === selStage.key) < stages.length - 1}
-                The next stage opens once this one has been sat with.
-              {:else}
-                This is the final stage.
+            <div class="insp__body">
+              <div class="fld">
+                <label for="stage-name">Stage name</label>
+                <input
+                  id="stage-name"
+                  type="text"
+                  placeholder="e.g. Arriving"
+                  bind:value={stage.name}
+                  oninput={markDirty}
+                />
+              </div>
+              <div class="fld">
+                <label for="stage-gloss">Felt meaning</label>
+                <textarea
+                  id="stage-gloss"
+                  placeholder="The one line a member reads at the top of the stage…"
+                  bind:value={stage.gloss}
+                  oninput={markDirty}
+                ></textarea>
+                <p class="fld__hint">What this part of the work is <em>for</em>.</p>
+              </div>
+              <div class="fld">
+                <label for="stage-about">A little more</label>
+                <textarea
+                  id="stage-about"
+                  class="fld__long"
+                  maxlength={STAGE_ABOUT_MAX_LENGTH}
+                  aria-describedby="stage-about-hint"
+                  placeholder="What happens here, and what someone leaves with…"
+                  bind:value={stage.about}
+                  oninput={markDirty}
+                ></textarea>
+                <p class="fld__hint" id="stage-about-hint">
+                  Two or three sentences for the sales page. {(stage.about ?? '').length} of
+                  {STAGE_ABOUT_MAX_LENGTH} letters.
+                </p>
+              </div>
+              <!-- Only the drawn pages show it, so only a space that may have them is asked. -->
+              {#if mayChooseLook(data.org?.slug)}
+                {@const standIn = standInFor(stage)}
+                <div class="fld">
+                  <PictureBox
+                    {pageId}
+                    stageId={stage.id ?? undefined}
+                    title={m.studio_portal_picture_stage_title()}
+                    choose={m.studio_portal_picture_stage_choose()}
+                    empty={standIn
+                      ? m.studio_portal_picture_stage_stand_in()
+                      : m.studio_portal_picture_stage_empty()}
+                    url={stage.pictureUrl}
+                    {standIn}
+                    blocked={stage.id ? null : m.studio_portal_picture_stage_unsaved()}
+                    onChange={(url, from) => setPicture(from.stageId, url)}
+                  />
+                </div>
               {/if}
-            </p>
-            <div class="insp__foot">
-              <button
-                type="button"
-                class="btn"
-                onclick={() => openAddPractice(selStage.key)}
-              >
-                <PlusIcon size={13} /> Add practice
-              </button>
-              <button
-                type="button"
-                class="btn-danger"
-                onclick={() => removeStage(selStage.key)}
-              >
-                Remove stage
-              </button>
+              <p class="insp__callout">
+                <b>Guided, not locked.</b> The portal leads people through the stages in
+                this order, and brings them back to where they left off. They can open any
+                practice, in any stage, whenever they like.
+              </p>
+              <div class="insp__foot">
+                <button
+                  type="button"
+                  class="btn"
+                  onclick={() => openAddPractice(stage.key)}
+                >
+                  <PlusIcon size={13} /> Add practice
+                </button>
+                <button
+                  type="button"
+                  class="btn-danger"
+                  onclick={() => removeStage(stage.key)}
+                >
+                  Remove stage
+                </button>
+              </div>
             </div>
-          </div>
+          {/each}
         {:else}
           <div class="insp__head">
             <div class="insp__t">Nothing selected</div>
@@ -850,6 +948,31 @@
     margin: var(--space-1) 0 0;
     font-size: var(--text-sm);
     color: var(--color-text-muted);
+  }
+  .ce__rule {
+    margin: var(--space-1) 0 0;
+    max-width: 65ch;
+    font-size: var(--text-sm);
+    line-height: var(--leading-normal, 1.5);
+    color: var(--color-text-secondary);
+  }
+  .ce__leaving {
+    align-self: flex-end;
+    max-width: 65ch;
+    margin: 0;
+    padding: var(--space-3);
+    border: var(--border-width) var(--border-style) var(--color-status-warning-border);
+    border-radius: var(--radius-md);
+    background-color: var(--color-status-warning-surface);
+    font-size: var(--text-sm);
+    line-height: var(--leading-normal, 1.5);
+    color: var(--color-status-warning-text);
+    overflow-wrap: anywhere;
+  }
+  .ce__leaving:empty {
+    position: absolute;
+    padding: 0;
+    border: 0;
   }
   .ce__head-actions {
     display: flex;
@@ -1136,8 +1259,17 @@
     display: inline-flex;
     color: var(--color-text-secondary);
   }
-  .prow__title {
+  .prow__words {
+    display: grid;
     flex: 1;
+    gap: var(--space-0-5);
+    min-width: 0;
+  }
+  .prow__leaves {
+    font-size: var(--text-xs);
+    color: var(--color-status-warning-text);
+  }
+  .prow__title {
     min-width: 0;
     font-size: var(--text-sm);
     color: var(--color-text);
@@ -1371,6 +1503,9 @@
     resize: vertical;
     min-height: var(--space-16, 4rem);
     line-height: var(--leading-normal, 1.5);
+  }
+  .fld textarea.fld__long {
+    min-height: var(--space-24, 6rem);
   }
   .fld input:focus-visible,
   .fld textarea:focus-visible,

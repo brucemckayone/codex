@@ -41,7 +41,7 @@ import type {
   CourseDashboardData,
   InCoursePracticeData,
   JourneyCourseSummary,
-  PracticeCompletionRecord,
+  PracticeTick,
 } from '$lib/journeys/types';
 import { logger } from '$lib/observability';
 import type { createServerApi } from '$lib/server/api';
@@ -206,12 +206,13 @@ export async function fetchInCoursePractice(
 
 /**
  * INSERT a `practice_completions` row (once per user — the unique index makes a
- * repeat a no-op). Returns the completion so the optimistic store write settles.
+ * repeat a no-op). Returns the completion so the optimistic store write settles,
+ * and the portals it finished.
  */
 export async function persistPracticeCompletion(
   ctx: SeamContext,
   _userId: string,
-  input: { contentId: string; source: CompletionSource }
-): Promise<PracticeCompletionRecord> {
+  input: { contentId: string; source: CompletionSource; completedAt?: string }
+): Promise<PracticeTick> {
   return apiFor(ctx).access.persistCompletion(input);
 }

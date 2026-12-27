@@ -1,9 +1,46 @@
 /**
- * The brand settings an org's public pages read on every load: its card
- * style, its focus and its Front's lead (Codex-4mxee.10.17 moved them here
+ * The brand settings an org's public pages read on every load: its look, its
+ * card style, its focus and its Front's lead (Codex-4mxee.10.17 moved them here
  * from `schemas/settings.ts`, so browser code takes them from
  * `@codex/validation/pure` without loading a schema).
  */
+
+// ============================================================================
+// Look
+// ============================================================================
+
+/**
+ * How an org's member pages are drawn. 'today' is the platform's own pages;
+ * 'drawn' is the red engraving on parchment, with its own frame, player and
+ * pages. A look changes how a page is DRAWN, never what it reads: both draw
+ * from the same loads, sets and commands.
+ *
+ * Stored as a KEY inside the branding `tokenOverrides` JSON, beside
+ * CARD_STYLE_KEY, and kept out of the CSS by name (`css-injection.ts`).
+ * Nothing on the server limits that map's values, so the one reader
+ * (apps/web `$lib/look/look`) whitelists against this list and falls back to
+ * DEFAULT_LOOK. Every page asks that reader; none reads the key itself.
+ */
+export const LOOKS = ['today', 'drawn'] as const;
+export type Look = (typeof LOOKS)[number];
+export const DEFAULT_LOOK: Look = 'today';
+export const LOOK_KEY = 'org-look';
+
+/**
+ * The spaces that may wear a look other than today's, by their slug (the
+ * owner, 2026-12-25: MARROW only for now; its slug is its first name). The one
+ * list: the brand save refuses a look from any other space, and the web app
+ * offers the choice and reads the saved value for these alone.
+ *
+ * Renaming a space's address turns its look off, silently, until the new slug
+ * is here.
+ */
+const MAY_CHOOSE_LOOK: ReadonlySet<string> = new Set(['of-blood-and-bones']);
+
+/** Whether this space may choose its look. */
+export function mayChooseLook(slug: string | null | undefined): boolean {
+  return !!slug && MAY_CHOOSE_LOOK.has(slug);
+}
 
 // ============================================================================
 // Card Style

@@ -21,6 +21,8 @@
     theme?: 'light' | 'dark';
     /** Whether the offer read has answered (`BuilderSession.offerRead`). */
     offerRead?: 'read' | 'loading' | 'failed';
+    /** What the space's Drawn page does otherwise with it (`drawn-notes`). */
+    drawnNote?: string | null;
     onDuplicate: (id: string) => void;
     onToggle: (id: string) => void;
     onDelete: (id: string) => void;
@@ -34,6 +36,7 @@
     brandOverrides = null,
     theme,
     offerRead = 'read',
+    drawnNote = null,
     onDuplicate,
     onToggle,
     onDelete,
@@ -52,6 +55,7 @@
       {brandOverrides}
       {theme}
       {offerRead}
+      {drawnNote}
       {onDuplicate}
       {onToggle}
       {onDelete}

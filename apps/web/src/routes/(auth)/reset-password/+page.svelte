@@ -30,6 +30,9 @@
   <title>{pageTitle(m.auth_reset_password_title(), data.branding)}</title>
 </svelte:head>
 
+{#if data.joining}
+  <data.joining.Fresh />
+{:else}
 <AuthLayout title={m.auth_reset_password_title()}>
   {#if spent && !result?.success}
     <div class="auth-error" role={refused ? 'alert' : undefined}>
@@ -81,3 +84,4 @@
     </form>
   {/if}
 </AuthLayout>
+{/if}

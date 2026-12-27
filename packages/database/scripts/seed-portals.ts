@@ -82,6 +82,7 @@ import {
   users,
 } from '../src/schema';
 import { CATEGORIES, USERS } from './seed/constants';
+import { engraveSeededCover } from './seed/cover-engraving';
 
 /** Practices attached per portal. */
 const PRACTICES_PER_PORTAL = 4;
@@ -498,7 +499,7 @@ async function seedOrgPortals(orgSlug: string): Promise<void> {
     await reconcilePage(org.id, orgSlug, userId, courseId, spec);
     await reconcilePrice(courseId, spec);
     await retirePlans(courseId, spec);
-    await reconcileCover(courseId, spec);
+    await reconcileCover(courseId, spec, orgSlug === 'of-blood-and-bones');
     await reconcileEnrollment(userId, org.id, courseId, spec);
     await reconcileCompletions(userId, courseId, spec.completions);
     // The e2e viewer owns one portal, so "Your portals" is seen by someone who
@@ -1446,19 +1447,10 @@ async function deriveCoverKey(
   const coverKey = `${ownerPrefix}/media-thumbnails/portal-${portalSlug}`;
 
   try {
-    const tmp = path.join(
-      os.tmpdir(),
-      `codex-portal-cover-${portalSlug}-${process.pid}`
+    copyObject(
+      sourceKey,
+      ['sm', 'md', 'lg'].map((size) => `${coverKey}/${size}.webp`)
     );
-    run(
-      `npx wrangler r2 object get "${DEV_R2_BUCKET}/${sourceKey}" --file "${tmp}" --local --persist-to "${R2_PERSIST_PATH}"`
-    );
-    for (const size of ['sm', 'md', 'lg'] as const) {
-      run(
-        `npx wrangler r2 object put "${DEV_R2_BUCKET}/${coverKey}/${size}.webp" --file "${tmp}" --content-type image/jpeg --local --persist-to "${R2_PERSIST_PATH}"`
-      );
-    }
-    fs.rmSync(tmp, { force: true });
     return coverKey;
   } catch (error) {
     // A cover is a nice-to-have; the card has a designed gradient fallback. Never
@@ -1472,6 +1464,26 @@ async function deriveCoverKey(
 
 function run(command: string): void {
   execSync(command, { stdio: 'pipe' });
+}
+
+/** Copy one object of the local store to other keys in it. */
+function copyObject(from: string, to: string[]): void {
+  const tmp = path.join(
+    os.tmpdir(),
+    `codex-portal-cover-${path.basename(path.dirname(from))}-${process.pid}`
+  );
+  try {
+    run(
+      `npx wrangler r2 object get "${DEV_R2_BUCKET}/${from}" --file "${tmp}" --local --persist-to "${R2_PERSIST_PATH}"`
+    );
+    for (const key of to) {
+      run(
+        `npx wrangler r2 object put "${DEV_R2_BUCKET}/${key}" --file "${tmp}" --content-type image/jpeg --local --persist-to "${R2_PERSIST_PATH}"`
+      );
+    }
+  } finally {
+    fs.rmSync(tmp, { force: true });
+  }
 }
 
 /**
@@ -1562,10 +1574,14 @@ async function retirePlans(courseId: string, spec: PortalSpec): Promise<void> {
  * `resolveCourseCoverUrl`'s `/md.webp` suffix — re-running must repair those
  * rather than leave broken images behind. The copy is idempotent (same source,
  * same destination key).
+ *
+ * @param engraved - Give the cover its engraving too: the show org's, whose
+ *   front page is weighed with four of them in it.
  */
 async function reconcileCover(
   courseId: string,
-  spec: PortalSpec
+  spec: PortalSpec,
+  engraved: boolean
 ): Promise<void> {
   const [firstPractice] = await dbWs
     .select({ contentId: stagePractices.contentId })
@@ -1584,8 +1600,25 @@ async function reconcileCover(
   );
   await dbWs
     .update(courses)
-    .set({ coverImageKey, updatedAt: new Date() })
+    .set({
+      coverImageKey,
+      coverEngraving:
+        engraved && coverImageKey ? engraveCover(coverImageKey, spec) : null,
+      updatedAt: new Date(),
+    })
     .where(eq(courses.id, courseId));
+}
+
+/** The word of a cover's engraving, or null: never one whose files are not there. */
+function engraveCover(coverImageKey: string, spec: PortalSpec): string | null {
+  try {
+    return engraveSeededCover(copyObject, coverImageKey, spec.slug);
+  } catch (error) {
+    console.log(
+      `    (no engraving for ${spec.slug}: ${error instanceof Error ? error.message.split('\n')[0] : error})`
+    );
+    return null;
+  }
 }
 
 /** Enrollment + entitlement, both idempotent on their unique constraints. */
