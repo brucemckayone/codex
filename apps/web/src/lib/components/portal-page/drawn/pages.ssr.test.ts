@@ -14,7 +14,7 @@ import {
 import type { SalesInput } from '$lib/portals/sales/chapters';
 import { portalDocumentOf } from '$lib/portals/sales/document';
 import { DRAWN_PAGES } from '$lib/portals/sales/drawn-pages';
-import { NOT_YET, UNREAD } from '$lib/portals/sales/facts';
+import { NOT_YET, OFF_SALE, UNREAD } from '$lib/portals/sales/facts';
 import type { DrawnPageProps } from './props';
 
 vi.mock('$app/environment', () => ({ browser: false, dev: true }));
@@ -579,6 +579,15 @@ describe.each(Object.keys(PAGES))('%s', (name) => {
       expect(shown.all('form')).toHaveLength(0);
       expect(shown.all(`[href^="${CHECKOUT}"]`)).toHaveLength(0);
       expect(shown.text()).not.toContain('£');
+    });
+
+    it('says of one that was on sale that nobody new can join, not "yet"', () => {
+      const shown = page(PORTALS.offSale);
+      expect(shown.text('#price').split(OFF_SALE)).toHaveLength(2);
+      expect(shown.text()).not.toContain(NOT_YET);
+      expect(shown.text()).not.toContain('£');
+      expect(shown.all('form')).toHaveLength(0);
+      expect(shown.all(`[href^="${CHECKOUT}"]`)).toHaveLength(0);
     });
 
     it('says a price it could not read is unread, not that the portal is closed', () => {

@@ -253,6 +253,8 @@ export interface JourneyCoursePage {
    * against. Null with no configured base. OPTIONAL-additive.
    */
   mediaBaseUrl?: string | null;
+  /** Its creator took it off sale: nothing on the page sells. */
+  offSale?: true;
   /** There once it was published from the portal maker (`asPublished`). */
   maker?: VisitorPortal;
 }

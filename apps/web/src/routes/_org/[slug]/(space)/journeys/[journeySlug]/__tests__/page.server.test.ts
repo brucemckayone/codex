@@ -852,6 +852,19 @@ describe('journey sales +page.server load', () => {
       });
     });
 
+    it('is the same once it is off sale: only somebody new is told so', async () => {
+      const offSale = { ...MOCK_COURSE_PAGE, offSale: true as const };
+      const { load } = await import('../+page.server');
+      getCoursePageMock.mockResolvedValue(offSale);
+      resolveCourseEntryMock.mockResolvedValueOnce(ENTERED);
+      await expect(
+        load(makeEvent('rootwork', { id: 'user-1' }).event)
+      ).rejects.toMatchObject({ status: 303, location: DASHBOARD_URL });
+
+      const shown = await load(makeEvent('rootwork', null).event);
+      expect(shown.coursePage.offSale).toBe(true);
+    });
+
     it('targets the COURSE slug, not the landing-page slug', async () => {
       // The two are authored independently and can diverge. The dashboard
       // resolves its course by the COURSE slug (`resolveCourseBySlug`), so a

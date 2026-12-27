@@ -7,13 +7,17 @@
  * cannot be said so cleanly here has no mark: words in our quotation marks, a
  * long text that stands twice (short, and whole behind Read more), and what
  * will be different, which has a word for screen readers beside it.
+ *
+ * And what stands where the price would be when nobody can begin.
  */
 import { JSDOM } from 'jsdom';
 import { render } from 'svelte/server';
 import { describe, expect, it, vi } from 'vitest';
+import { COPY } from '$lib/page-builder/kit/model/copy';
 import { PORTALS } from '$lib/portals/sales/__fixtures__/portals';
 import { type SalesInput, salesPageOf } from '$lib/portals/sales/chapters';
 import { portalDocumentOf } from '$lib/portals/sales/document';
+import { OFF_SALE } from '$lib/portals/sales/facts';
 
 vi.mock('$app/environment', () => ({ browser: false, dev: true }));
 vi.mock('$app/navigation', () => ({ afterNavigate: () => {}, goto: () => {} }));
@@ -23,7 +27,7 @@ const { default: PortalSalesPage } = await import('./PortalSalesPage.svelte');
 const letters = (words: string | null | undefined) =>
   (words ?? '').replace(/\s+/g, '');
 
-function marksOf(input: SalesInput) {
+function pageOf(input: SalesInput) {
   const { chapters, lead } = salesPageOf(input);
   const { body } = render(PortalSalesPage, {
     props: {
@@ -38,9 +42,11 @@ function marksOf(input: SalesInput) {
       backHref: '/',
     },
   });
-  const { document } = new JSDOM(body).window;
-  return [...document.querySelectorAll('[data-word]')];
+  return new JSDOM(body).window.document;
 }
+const marksOf = (input: SalesInput) => [
+  ...pageOf(input).querySelectorAll('[data-word]'),
+];
 const read = (marks: Element[]): [string, string][] =>
   marks.map((el) => [
     el.getAttribute('data-word') ?? '',
@@ -130,5 +136,34 @@ describe('the marks on today’s page', () => {
         expect(key).toMatch(
           /^(line|forYou|guide\.(name|role)|voices\.\d+\.by|faq\.\d+\.(question|answer)|stages\.\d+\.(name|gloss|about))$/
         );
+  });
+});
+
+describe('today’s page when nobody can begin', () => {
+  const place = (input: SalesInput) => {
+    const page = pageOf(input);
+    return {
+      said: [...page.querySelectorAll('[data-way=closed] p')].map((p) =>
+        p.textContent?.trim()
+      ),
+      ways: page.querySelectorAll('[href^="/checkout"]').length,
+      price: page.body.textContent?.includes('£'),
+    };
+  };
+
+  it('says "yet" of one that was never on sale', () => {
+    expect(place(PORTALS.closed)).toEqual({
+      said: [COPY.cta.unavailableTitle, COPY.cta.unavailableBody],
+      ways: 0,
+      price: false,
+    });
+  });
+
+  it('says of one that was that nobody new can join, and sells nothing', () => {
+    expect(place(PORTALS.offSale)).toEqual({
+      said: [OFF_SALE],
+      ways: 0,
+      price: false,
+    });
   });
 });

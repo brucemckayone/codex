@@ -116,6 +116,7 @@
     testimonials: data.coursePage.testimonials,
     needs: data.coursePage.needs,
     offer: pageOffer,
+    offSale: data.coursePage.offSale,
     orgName: data.org?.name ?? '',
     // A disputed owner is offered no Buy or Join (Codex-2hxff.60); under
     // `?preview` the page is a visitor's, so the creator sees their own.

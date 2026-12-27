@@ -1,10 +1,13 @@
 import { describe, expect, it } from 'vitest';
+import * as m from '$paraglide/messages';
 import type { DocWay, PortalDocument, WayId } from './document';
 import {
   action,
   afterPaying,
   holds,
   kindOf,
+  NOT_YET,
+  OFF_SALE,
   ordinal,
   pace,
   plural,
@@ -98,12 +101,20 @@ describe('what stands in the price’s place', () => {
   it('has its own words for each reason, and none when it can be bought', () => {
     const heads = [
       doc({ offer: { state: 'closed' } }),
+      doc({ offer: { state: 'closed', offSale: true } }),
       doc({ offer: { state: 'unread' } }),
       doc({ offer: { state: 'paused', head: 'Access paused', text: 'x' } }),
     ].map((d) => standing(d)?.head);
-    expect(new Set(heads).size).toBe(3);
+    expect(new Set(heads).size).toBe(4);
     expect(heads.every(Boolean)).toBe(true);
     expect(standing(doc())).toBeNull();
+  });
+
+  it('says "yet" only of one that was never on sale, and otherwise what the checkout says', () => {
+    const head = (offSale?: true) =>
+      standing(doc({ offer: { state: 'closed', offSale } }))?.head;
+    expect([head(), head(true)]).toEqual([NOT_YET, OFF_SALE]);
+    expect(OFF_SALE).toBe(m.drawn_co_closed());
   });
 });
 
