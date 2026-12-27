@@ -63,6 +63,7 @@ const named = (over: Partial<PortalPieceNamed> = {}): PortalPieceNamed => ({
   leavesLibrary: false,
   portalsOnly: false,
   gone: false,
+  left: false,
   ...over,
 });
 const piece = (id: string, over: Partial<PortalPiece> = {}): PortalPiece => ({
@@ -249,17 +250,21 @@ describe('what is on it', () => {
   });
 
   it('says of each practice what stands in its way', async () => {
-    const { server, maker: m } = show([stage('1', 'A', 'abcz')], {
+    const { server, maker: m } = show([stage('1', 'A', 'abcdz')], {
       pieces: {
         a: named({ published: false }),
         b: named({ title: 'Salt', leavesLibrary: true }),
         c: named({ title: 'Gone', gone: true }),
+        d: named({ title: 'Hers', left: true, published: false }),
       },
     });
     const row = (id: string) => el(`[data-row=${id}]`).textContent;
     expect(row('a')).toContain('Not published, so nobody can open it');
     expect(row('b')).toContain('Leaves your library when you publish');
     expect(row('c')).toContain('It was deleted, so nobody can open it');
+    expect(row('d')).toContain('Whoever made it isn’t on the team any more');
+    expect(row('d')).not.toContain('Not published');
+    expect(button('Publish Hers')).toBeFalsy();
     // One the server said nothing of is not made up.
     expect(row('z')).toContain('A practice that was deleted');
     await press(button('Publish The long exhale'));

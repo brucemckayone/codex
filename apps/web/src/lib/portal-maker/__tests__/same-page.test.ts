@@ -212,6 +212,7 @@ const around = (old: OldPortalPage): Around => ({
         leavesLibrary: false,
         portalsOnly: false,
         gone: false,
+        left: false,
       },
     ])
   ),

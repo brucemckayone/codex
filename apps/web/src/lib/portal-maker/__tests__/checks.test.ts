@@ -22,6 +22,7 @@ const piece = (
   leavesLibrary: false,
   portalsOnly: false,
   gone: false,
+  left: false,
   ...over,
 });
 const stage = (id: string, name: string, ...pieces: string[]) => ({
@@ -110,6 +111,22 @@ describe('what stands in the way', () => {
       text: 'The film it opens with was deleted.',
       step: 'about',
     });
+  });
+
+  it('of a practice whose creator isn’t on the team any more: by its title, and where', () => {
+    const portal = doc({ stages: [stage('s1', 'I'), stage('s2', 'II', 'a')] });
+    expect(missingOf('left:a', portal, around)).toEqual({
+      key: 'left:a',
+      text: 'Whoever made “Breath” isn’t on this space’s team any more, so it can’t go on sale here. Take it out, or put another in its place.',
+      step: 'path',
+      act: 'See where',
+      stage: 's2',
+    });
+    // Nor is it offered to be published, which would put nothing right.
+    const left = { a: piece('Breath', { published: false, left: true }) };
+    expect(
+      worthALook(portal, { pieces: left }, false).map(({ key }) => key)
+    ).toEqual(['empty:s1']);
   });
 
   it('says it in so many words when the only way in is one nobody new can buy', () => {

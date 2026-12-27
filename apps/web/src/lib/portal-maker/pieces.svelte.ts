@@ -91,6 +91,8 @@ export const namedOf = (piece: PortalPiece): PortalPieceNamed => ({
   leavesLibrary: piece.free && piece.published,
   portalsOnly: piece.portalsOnly,
   gone: false,
+  // They can't be chosen: the server leaves them out.
+  left: false,
 });
 
 const titleOfFile = (file: File) =>

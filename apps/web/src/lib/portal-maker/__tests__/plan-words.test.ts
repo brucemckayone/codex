@@ -37,7 +37,8 @@ describe('which of the two is held', () => {
   ];
   const counts = [0, 1, 7];
 
-  // The rule itself is the publish's. This would hold back too much, or too little.
+  // It is that rule, asked for each. One it holds and this doesn't would be
+  // refused without a word of who pays.
   it('is there exactly where the one rule stops a publish', () => {
     let held = 0;
     for (const stand of stands)
@@ -50,6 +51,7 @@ describe('which of the two is held', () => {
               {
                 there: new Set(),
                 open: new Set(),
+                left: new Set(),
                 memberships: new Set(),
                 makerIsHere: true,
                 payoutsReady: true,

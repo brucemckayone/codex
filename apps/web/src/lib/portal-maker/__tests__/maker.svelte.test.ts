@@ -39,6 +39,7 @@ const piece = {
   leavesLibrary: false,
   portalsOnly: false,
   gone: false,
+  left: false,
 };
 const opened = (over: Partial<OpenPortal> = {}): OpenPortal => ({
   id: 'p1',
@@ -435,6 +436,21 @@ describe('publishing', () => {
     // Nobody pays by the year.
     expect(sell(1200, 13_000)).toBe(false);
     expect(sell(1200, 12_000)).toBe(false);
+  });
+
+  it('knows a practice that can’t come in, on the step where it is', () => {
+    const { portal } = begin({
+      draft: LIVE,
+      live: null,
+      state: 'draft',
+      pieces: { a: { ...piece, left: true } },
+    });
+    expect(portal.needs).toContain('left:a');
+    expect(portal.wants).toContain('path');
+    portal.desk.edit((doc) => {
+      doc.stages = [];
+    });
+    expect(portal.needs).not.toContain('left:a');
   });
 
   it('knows whether its maker is here, and whether the space can be paid', () => {

@@ -155,6 +155,7 @@ function stepOf(need: PortalNeed, film: string | null): MakerStep {
   if (need === 'practice') return 'path';
   if (need.startsWith('gone:'))
     return need === `gone:${film}` ? 'about' : 'path';
+  if (need.startsWith('left:')) return 'path';
   return need.startsWith('page:') ? 'page' : 'price';
 }
 
@@ -246,6 +247,7 @@ export function createMaker(
     return portalNeeds(desk.doc, {
       there,
       open: new Set(named.flatMap(([id, p]) => (p.published ? [id] : []))),
+      left: new Set(named.flatMap(([id, p]) => (p.left ? [id] : []))),
       memberships: new Set(
         known.memberships.flatMap(({ id, hidden }) => (hidden ? [] : [id]))
       ),

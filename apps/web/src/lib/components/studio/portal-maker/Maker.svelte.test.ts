@@ -496,6 +496,7 @@ describe('the portal as a whole', () => {
       leavesLibrary: false,
       portalsOnly: false,
       gone,
+      left: false,
     });
     const props = show(
       {

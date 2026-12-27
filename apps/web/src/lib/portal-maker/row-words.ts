@@ -102,6 +102,12 @@ export function sizeLine({ minutes, practices }: Sized): string {
 
 /** What is missing, where it is put right, and what the press there is called. */
 function said(need: PortalNeed, row: Sized): Want {
+  if (need.startsWith('left:'))
+    return {
+      text: m.portal_maker_want_piece_out(),
+      act: m.portal_maker_want_see(),
+      step: 'path',
+    };
   switch (need) {
     case 'name':
       return {

@@ -11,7 +11,7 @@ import type {
   PortalDocPrice,
   PortalPayers,
 } from '@codex/shared-types';
-import type { PortalAround } from '@codex/validation/pure';
+import { isHeld, type PortalAround } from '@codex/validation/pure';
 import { formatCleanPrice } from '$lib/page-builder/offer-paths';
 import * as m from '$paraglide/messages';
 
@@ -28,12 +28,7 @@ const pricesOf = ({ now, last }: Plan): Prices | null =>
 
 /** `portalNeeds` says that one of the two is held (`plan`), and this which. */
 export const heldIn = (next: Prices, plan: Plan): Interval[] =>
-  INTERVALS.filter(
-    (one) =>
-      next[one] !== null &&
-      next[one] !== pricesOf(plan)?.[one] &&
-      plan.payers[one] > 0
-  );
+  INTERVALS.filter((one) => isHeld(one, next[one], plan));
 
 /** "12 people pay £15 a month. While they do, that price can’t be changed." */
 function saidOf(which: readonly Interval[], plan: Plan): string {

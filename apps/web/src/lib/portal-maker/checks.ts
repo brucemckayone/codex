@@ -70,15 +70,19 @@ export function missingOf(
     step,
     act,
   });
-  if (need.startsWith('gone:')) {
-    const id = need.slice('gone:'.length);
+  const [, why, id] = /^(gone|left):(.*)$/.exec(need) ?? [];
+  if (why && id) {
     const see = m.portal_maker_check_gone_see();
     if (doc.film === id)
       return say(m.portal_maker_check_gone_film(), 'about', see);
     const title =
       around.pieces[id]?.title || m.portal_maker_change_piece_gone();
+    const text =
+      why === 'left'
+        ? m.portal_maker_check_piece_left({ title })
+        : m.portal_maker_check_gone({ title });
     return {
-      ...say(m.portal_maker_check_gone({ title }), 'path', see),
+      ...say(text, 'path', see),
       stage: doc.stages.find(({ practices }) =>
         practices.some(({ content }) => content === id)
       )?.id,
@@ -273,8 +277,8 @@ export function worthALook(
       });
     for (const { content } of stage.practices) {
       const piece = pieces[content];
-      // One that was deleted stands in the way, and is said there.
-      if (!piece || piece.gone) continue;
+      // These stand in the way, and are said there.
+      if (!piece || piece.gone || piece.left) continue;
       const { title } = piece;
       if (!piece.published)
         checks.push({

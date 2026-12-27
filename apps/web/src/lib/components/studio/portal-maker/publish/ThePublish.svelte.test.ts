@@ -41,6 +41,7 @@ const piece = (title: string, published = true) => ({
   leavesLibrary: false,
   portalsOnly: false,
   gone: false,
+  left: false,
 });
 const LIVE: PortalDoc = {
   ...blankPortal('Quiet water'),

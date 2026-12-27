@@ -89,6 +89,7 @@ function show(over: Partial<OpenPortal> = {}) {
           leavesLibrary: false,
           portalsOnly: false,
           gone: false,
+          left: false,
         },
       },
       inside: INSIDE,

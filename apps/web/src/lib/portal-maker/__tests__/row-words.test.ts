@@ -84,6 +84,16 @@ describe('what a draft needs', () => {
     });
   });
 
+  it('says that a practice has to come out, and leads to the path', () => {
+    expect(wantOf(row({ needs: ['left:a', 'left:b', 'way_in'] }))).toEqual({
+      text: 'Needs a practice taken out and a way in',
+      act: 'See what',
+      step: 'path',
+    });
+    // People inside a live one still have it.
+    expect(wantOf(row({ state: 'live', needs: ['left:a'] }))).toBeNull();
+  });
+
   it('says nothing else once its maker isn’t on the team any more', () => {
     expect(wantOf(row({ needs: ['maker_left', 'name', 'practice'] }))).toEqual({
       text: 'Whoever made it isn’t on the team any more, so it can’t go on sale',

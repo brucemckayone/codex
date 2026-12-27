@@ -59,6 +59,7 @@ function aroundOf(doc: PortalDoc): Around {
           leavesLibrary: false,
           portalsOnly: false,
           gone: false,
+          left: false,
         },
       ])
     ),

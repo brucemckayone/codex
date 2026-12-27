@@ -22,6 +22,7 @@ const piece = (title: string) => ({
   leavesLibrary: false,
   portalsOnly: false,
   gone: false,
+  left: false,
 });
 const KNOWN: Known = {
   pieces: { a: piece('Breath'), b: piece('Bone'), x: piece('Salt bath') },

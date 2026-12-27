@@ -56,6 +56,7 @@ const piece = (over: Partial<PortalPieceNamed> = {}): PortalPieceNamed => ({
   leavesLibrary: false,
   portalsOnly: false,
   gone: false,
+  left: false,
   ...over,
 });
 const around = (over: Partial<Around> = {}): Around => ({

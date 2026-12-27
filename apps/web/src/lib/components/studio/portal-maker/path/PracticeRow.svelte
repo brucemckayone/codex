@@ -37,6 +37,8 @@
   const spot = $derived({ stage: stage.id, content });
   const piece = $derived(kit.pieces.named[content]);
   const gone = $derived(!piece || piece.gone);
+  /** It can't be sold here, so it isn't to be published for this either. */
+  const left = $derived(!gone && piece?.left);
   const title = $derived(piece?.title ?? m.portal_maker_path_piece_lost());
   const name = $derived(stageName(stage, i));
   const coming = $derived(kit.pieces.comingOf(content));
@@ -113,6 +115,10 @@
       <p class="row__warn">
         <AlertTriangleIcon size={15} />{m.portal_maker_path_piece_gone()}
       </p>
+    {:else if left}
+      <p class="row__warn">
+        <AlertTriangleIcon size={15} />{m.portal_maker_path_piece_left()}
+      </p>
     {:else if !piece?.published}
       <p class="row__warn">
         <AlertTriangleIcon size={15} />{m.portal_maker_path_piece_waits()}
@@ -126,7 +132,7 @@
     <span class="row__long" aria-hidden="true" style:--long={Math.min(1, piece.minutes / 45)}
     ></span>
   {/if}
-  {#if !gone && !piece?.published && !coming}
+  {#if !gone && !left && !piece?.published && !coming}
     <button
       type="button"
       class="row__publish"
