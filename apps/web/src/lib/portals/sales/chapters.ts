@@ -40,7 +40,6 @@ import { previewDefinition } from '$lib/page-builder/kit/blocks/preview/definiti
 import { pricingDefinition } from '$lib/page-builder/kit/blocks/pricing/definition';
 import { problemDefinition } from '$lib/page-builder/kit/blocks/problem/definition';
 import { testimonialsDefinition } from '$lib/page-builder/kit/blocks/testimonials/definition';
-import { voices } from '$lib/page-builder/kit/blocks/testimonials/voices';
 import { transformationDefinition } from '$lib/page-builder/kit/blocks/transformation/definition';
 import { COPY } from '$lib/page-builder/kit/model/copy';
 import { pausedLine } from '$lib/page-builder/kit/model/cta';
@@ -48,6 +47,7 @@ import { formatCleanPrice } from '$lib/page-builder/offer-paths';
 import { kindWord } from '$lib/utils/format';
 import { hours } from '../hours';
 import { AROUND } from './arc';
+import { placedVoices, questionPlaces } from './places';
 
 /** Where a chapter stands in the world's story (its travel is its place). */
 export type ChapterArc = Omit<WorldArc, 'travel'>;
@@ -484,14 +484,15 @@ export interface ProofChapter extends Base {
   kind: 'proof';
   eyebrow: string;
   heading: string | null;
-  quotes: { quote: LongText; by: string; len: Len }[];
+  /** `at`: its place among all that was given, empty ones counted (`places.ts`). */
+  quotes: { quote: LongText; by: string; len: Len; at: number }[];
 }
 export interface FaqChapter extends Base {
   kind: 'faq';
   eyebrow: string;
   heading: string | null;
   facts: [string, string][];
-  items: { question: string; answer: LongText }[];
+  items: { question: string; answer: LongText; at: number }[];
 }
 export interface PriceChapter extends Base {
   kind: 'price';
@@ -652,7 +653,7 @@ function chapterOf(
   }
   if (type === 'proof') {
     const x = testimonialsDefinition.coerce(raw);
-    const all = voices(ctx.input.testimonials, x.items);
+    const all = placedVoices(ctx.input.testimonials, raw, x.items);
     if (!all.length) return null;
     return {
       ...base(x.eyebrow),
@@ -663,22 +664,25 @@ function chapterOf(
         quote: cutText(v.quote, i === 0 ? SHOW.glanceQuote : SHOW.quote),
         by: [v.name, v.detail].filter(has).join(', '),
         len: lenOf(v.quote, 120, 260),
+        at: v.at,
       })),
     };
   }
   // faq
   const x = faqDefinition.coerce(raw);
-  const items = (x.items ?? []).filter((q) => has(q.question));
+  const items = x.items ?? [];
   if (!items.length) return null;
+  const places = questionPlaces(raw, items);
   return {
     ...base(x.eyebrow),
     kind: 'faq',
     eyebrow: x.eyebrow || OVER.faq,
     heading: x.heading ?? null,
     facts: factsOf(ctx.path),
-    items: items.map((q) => ({
+    items: items.map((q, i) => ({
       question: q.question,
       answer: cutText(q.answer ?? '', SHOW.answer),
+      at: places[i],
     })),
   };
 }
