@@ -55,6 +55,7 @@ import { revenueByCourse } from '../course-revenue';
 import { type InsightsPeriod, resolveInsightsWindow } from '../insights-window';
 import {
   freeAddress,
+  keepAddress,
   keepPublicAddresses,
   slugifyTitle,
   whoHasAddress,
@@ -498,7 +499,15 @@ export class PortalMakerService extends BaseService {
           .update(landingPages)
           .set({ slug })
           .where(eq(landingPages.id, page.id));
-        if (!portal.own) return { slug };
+        if (!portal.own) {
+          // Public once, before addresses were written down: a link to it leads
+          // to the first one, which sold it with this page.
+          if (page.publishedAt && portal.course)
+            await keepAddress(tx, organizationId, page.slug, portal.course.id, {
+              ifFree: true,
+            });
+          return { slug };
+        }
         // Before the addresses: today's builder, publishing a second page, has
         // the course already when it writes down this one's.
         await tx.update(courses).set({ slug }).where(eq(courses.id, portal.id));

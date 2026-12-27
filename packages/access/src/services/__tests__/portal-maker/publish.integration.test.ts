@@ -1219,6 +1219,19 @@ describe('two people', () => {
       0,
       id
     );
+    expect(await open(id)).toMatchObject({ liveRev, oldPage: null });
+    // Somebody fills it in today's builder all the same, and nothing shows it.
+    const other = crypto.randomUUID();
+    await db.insert(courseStages).values({
+      id: other,
+      courseId: id,
+      name: 'From the builder',
+      sortOrder: 0,
+    });
+    await expect(
+      maker.publish(world.orgId, id, me, { rev, liveRev })
+    ).rejects.toMatchObject({ statusCode: 412 });
+    await db.delete(courseStages).where(eq(courseStages.id, other));
     await maker.publish(world.orgId, id, me, { rev, liveRev });
     expect((await open(id)).state).toBe('live');
   });

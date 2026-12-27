@@ -159,6 +159,21 @@ it('moves a second page alone, which goes on showing what it did', async () => {
   expect(await answers(world.slug('portal-live'))).toBe(true);
 });
 
+it('a second page that was public before addresses were kept leaves its old one', async () => {
+  const { id: copy, slug: old } = await journey.duplicateJourneyPage(
+    world.orgId,
+    me,
+    world.id('page live')
+  );
+  await db
+    .update(landingPages)
+    .set({ publishedAt: new Date() })
+    .where(eq(landingPages.id, copy));
+  expect(await leadsTo(old)).toBeNull();
+  await move(copy, 'bone-deep');
+  expect(await leadsTo(old)).toEqual({ slug: world.slug('portal-live') });
+});
+
 it('doesn’t move a second page that is public with the first', async () => {
   const { id: copy } = await journey.duplicateJourneyPage(
     world.orgId,

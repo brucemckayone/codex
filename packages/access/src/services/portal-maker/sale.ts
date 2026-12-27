@@ -50,7 +50,7 @@ export async function setSale(
   if (!own || !course)
     throw new ConflictError(
       on
-        ? `This page still shares its portal with “${course?.title ?? page.title}”. Change something in it first, and it becomes one of its own.`
+        ? `This page still shares its portal with “${course?.title ?? page.title}”. Change something in it and publish it, and it is one of its own.`
         : `This page sells the same portal as “${course?.title ?? page.title}”. Delete it, or unpublish it in the page builder.`
     );
   await lockDraft(tx, id);
@@ -194,7 +194,7 @@ export async function removePortal(
   const other = await otherPageOf(tx, portal);
   if (other)
     throw new ConflictError(
-      `“${other.title}” is a copy that still shares this portal. Change something in it first, and it becomes one of its own, or delete it.`
+      `“${other.title}” is a copy that still shares this portal. Change something in it and save it, and it is one of its own, or delete it.`
     );
 
   const draft = (await draftsOf(tx, [id])).get(id)?.doc ?? null;
