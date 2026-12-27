@@ -964,7 +964,8 @@ app.get(
  *
  * Save playback progress for video content.
  * Protected by authenticated user policy with standard API rate limiting (100 req/min).
- * Returns 204 No Content on success (no response body needed for update operations).
+ * Answers 200 with where the piece is now, and whether this save was kept: one
+ * from before the piece was last started again is not.
  * @returns {UpdatePlaybackProgressResponse}
  */
 app.post(
