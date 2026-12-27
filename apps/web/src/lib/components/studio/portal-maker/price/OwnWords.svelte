@@ -33,6 +33,7 @@
 
 <details>
   <summary>{title}{#if words.name}<small>{words.name}</small>{/if}</summary>
+  <div class="own">
   <p>
     {maker.shown.page === TODAY_PAGE ? m.portal_maker_pay_own_help() : m.portal_maker_pay_own_help_named()}
   </p>
@@ -65,13 +66,15 @@
         write({ points: rows.map(({ text }) => text) }, typing && `points.${typing}`)}
     />
   </div>
+  </div>
 </details>
 
 <style>
-  details[open] {
+  /* Of its own: a grid on `details` doesn’t reach what is folded in it. */
+  .own {
     display: grid;
     gap: var(--space-4);
-    padding-bottom: var(--space-3);
+    padding-block: var(--space-1) var(--space-3);
   }
 
   summary {

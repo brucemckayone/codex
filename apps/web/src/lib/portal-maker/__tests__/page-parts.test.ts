@@ -129,7 +129,7 @@ describe('the part in view', () => {
     }
   };
 
-  it('is the one a little above the middle, on either kind of page', () => {
+  it('is the one a quarter down, on either kind of page', () => {
     on(DRAWN);
     lie({ start: -700, 'stage-1': 68, after: 836, price: 1604 });
     expect(partInView(document)).toBe('stage-1');

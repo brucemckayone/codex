@@ -278,6 +278,14 @@ describe('the words', () => {
     expect(button('Add one')?.hasAttribute('disabled') ?? true).toBe(true);
   });
 
+  it('of a new row can be typed at once: the cursor is there before the press is over', async () => {
+    show();
+    await press(part('What people said'));
+    const add = button('Add what somebody said') as HTMLButtonElement;
+    add.click();
+    expect(document.activeElement).toBe(box('What they said'));
+  });
+
   it('in rows are carried and taken out whole', async () => {
     const { doc } = show({
       faq: [

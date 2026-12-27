@@ -100,7 +100,7 @@
             <span class="people__stage">{name}</span>
           {/if}
           <span class="people__bar" data-waits={count === null ? '' : undefined}>
-            <i style:--of={count && most ? count / most : 0}></i>
+            {#if count !== 0}<i style:--of={count && most ? count / most : 0}></i>{/if}
           </span>
           <span class="people__count">{count === null ? '' : reachedOf(count, i)}</span>
         </li>

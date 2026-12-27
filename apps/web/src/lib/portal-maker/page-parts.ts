@@ -62,9 +62,12 @@ export function partOf(on: Element): PagePart | null {
   return CHAPTER[chapter.dataset.kind ?? ''] ?? null;
 }
 
-/** The part somebody is reading: the one that lies a little above the middle. */
+/**
+ * The part somebody is reading: the one that lies a quarter down. Further down,
+ * a short part that was just gone to would already have given way to the next.
+ */
 export function partInView(doc: Document): PagePart | null {
-  const at = (doc.defaultView?.innerHeight ?? 0) * 0.4;
+  const at = (doc.defaultView?.innerHeight ?? 0) / 4;
   let found: PagePart | null = null;
   for (const el of doc.querySelectorAll('[data-part], .pp-ch')) {
     const { top, bottom } = el.getBoundingClientRect();

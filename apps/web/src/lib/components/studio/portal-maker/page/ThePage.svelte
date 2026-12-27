@@ -335,6 +335,16 @@
       border-bottom: var(--border-width) var(--border-style) var(--color-border);
     }
 
+    /* The one in view, as a place in the list and not a line under it. */
+    .part {
+      margin-inline: calc(-1 * var(--space-2));
+      padding-inline: var(--space-2);
+    }
+
+    [data-at] .part {
+      background-color: var(--color-surface-secondary);
+    }
+
     .part button {
       flex: 1;
       min-width: 0;

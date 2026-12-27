@@ -14,7 +14,7 @@
   @prop onwrite  All of them, after each letter; `typing` names the box
 -->
 <script lang="ts" generics="T extends Record<string, string>">
-  import { tick } from 'svelte';
+  import { flushSync } from 'svelte';
   import SortableRows from '$lib/components/page-builder/editor/SortableRows.svelte';
   import WordBox from '../WordBox.svelte';
 
@@ -48,16 +48,17 @@
       typing
     );
   }
-  async function more(): Promise<void> {
+  /** Inside the press: a phone opens its keyboard for nothing later, and the first letters go into the new row. */
+  function more(): void {
     if (rows.length >= most) return;
     onwrite([...rows.map((row) => ({ ...row })), { ...blank }]);
-    await tick();
+    flushSync();
     boxes()[(rows.length - 1) * fields.length]?.focus();
   }
   function enter(i: number): void {
     const next = boxes()[i + 1];
     if (next) next.focus();
-    else if (rows[i][fields[0].key].trim()) void more();
+    else if (rows[i][fields[0].key].trim()) more();
   }
   function move(from: number, to: number): void {
     const next = rows.map((row) => ({ ...row }));
@@ -74,7 +75,7 @@
     addLabel={add}
     onMove={move}
     onRemove={(i) => onwrite(rows.filter((_, at) => at !== i).map((row) => ({ ...row })))}
-    onAdd={() => void more()}
+    onAdd={() => more()}
   >
     {#snippet row(i)}
       <div class="row">

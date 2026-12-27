@@ -175,7 +175,8 @@ describe('who is inside', () => {
       inside: 100,
       reached: [{ stageId: 's1', people: 50 }],
     });
-    expect(bars()).toEqual(['0.50', '0.00', '0.00']);
+    // Where nobody is yet there is no bar, not even its first hair.
+    expect(bars()).toEqual(['0.50']);
     expect(rows()[2]).toBe('III The dark Nobody yet');
   });
 

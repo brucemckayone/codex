@@ -81,11 +81,16 @@
 
   /** The part of the page that is in view, as the page says. */
   let at = $state<PagePart>('start');
-  const place = $derived.by(() => {
+  const places = $derived.by(() => {
     const doc = (isLive && maker.live) || maker.desk.doc;
     const { page: uses } = isLive ? maker.shownLive : maker.shown;
-    return placeAt(placesOf(doc, cardOf(uses)), at);
+    return placesOf(doc, cardOf(uses));
   });
+  const place = $derived(placeAt(places, at));
+  /** A page has parts that are nobody's to write, such as its end. */
+  function came(part: PagePart): void {
+    if (placeAt(places, part)) at = part;
+  }
   function toStage(id: string | undefined): void {
     const at = id ? stageAt(maker.desk.doc, id) : -1;
     if (at >= 0) void pressed(`stage-${at + 1}`);
@@ -194,7 +199,7 @@
       bind:this={visitors}
       portal={isLive ? maker.shownLive : maker.shown}
       place={place?.name}
-      onat={(part) => (at = part)}
+      onat={came}
       {onpressed}
     />
   {/snippet}

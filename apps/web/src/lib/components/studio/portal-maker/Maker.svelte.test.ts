@@ -283,5 +283,8 @@ describe('the name over the page', () => {
     expect(over()).toBe('Stage I, The door');
     at('price');
     expect(over()).toBe('The way in');
+    // The page's own end, which nobody writes: the name before it stays.
+    at('end');
+    expect(over()).toBe('The way in');
   });
 });

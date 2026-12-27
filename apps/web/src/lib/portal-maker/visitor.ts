@@ -14,6 +14,9 @@
  * - a question that only today's page asks reaches only today's page;
  * - a sentence of ours that the creator never replaced is shown by today's page,
  *   as it is now, and skipped by the drawn ones.
+ *
+ * What is empty is handed over in its place, and the page leaves it out. So the
+ * place an item has there is its place in the document.
  */
 import type {
   CourseOffer,
@@ -212,8 +215,6 @@ export function salesInputOf(
   const ours = new Set(doc.ours);
   /** Words as this page shows them: not at all where a drawn page finds ours. */
   const w = (text: string) => (!today && ours.has(text.trim()) ? '' : text);
-  const all = (lines: readonly string[]) =>
-    lines.map(w).filter((l) => l.trim());
   const on = (part: PortalPart) => !doc.off.includes(part);
   const own = todayOf(doc);
   const cover = doc.cover ? (around.pictures[doc.cover.key] ?? null) : null;
@@ -236,7 +237,7 @@ export function salesInputOf(
   }
   if (today ? own.turn : on('why'))
     add('transformation', {
-      after: all(doc.after),
+      after: doc.after.map(w),
       ...(today
         ? {
             before: own.before,
@@ -264,11 +265,10 @@ export function salesInputOf(
   if (on('voices')) add('testimonials', {});
   if (on('faq'))
     add('faq', {
-      items: doc.faq
-        .filter(
-          ({ question, answer }) => w(question).trim() && w(answer).trim()
-        )
-        .map(({ question, answer }) => ({ question, answer })),
+      items: doc.faq.map(({ question, answer }) => ({
+        question: w(question),
+        answer: w(answer),
+      })),
     });
   add('pricing', {
     offers: payWordsOf(doc),
@@ -297,15 +297,13 @@ export function salesInputOf(
     stages: stagesOf(doc, around),
     // Whole, as today's page shows them: a section's own items are cut.
     testimonials: on('voices')
-      ? doc.voices
-          .filter(({ text }) => w(text).trim())
-          .map(({ text, by }, i) => ({
-            id: String(i),
-            quote: text,
-            authorName: w(by),
-            authorContext: null,
-            sortOrder: i,
-          }))
+      ? doc.voices.map(({ text, by }, i) => ({
+          id: String(i),
+          quote: w(text),
+          authorName: w(by),
+          authorContext: null,
+          sortOrder: i,
+        }))
       : [],
     offer: offerOf(doc, around),
     orgName: around.orgName,

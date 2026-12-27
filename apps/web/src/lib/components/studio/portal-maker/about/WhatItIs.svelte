@@ -160,6 +160,7 @@
 
   <details open={searchWritten}>
     <summary>{m.portal_maker_about_search()}</summary>
+    <div class="search">
     <p>{m.portal_maker_about_search_help()}</p>
     <WordBox
       label={m.portal_maker_about_search_title()}
@@ -175,6 +176,7 @@
       limit={LIMIT.searchLine}
       onwrite={writeSearch('line')}
     />
+    </div>
   </details>
 </div>
 
@@ -185,8 +187,9 @@
     max-width: 44rem;
   }
 
+  /* A grid on `details` doesn’t reach what is folded in it. */
   section,
-  details[open] {
+  .search {
     display: grid;
     gap: var(--space-3);
   }
