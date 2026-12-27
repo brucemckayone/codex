@@ -129,7 +129,11 @@ async function oldPageOf(
               isNull(courseTestimonials.deletedAt)
             )
           )
-          .orderBy(asc(courseTestimonials.sortOrder)),
+          // Two in one place always the same way: `liveRev` is made of it.
+          .orderBy(
+            asc(courseTestimonials.sortOrder),
+            asc(courseTestimonials.id)
+          ),
       ])
     : [];
   const has = course && stored?.get(course.id);

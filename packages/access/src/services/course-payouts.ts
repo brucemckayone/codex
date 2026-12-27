@@ -19,6 +19,7 @@ import {
   courseTierAccess,
   stripeConnectAccounts,
 } from '@codex/database/schema';
+import { resolveOrganisationPayee } from '@codex/payments';
 import { and, eq, isNull } from 'drizzle-orm';
 import type { AccessQueryClient } from './content-access/entitlements-resolver';
 
@@ -81,6 +82,33 @@ export async function creatorCanBePaid(
     .limit(1);
   return !!account?.chargesEnabled && !!account.payoutsEnabled;
 }
+
+/**
+ * Who a space's part of a monthly or a yearly price goes to: its owner, by the
+ * rule that the checkout asks (`resolveOrganisationPayee`).
+ */
+export interface SpacePayee {
+  userId: string | undefined;
+  canBePaid: boolean;
+}
+
+export async function spacePayeeOf(
+  db: AccessQueryClient,
+  organizationId: string
+): Promise<SpacePayee> {
+  const payee = await resolveOrganisationPayee(db, organizationId);
+  return {
+    userId: payee?.userId,
+    canBePaid:
+      !!payee?.account?.chargesEnabled && !!payee.account.payoutsEnabled,
+  };
+}
+
+/** Said of whoever made it already, where that is the owner as well. */
+export const spaceIsReady = (
+  { userId, canBePaid }: SpacePayee,
+  creatorId: string | null
+): boolean => canBePaid || (userId !== undefined && userId === creatorId);
 
 /**
  * Throw unless a course's creator can be paid ({@link creatorCanBePaid}).

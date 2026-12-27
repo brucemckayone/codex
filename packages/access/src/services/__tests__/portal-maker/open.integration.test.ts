@@ -4,6 +4,7 @@
  */
 import {
   content,
+  courseSubscriptionPlans,
   courses,
   courseTestimonials,
   landingPages,
@@ -11,6 +12,7 @@ import {
   organizationMemberships,
   practiceCompletions,
   stagePractices,
+  stripeConnectAccounts,
   users,
 } from '@codex/database/schema';
 import { setupTestDatabase, teardownTestDatabase } from '@codex/test-utils';
@@ -29,8 +31,10 @@ import {
   it,
   vi,
 } from 'vitest';
+import { CourseJourneyService } from '../../course-journey-service';
 import type { PieceSearch } from '../../portal-maker/pieces';
 import {
+  canBePaid,
   docOf,
   FEE,
   makerOn,
@@ -95,6 +99,9 @@ describe('one opened', () => {
       from: 'oldPage',
       fee: FEE,
       payoutsReady: false,
+      spacePayoutsReady: true,
+      payers: { monthly: 2, yearly: 0 },
+      lastPlan: null,
       inside: { bought: 3, given: 1, monthly: 1, members: 2 },
       memberships: [
         { id: world.tierAll, name: 'All', monthly: 900, hidden: false },
@@ -284,6 +291,74 @@ describe('one opened', () => {
       .set({ creatorId: me })
       .where(eq(landingPages.id, world.id('page live')));
     expect((await open(id)).payoutsOf).toEqual(theirs);
+  });
+
+  it('says what it was sold for last, once it is sold so no more', async () => {
+    const id = world.portal('live');
+    const its = eq(courseSubscriptionPlans.courseId, id);
+    await db
+      .update(courseSubscriptionPlans)
+      .set({ isActive: false })
+      .where(its);
+    expect(await open(id)).toMatchObject({
+      lastPlan: { monthly: 700, yearly: 7000 },
+      // Who pays goes on.
+      payers: { monthly: 2, yearly: 0 },
+      oldPage: { price: { monthly: null, yearly: null } },
+    });
+    // A copy never was, and nobody pays for it.
+    const { id: copy } = await new CourseJourneyService({
+      db,
+      environment: 'test',
+      offers: undefined,
+    }).duplicateJourneyPage(world.orgId, me, world.id('page live'));
+    expect(await open(copy)).toMatchObject({
+      lastPlan: null,
+      payers: { monthly: 0, yearly: 0 },
+    });
+  });
+
+  it('says whether the space can be paid, where somebody else owns it', async () => {
+    const id = world.portal('live');
+    const creator = world.person('creator');
+    const owns = (userId: string, role: 'owner' | 'admin') =>
+      db
+        .update(organizationMemberships)
+        .set({ role })
+        .where(
+          and(
+            eq(organizationMemberships.organizationId, world.orgId),
+            eq(organizationMemberships.userId, userId)
+          )
+        );
+    const ready = async () => {
+      const { payoutsReady, spacePayoutsReady } = await open(id);
+      return { payoutsReady, spacePayoutsReady };
+    };
+    // Whoever made it owns it: their own account is asked for once.
+    expect(await ready()).toEqual({
+      payoutsReady: false,
+      spacePayoutsReady: true,
+    });
+    await owns(creator, 'admin');
+    await owns(me, 'owner');
+    expect(await ready()).toEqual({
+      payoutsReady: false,
+      spacePayoutsReady: false,
+    });
+    await canBePaid(db, me, world.orgId);
+    expect(await ready()).toEqual({
+      payoutsReady: false,
+      spacePayoutsReady: true,
+    });
+    await db
+      .update(stripeConnectAccounts)
+      .set({ payoutsEnabled: false })
+      .where(eq(stripeConnectAccounts.userId, me));
+    expect((await ready()).spacePayoutsReady).toBe(false);
+    await db
+      .delete(stripeConnectAccounts)
+      .where(eq(stripeConnectAccounts.userId, me));
   });
 
   it('that has no course yet opens, and can be saved', async () => {

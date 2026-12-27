@@ -1390,6 +1390,7 @@ export async function createServiceRegistry(
           // Nobody sets a monthly or a yearly price from the maker yet: that
           // writes at the payment provider. A publish that would is refused.
           plans: null,
+          plansReady: false,
           offers: courseOffers(),
         });
       }

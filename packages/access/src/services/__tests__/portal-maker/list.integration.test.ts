@@ -206,6 +206,42 @@ it('a second page of a course is a portal of its own, with nobody in', async () 
   expect((await portal('live')).inside).toBeGreaterThan(0);
 });
 
+it('says of a price that somebody pays whether it can be another', async () => {
+  const id = world.portal('live');
+  const ready = makerOn(db, { plansReady: true });
+  const wants = async (price: Partial<ReturnType<typeof docOf>['price']>) => {
+    const { rev } = await maker.open(
+      world.orgId,
+      id,
+      world.person('team'),
+      PICTURES
+    );
+    await maker.save(world.orgId, id, world.person('team'), {
+      rev,
+      changes: 1,
+      doc: docOf({
+        stages: [stageOf(world.id('new stage'), [world.piece('paid')])],
+        price: {
+          once: 900,
+          monthly: 700,
+          yearly: 7000,
+          memberships: [],
+          ...price,
+        },
+      }),
+    });
+    const { items } = await ready.list(
+      world.orgId,
+      { page: 1, limit: 50 },
+      PICTURES
+    );
+    return items.find((item) => item.id === id)?.needs;
+  };
+  expect(await wants({ monthly: 800 })).toEqual(['plan', 'payouts']);
+  expect(await wants({ yearly: 8000 })).toEqual(['payouts']);
+  expect(await wants({ monthly: null, yearly: null })).toEqual(['payouts']);
+});
+
 it('a membership that is hidden is no way in', async () => {
   const id = world.portal('takenDown');
   await dropPlansOf(db, [id]);

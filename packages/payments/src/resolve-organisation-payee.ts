@@ -47,6 +47,8 @@ import {
 } from '@codex/database/schema';
 import { and, asc, desc, eq, gt, isNull, lte, or } from 'drizzle-orm';
 
+/** A client, or the transaction it is asked in. */
+type Reader = Pick<DatabaseClient, 'select'>;
 type StripeConnectAccount = typeof stripeConnectAccounts.$inferSelect;
 
 export interface OrganisationPayee {
@@ -62,7 +64,7 @@ interface PayeeLogger {
 }
 
 export async function resolveOrganisationPayee(
-  db: DatabaseClient,
+  db: Reader,
   orgId: string,
   at: Date = new Date(),
   log?: PayeeLogger
@@ -80,7 +82,7 @@ export async function resolveOrganisationPayee(
 }
 
 async function resolveOwnerAt(
-  db: DatabaseClient,
+  db: Reader,
   orgId: string,
   at: Date,
   log: PayeeLogger | undefined

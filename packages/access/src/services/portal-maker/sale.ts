@@ -13,7 +13,7 @@ import {
 import type { DraftPicture } from '@codex/image-processing';
 import { ConflictError } from '@codex/service-errors';
 import type { PortalDoc, PortalInUse, PortalSale } from '@codex/shared-types';
-import { and, eq, gt, isNull } from 'drizzle-orm';
+import { and, eq, isNull } from 'drizzle-orm';
 import { keepPublicAddresses } from '../portal-addresses';
 import { gatePieces, holdPieces, piecesHeldBy } from '../portal-gates';
 import type { Tx } from '../portal-path';
@@ -21,6 +21,7 @@ import { draftsOf, lockDraft } from './drafts';
 import { type FoundPortal, isPageUp, otherPageOf, stateOf } from './find';
 import { countInside, countPayers, everybodyIn, NOBODY } from './inside';
 import { picturesOf } from './pictures';
+import { beingPaid, NEVER_SOLD_SO, NOBODY_PAYS } from './plan-standing';
 import { needsFirst, whatItNeeds } from './ready';
 import { namedBy, standingOf } from './standing';
 
@@ -99,8 +100,7 @@ async function canBeSoldAgain(
   if (!doc) throw new ConflictError('There is nothing here to put on sale');
   const { needs } = await whatItNeeds(tx, organizationId, portal, {
     doc,
-    plan: doc.price,
-    plansReady: false,
+    plan: { ...NEVER_SOLD_SO, now: doc.price, ready: false },
   });
   if (needs.length > 0) throw needsFirst(needs);
 }
@@ -124,25 +124,15 @@ export async function setOnFront(
       .where(eq(courses.id, portal.id));
 }
 
-/** A checkout is open for half an hour; a payment made in its last minute has
- * as long again to be told of. */
-const CHECKOUT_MS = 30 * 60 * 1000;
-
 async function inUse(tx: Tx, courseId: string): Promise<PortalInUse> {
   const [paying] = await tx
     .select({ id: checkoutSessions.id })
     .from(checkoutSessions)
-    .where(
-      and(
-        eq(checkoutSessions.courseId, courseId),
-        eq(checkoutSessions.status, 'open'),
-        gt(checkoutSessions.expiresAt, new Date(Date.now() - CHECKOUT_MS))
-      )
-    )
+    .where(beingPaid(courseId))
     .limit(1);
   return {
     inside: (await countInside(tx, [courseId], true)).get(courseId) ?? NOBODY,
-    payers: await countPayers(tx, courseId),
+    payers: (await countPayers(tx, [courseId])).get(courseId) ?? NOBODY_PAYS,
     checkout: paying !== undefined,
   };
 }

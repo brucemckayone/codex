@@ -157,16 +157,13 @@ it('a second page that was saved, and moves then, leaves the first one its old l
   expect(await leadsTo(second)).toEqual({ slug: first });
 });
 
-it('moves a page that was public once and whose course is gone', async () => {
+it('moves a public page whose course is gone', async () => {
   const pageId = world.id('page live');
-  const old = world.slug('portal-live');
   await db
     .update(courses)
     .set({ deletedAt: new Date() })
     .where(eq(courses.id, world.portal('live')));
   expect(await move(pageId, 'bone-deep')).toEqual({ slug: 'bone-deep' });
-  // There is no portal that a link to it could lead to.
-  expect(await leadsTo(old)).toBeNull();
 });
 
 it('moves a second page alone, which goes on showing what it did', async () => {

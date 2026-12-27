@@ -19,6 +19,7 @@ export const makerOn = (
     orphanedFileService: new OrphanedFileService({ db, environment: 'test' }),
     feeFor: async () => FEE,
     plans: null,
+    plansReady: over.plans != null,
     offers: undefined,
     ...over,
   });

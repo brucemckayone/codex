@@ -75,6 +75,8 @@ const without = (over: Partial<PortalDoc>, draws = false) => {
   return WORDS.filter((word) => !new RegExp(`\\b${word}\\b`).test(seen)).sort();
 };
 
+/** What today's page has no place for (`shows` in `PORTAL_PAGES`). */
+const DRAWN_ONLY = ['aFace', 'aNeed'];
 /** Never: what comes another way, what is its creator's, and what isn't sold. */
 const NEVER = [
   'aFilm',
@@ -103,7 +105,9 @@ const TODAYS = [
 
 it('is every word that its page shows, and no other', () => {
   expect(WORDS).toHaveLength(39);
-  expect(without({})).toEqual([...NEVER, 'aHand', 'aWorld'].sort());
+  expect(without({})).toEqual(
+    [...NEVER, ...DRAWN_ONLY, 'aHand', 'aWorld'].sort()
+  );
   // A page that is chosen counts only where the space draws its own.
   expect(without({ page: 'touch' })).toEqual(without({}));
   expect(without({ page: 'touch' }, true)).toEqual(
@@ -119,10 +123,10 @@ describe('a part that was left off', () => {
 
   it.each<[PortalPart, string[], string[]]>([
     // What will be different has a switch of its own on today's page.
-    ['why', ['aForYou', 'aNeed', 'aSign'], ['aForYou', 'aNeed', 'anAfter']],
+    ['why', ['aForYou', 'aSign'], ['aForYou', 'aNeed', 'anAfter']],
     [
       'guide',
-      ['aCredential', 'aFace', 'aGuide', 'aRole', 'aStory', 'aWord'],
+      ['aCredential', 'aGuide', 'aRole', 'aStory', 'aWord'],
       ['aFace', 'aGuide', 'aRole', 'aWord'],
     ],
     ['voices', ['aName', 'aVoice'], ['aName', 'aVoice']],

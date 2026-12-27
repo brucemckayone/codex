@@ -1407,6 +1407,12 @@ export interface JourneyCardView {
   courseSlug: string;
   /** One-off purchase price in GBP pence; null = membership-only / not sold standalone. */
   priceCents: number | null;
+  /**
+   * The least it is sold for by the month or the year, in pence, for a card of
+   * a portal that has no one-off price; null when it isn't sold so. By the
+   * month wherever there are both. OPTIONAL-additive: an older worker omits it.
+   */
+  planPrice?: { pence: number; every: 'month' | 'year' } | null;
   stageCount: number;
   /**
    * The live stages' names, in their order: exactly the stages `stageCount`

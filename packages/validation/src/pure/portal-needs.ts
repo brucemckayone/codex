@@ -1,5 +1,10 @@
 import { PRICE_LIMITS } from '@codex/constants';
-import type { PortalDoc, PortalNeed } from '@codex/shared-types';
+import type {
+  OpenPortal,
+  PortalDoc,
+  PortalNeed,
+  PortalPayers,
+} from '@codex/shared-types';
 
 /**
  * What the rule can't see in the document. The studio gives what it was told
@@ -17,12 +22,15 @@ export interface PortalAround {
    */
   memberships: ReadonlySet<string>;
   payoutsReady: boolean;
-  /**
-   * What people pay for it by the month and by the year now, both null when
-   * nobody can, and whether a publish can change that.
-   */
+  /** {@link OpenPortal.spacePayoutsReady}. */
+  spacePayoutsReady: boolean;
   plan: {
+    /** What it is sold for by the month and the year now, null for neither. */
     now: Pick<PortalDoc['price'], 'monthly' | 'yearly'>;
+    /** {@link OpenPortal.lastPlan}. */
+    last: OpenPortal['lastPlan'];
+    payers: PortalPayers;
+    /** Whether a publish can set one at all. */
     ready: boolean;
   };
   /**
@@ -74,6 +82,22 @@ export function priceFaults({
 }
 
 /**
+ * Whether a publish can't give it this price by the month, or by the year. It
+ * can always be taken away, and put back as it was: who pays goes on as they
+ * are. Another one would have to reach them, and that isn't built.
+ */
+function isHeld(
+  which: 'monthly' | 'yearly',
+  next: number | null,
+  { now, last, payers, ready }: PortalAround['plan']
+): boolean {
+  if (next === now[which]) return false;
+  if (!ready) return true;
+  const was = now[which] ?? last?.[which];
+  return next !== null && next !== was && payers[which] > 0;
+}
+
+/**
  * What stands between a portal and being on sale: the one rule for the marks on
  * the maker's steps, for the list, and for the publish that refuses.
  *
@@ -83,8 +107,9 @@ export function priceFaults({
  */
 export function portalNeeds(
   doc: PortalDoc,
-  { there, open, memberships, payoutsReady, plan, pageLacks }: PortalAround
+  around: PortalAround
 ): PortalNeed[] {
+  const { there, open, memberships, plan } = around;
   const pieces = doc.stages.flatMap(({ practices }) =>
     practices.map(({ content }) => content)
   );
@@ -102,12 +127,12 @@ export function portalNeeds(
     doc.price.memberships.some((id) => memberships.has(id));
   if (!sold) needs.push('way_in');
   if (priceFaults(doc.price).length) needs.push('price');
-  else if (
-    !plan.ready &&
-    (monthly !== plan.now.monthly || yearly !== plan.now.yearly)
-  )
+  else if (isHeld('monthly', monthly, plan) || isHeld('yearly', yearly, plan))
     needs.push('plan');
-  if (sold && !payoutsReady) needs.push('payouts');
-  for (const field of pageLacks) needs.push(`page:${field}`);
+  if (sold && !around.payoutsReady) needs.push('payouts');
+  // The checkout of a plan asks for this account; that of a sale once doesn't.
+  if ([monthly, yearly].some(isSet) && !around.spacePayoutsReady)
+    needs.push('payouts_space');
+  for (const field of around.pageLacks) needs.push(`page:${field}`);
   return needs;
 }
