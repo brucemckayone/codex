@@ -22,9 +22,16 @@
   import { cardOf } from '$lib/portal-maker/page-cards';
   import { placeAt, placesOf } from '$lib/portal-maker/page-list';
   import { asking, partOfWord, wordsOn, writeWord } from '$lib/portal-maker/page-writing';
+  import type { Check } from '$lib/portal-maker/checks';
   import type { PagePart } from '$lib/portal-maker/page-talk';
   import { stageAt } from '$lib/portal-maker/path';
-  import { type MakerStep, portalHref } from '$lib/portal-maker/row-words';
+  import {
+    deleteHref,
+    type MakerStep,
+    portalHref,
+    saleHref,
+  } from '$lib/portal-maker/row-words';
+  import { troubleWords } from '$lib/portal-maker/trouble-words';
   import * as m from '$paraglide/messages';
   import WhatItIs from './about/WhatItIs.svelte';
   import MakerFrame from './MakerFrame.svelte';
@@ -33,6 +40,7 @@
   import ThePath from './path/ThePath.svelte';
   import ThePeople from './people/ThePeople.svelte';
   import ThePrice from './price/ThePrice.svelte';
+  import ThePublish from './publish/ThePublish.svelte';
 
   interface Props {
     maker: Maker;
@@ -151,6 +159,37 @@
     if (to === 'path') void path?.show(Number(part.slice('stage-'.length)));
     if (to === 'page') void thePage?.open(part);
   }
+  // ── The portal as a whole ──
+  const { whole } = $derived(maker);
+  /** What it means is read there, before it is pressed. */
+  const toSale = () => void goto(saleHref(maker));
+  const toDelete = () => void goto(deleteHref(maker.id));
+  async function onfront(on: boolean): Promise<void> {
+    if (await whole?.show(on))
+      toast.success(on ? m.portal_maker_front_on_done() : m.portal_maker_front_off_done());
+    else if (whole?.trouble) toast.error(troubleWords(whole.trouble, maker.state));
+  }
+  async function toFix({ step: to, stage }: Check): Promise<void> {
+    if (!to) return;
+    await goto(portalHref(maker.id, to));
+    await tick();
+    const at = stage ? stageAt(maker.desk.doc, stage) : -1;
+    if (at >= 0) void path?.show(at + 1);
+  }
+  async function toOldWords(): Promise<void> {
+    await goto(portalHref(maker.id, 'page'));
+    await tick();
+    thePage?.showOldWords();
+  }
+  async function gone(): Promise<void> {
+    toast.success(
+      m.portal_maker_out_deleted({
+        title: maker.desk.doc.title.trim() || m.portal_maker_out_no_name(),
+      })
+    );
+    await goto('/studio/portals');
+  }
+
   async function toLook(): Promise<void> {
     await goto(portalHref(maker.id, 'about'));
     await tick();
@@ -193,6 +232,7 @@
   onaside={() => maker.bringBack()}
   oncopylink={() => void copyLink()}
   {...acts}
+  {...whole ? { onsale: toSale, onfront, ondelete: toDelete } : {}}
 >
   {#if step === 'about'}
     <WhatItIs
@@ -227,6 +267,15 @@
       {maker}
       onsee={toStage}
       oncopy={() => void copyLink()}
+    />
+  {:else if whole}
+    <ThePublish
+      {maker}
+      {whole}
+      onfix={(check) => void toFix(check)}
+      onwords={() => void toOldWords()}
+      oncopy={() => void copyLink()}
+      ongone={() => void gone()}
     />
   {:else}
     {@render children?.()}

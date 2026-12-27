@@ -20,7 +20,9 @@ import type {
 import { coverEngravingAt, portalNeeds } from '@codex/validation/pure';
 import { mayChooseLook } from '$lib/look/look';
 import { blankPortal, pageOf } from './blank';
-import { changesOf } from './changes';
+import { type Known, type SaidChange, sayChange } from './change-words';
+import { changesOf, type PortalChange } from './changes';
+import { type Check, missingOf, worthALook } from './checks';
 import {
   type CoverWork,
   createCover,
@@ -28,6 +30,7 @@ import {
   type PictureServer,
 } from './cover.svelte';
 import { createDesk, type Desk, keepInBrowser } from './desk.svelte';
+import { type FirstTime, firstTimeOf } from './old-page-words';
 import type { PagePart, ShownPortal } from './page-talk';
 import {
   createPeopleRead,
@@ -36,12 +39,18 @@ import {
 } from './people.svelte';
 import { insideOf } from './people-words';
 import { createPieces, type PieceServer, type Pieces } from './pieces.svelte';
+import {
+  createPublish,
+  type PublishServer,
+  type PublishWork,
+} from './publish-work.svelte';
+import { putBack } from './put-back';
 import type { MakerStep } from './row-words';
 import {
   createStagePictures,
   type StagePictures,
 } from './stage-pictures.svelte';
-import { salesInputOf, worldOf } from './visitor';
+import { salesInputOf, TODAY, worldOf } from './visitor';
 
 export interface MakerServer extends PictureServer, PieceServer, PeopleServer {
   save(draft: {
@@ -56,6 +65,8 @@ export interface MakerServer extends PictureServer, PieceServer, PeopleServer {
   /** The portal as it is on the server now. */
   read(): Promise<OpenPortal | null>;
   changeAddress(slug: string): Promise<Kept<{ slug: string }>>;
+  /** Not there: nothing can be published from here yet. */
+  whole?: PublishServer;
 }
 
 export type MakerOrg = { id: string; name: string } & NonNullable<
@@ -101,7 +112,25 @@ export interface Maker {
   /** As visitors have it now; the draft while it was never published. */
   readonly shownLive: ShownPortal;
   readonly changes: number;
+  /** Each of them, said. */
+  readonly changeList: readonly (PortalChange & SaidChange)[];
+  /** Undo one of them, as visitors have it. */
+  putBack(change: PortalChange): void;
+  /** A membership that opens it now wouldn't any more: somebody loses it. */
+  readonly takesAway: boolean;
+  /** How many pay for it by the month or the year. */
+  readonly paying: number;
   readonly needs: readonly PortalNeed[];
+  /** What is missing, said. */
+  readonly missing: readonly Check[];
+  /** The same of what the server says is missing. */
+  said(needs: readonly PortalNeed[]): Check[];
+  /** What is only worth a look before a publish. */
+  readonly look: readonly Check[];
+  /** What goes with its first publish from here; null when it had one. */
+  readonly firstTime: FirstTime | null;
+  /** Published, taken off sale, deleted; null while that can't be done here. */
+  readonly whole: PublishWork | null;
   /** The steps where something is missing. */
   readonly wants: readonly MakerStep[];
   changeAddress(slug: string): Promise<Kept<{ slug: string }>>;
@@ -189,7 +218,8 @@ export function createMaker(
   // Plain, all of it: it goes to another window in a message.
   const shown = $derived(show($state.snapshot(desk.doc) as PortalDoc));
   const shownLive = $derived(known.live ? show(known.live) : shown);
-  const changes = $derived(changesOf(known.live, desk.doc, page).length);
+  const changed = $derived(changesOf(known.live, desk.doc, page));
+  const changes = $derived(changed.length);
   const needs = $derived.by(() => {
     const { film } = desk.doc;
     const named = Object.entries(pieces.named);
@@ -206,6 +236,42 @@ export function createMaker(
       pageLacks: [],
     });
   });
+
+  /** Counts who gets in by paying for it. Not all who hear of a new price. */
+  const paying = $derived(known.inside.monthly);
+  const around = $derived<Known>({
+    pieces: pieces.named,
+    films: known.films,
+    memberships: known.memberships,
+    inside: known.inside,
+    paying,
+    page,
+  });
+  const changeList = $derived.by(() => {
+    const { live } = known;
+    const doc = $state.snapshot(desk.doc) as PortalDoc;
+    return live
+      ? changed.map((one) => ({ ...one, ...sayChange(one, live, doc, around) }))
+      : [];
+  });
+
+  /** What an answer tells of the portal as it is now. */
+  function learn(portal: Partial<OpenPortal>): void {
+    known = { ...known, ...portal };
+    if (portal.slug) slug = portal.slug;
+    // The draft may still name a picture that was kept here since.
+    if (portal.pictures) pictures = { ...pictures, ...portal.pictures };
+    if (portal.pieces) pieces.learn(portal.pieces);
+  }
+  const whole = server.whole
+    ? createPublish({
+        desk,
+        server: server.whole,
+        state: () => known.state,
+        changes: () => changes,
+        learn,
+      })
+    : null;
 
   return {
     id: open.id,
@@ -261,9 +327,37 @@ export function createMaker(
     get changes() {
       return changes;
     },
+    get changeList() {
+      return changeList;
+    },
+    putBack(change) {
+      const { live } = known;
+      if (live) desk.edit((doc) => putBack(doc, live, change, page));
+    },
+    get takesAway() {
+      const now = desk.doc.price.memberships;
+      return !!known.live?.price.memberships.some((id) => !now.includes(id));
+    },
+    get paying() {
+      return paying;
+    },
     get needs() {
       return needs;
     },
+    get missing() {
+      return needs.map((need) => missingOf(need, desk.doc, around));
+    },
+    said: (all) => all.map((need) => missingOf(need, desk.doc, around)),
+    get look() {
+      return worthALook(desk.doc, around, shown.page === TODAY);
+    },
+    get firstTime() {
+      const { from, live, oldParts } = known;
+      return from === 'oldPage' && live
+        ? firstTimeOf(live, oldParts, page(live) === TODAY)
+        : null;
+    },
+    whole,
     get wants() {
       return [...new Set(needs.map((need) => stepOf(need, desk.doc.film)))];
     },
@@ -276,11 +370,7 @@ export function createMaker(
       const theirs = await server.read().catch(() => null);
       const doc = theirs && (theirs.draft ?? theirs.live);
       if (!theirs || !doc) return false;
-      known = theirs;
-      slug = theirs.slug;
-      // The version that was put aside may still name a picture kept here.
-      pictures = { ...pictures, ...theirs.pictures };
-      pieces.learn(theirs.pieces);
+      learn(theirs);
       desk.takeTheirs({ rev: theirs.rev, doc });
       return true;
     },

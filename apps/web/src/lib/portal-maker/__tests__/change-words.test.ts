@@ -108,6 +108,31 @@ describe('of words', () => {
       { was: [], now: ['Questions, left off', 'Who leads it, shown again'] },
     ]);
   });
+
+  it('says nothing of a part that was left off and still is', () => {
+    expect(
+      said(
+        (d) => {
+          d.off = ['faq', 'voices'];
+        },
+        {},
+        { ...LIVE, off: ['faq'] }
+      )
+    ).toMatchObject([{ was: [], now: ['What people said, left off'] }]);
+  });
+
+  it('of who leads it speaks of the photograph only when it is another', () => {
+    const picture = { key: 'g', w: 1, h: 1 };
+    expect(
+      said(
+        (d) => {
+          d.guide.name = 'Luzura';
+        },
+        {},
+        { ...LIVE, guide: { ...LIVE.guide, picture } }
+      )
+    ).toMatchObject([{ was: ['Luz'], now: ['Luzura'], note: '' }]);
+  });
 });
 
 describe('of the path', () => {
@@ -201,6 +226,41 @@ describe('of money', () => {
         note: '3 people pay monthly now. They keep it, and go on paying until they stop.',
       },
     ]);
+  });
+
+  it('the best of the ways in, but not of one that wasn’t there: its price is said', () => {
+    const live: PortalDoc = {
+      ...LIVE,
+      price: { ...LIVE.price, monthly: null, yearly: null },
+      payWords: { ways: {}, best: 'tier:t1', note: 'Come' },
+    };
+    const words = (best: string) =>
+      said(
+        (d) => {
+          d.price = { ...LIVE.price };
+          d.payWords = { ways: {}, best, note: 'Come in' };
+        },
+        {},
+        live
+      ).find(({ title }) => title === 'Your own words beside the prices');
+    expect(words('tier:t2')).toMatchObject({
+      was: ['Marked as the best: Circle', 'Come'],
+      now: ['Marked as the best: Elders', 'Come in'],
+    });
+    expect(words('subscription-monthly')?.now).toEqual(['Come in']);
+  });
+
+  it.each([
+    ['purchase', 'Buy it once'],
+    ['subscription-monthly', 'Pay monthly for this portal'],
+    ['subscription-annual', 'Pay yearly for this portal'],
+    ['tier:t2', 'Elders'],
+  ])('the best of the ways in by its own name: %s', (best, name) => {
+    expect(
+      said((d) => {
+        d.payWords.best = best;
+      })
+    ).toMatchObject([{ now: [`Marked as the best: ${name}`] }]);
   });
 
   it('a membership that is taken off takes the portal away from somebody, so it is always said', () => {

@@ -256,7 +256,9 @@ function saidOfPrice(
       ? m.portal_maker_price_once()
       : id.startsWith('tier:')
         ? nameOf(id.slice('tier:'.length))
-        : m.portal_maker_price_monthly();
+        : id === 'subscription-annual'
+          ? m.portal_maker_change_way_yearly()
+          : m.portal_maker_price_monthly();
 
   if (what === 'once') {
     const [was, now] = [live, draft].map(({ price }) => [

@@ -55,9 +55,7 @@ function show(over: Record<string, unknown> = {}) {
   const on = {
     onagain: vi.fn(),
     onfilter: vi.fn(),
-    onsale: vi.fn(),
     onfront: vi.fn(),
-    ondelete: vi.fn(),
   };
   component = mount(PortalList, {
     target: document.body,
@@ -93,6 +91,11 @@ async function menuOf(name: string) {
     words: items.map((item) => item.textContent?.trim()),
     press: (words: string) =>
       items.find((item) => item.textContent?.trim() === words)?.click(),
+    leads: (words: string) =>
+      items
+        .find((item) => item.textContent?.trim() === words)
+        ?.closest('a')
+        ?.getAttribute('href'),
   };
 }
 
@@ -181,20 +184,23 @@ describe('the menu', () => {
       'See who is inside',
       'Take it off sale',
     ]);
-    menu.press('Take it off sale');
-    expect(on.onsale).toHaveBeenCalledWith(LIVE, false);
+    // What it means is said there, before it is pressed.
+    expect(menu.leads('Take it off sale')).toBe(
+      '/studio/portals/p1/publish#sale'
+    );
+    menu.press('Show it on your landing page');
+    expect(on.onfront).toHaveBeenCalledWith(LIVE, true);
   });
 
   it('of a draft: publish and Delete', async () => {
-    const on = show();
+    show();
     const menu = await menuOf('Only a name');
     expect(menu.words).toEqual([
       'Look it over and publish',
       'See it as a visitor',
       'Delete',
     ]);
-    menu.press('Delete');
-    expect(on.ondelete).toHaveBeenCalledWith(DRAFT);
+    expect(menu.leads('Delete')).toBe('/studio/portals/p2/publish#delete');
   });
 
   it('never offers Delete for a draft somebody is inside', async () => {
@@ -203,7 +209,7 @@ describe('the menu', () => {
   });
 
   it('of one off sale: back on sale, and no landing page', async () => {
-    const on = show();
+    show();
     const menu = await menuOf('Last winter');
     expect(menu.words).toEqual([
       'Open its page',
@@ -211,8 +217,9 @@ describe('the menu', () => {
       'See who is inside',
       'Put it back on sale',
     ]);
-    menu.press('Put it back on sale');
-    expect(on.onsale).toHaveBeenCalledWith(OFF, true);
+    expect(menu.leads('Put it back on sale')).toBe(
+      '/studio/portals/p3/publish'
+    );
   });
 
   it('of one whose page is down: nothing to open', async () => {

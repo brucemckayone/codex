@@ -58,7 +58,5 @@
       keepFocus: true,
       noScroll: true,
     })}
-  onsale={notHere}
   onfront={notHere}
-  ondelete={notHere}
 />

@@ -76,6 +76,8 @@ export function createPublish(options: PublishOptions) {
   const { desk, server, learn } = options;
   let busy = $state<Act | null>(null);
   let trouble = $state.raw<Trouble | null>(null);
+  /** The draft as it was when it was refused (`desk.made`). */
+  let refusedAt = $state(0);
   let published = $state.raw<Published | null>(null);
 
   async function doing(act: Act, work: () => Promise<boolean>) {
@@ -93,6 +95,7 @@ export function createPublish(options: PublishOptions) {
     }
   }
   function refuse(act: Act, answer: Refused): false {
+    refusedAt = desk.made;
     trouble =
       'needs' in answer
         ? { act, why: 'needs', needs: answer.needs }
@@ -127,17 +130,23 @@ export function createPublish(options: PublishOptions) {
     get busy() {
       return busy;
     },
+    /**
+     * A refusal is of the draft it was given for: what it asked for may have
+     * been put right since, on another step. That nobody knows stays, until
+     * somebody does.
+     */
     get trouble() {
-      return trouble;
+      if (trouble?.why === 'unknown') return trouble;
+      if (trouble?.why === 'unsent') return desk.unsent ? trouble : null;
+      return desk.made === refusedAt ? trouble : null;
     },
     /** What was just published, until something else is done. */
     get published() {
       return published;
     },
-    /** The next letter makes it yesterday's news. */
-    forget(): void {
-      published = null;
-      trouble = null;
+    /** What it was refused for was put right, and not in the draft. */
+    mended(): void {
+      if (trouble?.why === 'needs') trouble = null;
     },
 
     publish: () =>

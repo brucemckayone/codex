@@ -24,6 +24,7 @@
   import { askOf, wordsOf } from '$lib/portal-maker/page-words';
   import * as m from '$paraglide/messages';
   import RoomySwitch from '../RoomySwitch.svelte';
+  import OldWords from './OldWords.svelte';
   import PartWords from './PartWords.svelte';
 
   interface Props {
@@ -84,6 +85,12 @@
   /** A text is being written on the page there: its boxes, and the cursor stays. */
   export function reveal(part: PagePart): void {
     openId = placeAt(places, part)?.id ?? openId;
+  }
+
+  let old: ReturnType<typeof OldWords> | undefined = $state();
+  /** Come to from another step: the words of its old page, unfolded. */
+  export function showOldWords(): void {
+    old?.show();
   }
 
   function turn(place: PagePlace, on: boolean): void {
@@ -194,6 +201,7 @@
       />
     </details>
   {/if}
+  <OldWords bind:this={old} {doc} />
 </div>
 
 <style>

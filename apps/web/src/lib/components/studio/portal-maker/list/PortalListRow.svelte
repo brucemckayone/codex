@@ -4,14 +4,13 @@
   One portal in the list: its cover, its name, what state it is in, its length
   drawn stage by stage, what it earned, who is inside, and the one thing it
   wants next. The name opens it on its path; the press at the end of the row
-  leads to the step where the thing it wants is done.
+  leads to the step where the thing it wants is done. Taking it off sale and
+  deleting it lead to where it says what that means, and are pressed there.
 
   @prop row       The portal
   @prop longest   The longest portal's minutes, which its length is drawn against
   @prop earnings  What it earned; null when it sold nothing; undefined while unknown
-  @prop onsale    Take it off sale, or put it back
   @prop onfront   Show it on the landing page, or not
-  @prop ondelete  Delete a draft
 -->
 <script lang="ts">
   import type { PortalEarnings, PortalRow } from '@codex/shared-types';
@@ -19,8 +18,10 @@
   import RowActionsMenu from '$lib/components/studio/list-toolbar/RowActionsMenu.svelte';
   import { formatCleanPrice } from '$lib/page-builder/offer-paths';
   import {
+    deleteHref,
     portalHref,
     quietOf,
+    saleHref,
     scaleOf,
     sizeLine,
     stateWord,
@@ -35,12 +36,10 @@
     row: PortalRow;
     longest: number;
     earnings: PortalEarnings | null | undefined;
-    onsale: (row: PortalRow, on: boolean) => void;
     onfront: (row: PortalRow, on: boolean) => void;
-    ondelete: (row: PortalRow) => void;
   }
 
-  const { row, longest, earnings, onsale, onfront, ondelete }: Props = $props();
+  const { row, longest, earnings, onfront }: Props = $props();
 
   const name = $derived(row.title.trim() || m.portal_maker_row_no_name());
   const want = $derived(wantOf(row));
@@ -136,11 +135,11 @@
         <DropdownMenu.Item href={portalHref(row.id, 'people')}>
           {m.portal_maker_menu_people()}
         </DropdownMenu.Item>
-        <DropdownMenu.Item onclick={() => onsale(row, row.state === 'off')}>
+        <DropdownMenu.Item href={saleHref(row)}>
           {row.state === 'off' ? m.portal_maker_menu_on() : m.portal_maker_menu_off()}
         </DropdownMenu.Item>
       {:else if !row.inside}
-        <DropdownMenu.Item class="row-actions-danger" onclick={() => ondelete(row)}>
+        <DropdownMenu.Item class="row-actions-danger" href={deleteHref(row.id)}>
           {m.portal_maker_menu_delete()}
         </DropdownMenu.Item>
       {/if}

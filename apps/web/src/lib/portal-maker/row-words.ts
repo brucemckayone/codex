@@ -42,6 +42,15 @@ export function whenOf(iso: string, now = new Date()): string {
 
 export const portalHref = (id: string, step: MakerStep = 'path') =>
   `/studio/portals/${id}/${step}`;
+/** Where it is said what it means, and pressed. One off sale has that first there. */
+export const saleHref = ({
+  id,
+  state,
+}: {
+  id: string;
+  state: PortalState;
+}): string => `${portalHref(id, 'publish')}${state === 'off' ? '' : '#sale'}`;
+export const deleteHref = (id: string) => `${portalHref(id, 'publish')}#delete`;
 
 const STATES: Record<PortalState, () => string> = {
   live: () => m.portal_maker_state_live(),

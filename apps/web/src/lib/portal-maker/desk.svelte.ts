@@ -67,6 +67,8 @@ export interface Desk<D> {
    * the next one, also when the other version was taken and nothing waits.
    */
   readonly unsent: boolean;
+  /** How often it was changed. What is said of a draft is over with the next. */
+  readonly made: number;
   readonly stale: PortalChangedElsewhere | null;
   readonly canUndo: boolean;
   readonly canRedo: boolean;
@@ -257,6 +259,9 @@ export function createDesk<D extends object>(options: DeskOptions<D>): Desk<D> {
     get unsent() {
       return made !== sent;
     },
+    get made() {
+      return made;
+    },
     edit,
     learn,
     undo: () => step(past, future),
@@ -273,8 +278,10 @@ export function createDesk<D extends object>(options: DeskOptions<D>): Desk<D> {
       held = true;
       const answer = await work(desk.rev);
       held = false;
-      if (answer && 'stale' in answer) desk.stale = answer.stale;
-      else if (answer) desk.rev = answer.rev;
+      if (answer) {
+        if ('stale' in answer) desk.stale = answer.stale;
+        else desk.rev = answer.rev;
+      }
       if (made !== sent) {
         keep?.write({ rev: desk.rev, doc: copy() });
         if (!desk.stale) saving.notifyChange();

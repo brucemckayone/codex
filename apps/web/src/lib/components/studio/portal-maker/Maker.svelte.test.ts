@@ -12,6 +12,12 @@ vi.mock('$app/navigation', () => ({ goto }));
 vi.mock('$app/state', () => ({
   page: { url: new URL('https://marrow.example/studio/portals/p1/about') },
 }));
+const toasts = vi.hoisted(() => ({
+  success: vi.fn(),
+  error: vi.fn(),
+  add: vi.fn(),
+}));
+vi.mock('$lib/components/ui/Toast/toast-store', () => ({ toast: toasts }));
 const line = vi.hoisted(() => ({
   show: vi.fn(),
   go: vi.fn(),
@@ -405,5 +411,155 @@ describe('the name over the page', () => {
     at('stage-2');
     expect(over()).toBe('Stage II, The sea');
     now.mockRestore();
+  });
+});
+
+describe('the portal as a whole', () => {
+  const LIVE = {
+    state: 'live' as const,
+    pageUp: true,
+    live: blankPortal('Ash'),
+    draft: null,
+  };
+  const choose = async (word: string) => {
+    document.querySelector<HTMLElement>('.row-actions-trigger')?.click();
+    const item = () =>
+      [
+        ...document.querySelectorAll<HTMLElement>(
+          '.row-actions-menu .dropdown-item'
+        ),
+      ].find((one) => one.textContent?.trim() === word);
+    await vi.waitFor(() => expect(item()).toBeTruthy());
+    item()?.click();
+    flushSync();
+  };
+  const press = (word: string) => {
+    const it = [...document.querySelectorAll('button')].find(
+      (b) => b.textContent?.trim() === word
+    );
+    if (!it) throw new Error(`There is no "${word}"`);
+    it.click();
+  };
+
+  it.each([
+    ['Take it off sale', 'sale'],
+    ['Delete', 'delete'],
+  ])('“%s” in the menu leads to what it means, and does nothing yet', async (word, at) => {
+    const whole = { sell: vi.fn(), remove: vi.fn() };
+    const props = show(LIVE, { whole });
+    await choose(word);
+    expect(goto).toHaveBeenCalledWith(`/studio/portals/p1/publish#${at}`);
+    expect(whole.sell).not.toHaveBeenCalled();
+    expect(whole.remove).not.toHaveBeenCalled();
+    expect(props.acts.onsale).not.toHaveBeenCalled();
+    props.step = 'publish';
+    flushSync();
+    expect(document.getElementById(at)).not.toBeNull();
+  });
+
+  it('goes on the landing page from the menu, and says how that ended', async () => {
+    const say = vi
+      .fn()
+      .mockResolvedValueOnce({ ok: true, onFront: true })
+      .mockRejectedValueOnce(new TypeError('Failed to fetch'));
+    show(LIVE, { whole: { show: say } });
+    await choose('Show it on your landing page');
+    await vi.waitFor(() =>
+      expect(toasts.success).toHaveBeenCalledWith(
+        'It’s on your landing page now.'
+      )
+    );
+    expect(maker.onFront).toBe(true);
+    await choose('Take it off your landing page');
+    await vi.waitFor(() =>
+      expect(toasts.error).toHaveBeenCalledWith(
+        'We couldn’t tell whether that was done. Trying again is safe.'
+      )
+    );
+  });
+
+  it('is put right where it is written: the step, and the stage on it', async () => {
+    const [a, b] = ['A', 'B'].map((name) => ({
+      ...freshStage(name),
+      id: name,
+      practices: [{ content: `in ${name}`, tryIt: false }],
+    }));
+    const piece = (title: string, gone: boolean) => ({
+      title,
+      kind: 'audio' as const,
+      minutes: 1,
+      picture: null,
+      published: true,
+      leavesLibrary: false,
+      portalsOnly: false,
+      gone,
+    });
+    const props = show(
+      {
+        draft: { ...blankPortal('Ash'), stages: [a, b] },
+        pieces: { 'in A': piece('Breath', false), 'in B': piece('Tide', true) },
+      },
+      { whole: {} }
+    );
+    Element.prototype.scrollIntoView = vi.fn();
+    props.step = 'publish';
+    flushSync();
+    goto.mockImplementation(async () => {
+      props.step = 'path';
+    });
+    [...document.querySelectorAll('.checks li')]
+      .find((li) => li.textContent?.includes('Tide'))
+      ?.querySelector('button')
+      ?.click();
+    await vi.waitFor(() =>
+      expect(
+        document.activeElement?.closest<HTMLElement>('[data-stage]')?.dataset
+          .stage
+      ).toBe('B')
+    );
+    expect(goto).toHaveBeenCalledWith('/studio/portals/p1/path');
+  });
+
+  it('shows the words of its old page, opened, from what is said before the first publish', async () => {
+    const live = {
+      ...blankPortal('Ash'),
+      oldWords: [{ part: 'button' as const, title: false, text: 'Walk in' }],
+    };
+    const props = show(
+      {
+        ...LIVE,
+        live,
+        draft: { ...live, line: 'Ten nights' },
+        from: 'oldPage',
+        oldParts: ['hero'],
+      },
+      { whole: {} }
+    );
+    Element.prototype.scrollIntoView = vi.fn();
+    props.step = 'publish';
+    flushSync();
+    goto.mockImplementation(async () => {
+      props.step = 'page';
+    });
+    press('See them');
+    await vi.waitFor(() =>
+      expect(document.querySelector<HTMLDetailsElement>('.old')?.open).toBe(
+        true
+      )
+    );
+    expect(document.querySelector('.old')?.textContent).toContain('Walk in');
+  });
+
+  it('that is deleted leads back to the list, and its name is said', async () => {
+    const props = show({}, { whole: { remove: async () => ({ ok: true }) } });
+    props.step = 'publish';
+    flushSync();
+    press('Delete it');
+    flushSync();
+    press('Delete Ash for good');
+    await vi.waitFor(() =>
+      expect(goto).toHaveBeenCalledWith('/studio/portals')
+    );
+    expect(toasts.success).toHaveBeenCalledWith(expect.stringContaining('Ash'));
   });
 });

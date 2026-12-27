@@ -68,8 +68,6 @@ describe('publishing', () => {
     expect([work.busy, work.trouble]).toEqual([null, null]);
     // The way back is still there: it makes a new draft.
     expect(desk.canUndo).toBe(true);
-    work.forget();
-    expect(work.published).toBeNull();
   });
 
   it('knows a first time, and one that puts it back on sale', async () => {
@@ -133,6 +131,23 @@ describe('publishing', () => {
     expect(desk.rev).toBe(4);
   });
 
+  it('that was refused is over once the draft is another, or what it wanted is there', async () => {
+    const answers = [
+      { ok: false as const, message: 'The monthly price can’t be changed.' },
+      { ok: false as const, needs: ['practice' as const] },
+    ];
+    const { work, type } = setUp({ publish: async () => answers.shift()! });
+    await work.publish();
+    expect(work.trouble).not.toBeNull();
+    // On another step, where nobody sees this one.
+    type('Eleven nights');
+    expect(work.trouble).toBeNull();
+    await work.publish();
+    expect(work.trouble).not.toBeNull();
+    work.mended();
+    expect(work.trouble).toBeNull();
+  });
+
   it('without an answer is not called failed: nobody knows, and the same is asked again', async () => {
     const publish = vi
       .fn()
@@ -141,9 +156,13 @@ describe('publishing', () => {
         ok: true,
         portal: { ...open({ rev: 5 }), notice: null },
       });
-    const { work } = setUp({ publish });
+    const { work, type } = setUp({ publish });
     await work.publish();
     expect(work.trouble).toEqual({ act: 'publish', why: 'unknown' });
+    // It may be live by now, whatever is written next.
+    type('Eleven nights');
+    work.mended();
+    expect(work.trouble).toMatchObject({ why: 'unknown' });
     expect(await work.publish()).toBe(true);
     expect(publish.mock.calls).toEqual([[4], [4]]);
     expect(work.trouble).toBeNull();
@@ -156,6 +175,25 @@ describe('publishing', () => {
     expect(work.trouble).toBeNull();
   });
 
+  it('is not asked while somebody else’s version waits for an answer', async () => {
+    const publish = vi.fn(async () => ({ ok: false as const, stale }));
+    const { work } = setUp({ publish });
+    await work.publish();
+    // Nothing of theirs is unsaved, and still it would be refused again.
+    expect(await work.publish()).toBe(false);
+    expect(publish).toHaveBeenCalledTimes(1);
+    expect(work.trouble).toBeNull();
+    desk.dispose();
+    // Or it is found out by the save that goes first.
+    const other = setUp({ publish });
+    other.send.mockResolvedValueOnce({ ok: false, stale } as never);
+    other.type('Eleven nights');
+    await other.work.publish();
+    expect(publish).toHaveBeenCalledTimes(1);
+    expect(desk.stale).toEqual(stale);
+    expect(other.work.trouble).toBeNull();
+  });
+
   it('is not begun when the last words could not be saved', async () => {
     const publish = vi.fn();
     const { work, send, type } = setUp({ publish });
@@ -164,6 +202,9 @@ describe('publishing', () => {
     await work.publish();
     expect(publish).not.toHaveBeenCalled();
     expect(work.trouble).toEqual({ act: 'publish', why: 'unsent' });
+    // The network is back, and it is sent by itself.
+    await desk.flush();
+    expect(work.trouble).toBeNull();
   });
 });
 

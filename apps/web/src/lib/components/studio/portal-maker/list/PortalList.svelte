@@ -39,9 +39,7 @@
     moneyFailed?: boolean;
     filter?: Filter;
     onfilter: (filter: Filter) => void;
-    onsale: (row: PortalRow, on: boolean) => void;
     onfront: (row: PortalRow, on: boolean) => void;
-    ondelete: (row: PortalRow) => void;
   }
 
   const {
@@ -52,9 +50,7 @@
     moneyFailed = false,
     filter = 'all',
     onfilter,
-    onsale,
     onfront,
-    ondelete,
   }: Props = $props();
 
   const LABELS: Record<Filter, () => string> = {
@@ -156,9 +152,7 @@
           {row}
           {longest}
           earnings={byPortal ? (byPortal.get(row.id) ?? null) : undefined}
-          {onsale}
           {onfront}
-          {ondelete}
         />
       {/each}
     </ol>
