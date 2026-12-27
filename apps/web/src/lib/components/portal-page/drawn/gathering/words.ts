@@ -156,8 +156,8 @@ export interface Title {
   many: boolean;
   /** On a phone it is as large as it can be, and has the room to be set in. */
   roomy: boolean;
-  /** A letter hangs over the next line of its place, on a phone if not on a wide screen: the lines stand further apart. */
-  hangs: boolean;
+  /** A letter hangs over the next line of its place, on a wide screen and on a phone: there the lines stand further apart. */
+  hangs: { wide: boolean; phone: boolean };
 }
 
 /** The title stands in two places, with a line between them. A long one takes more lines in each. */
@@ -172,7 +172,7 @@ export function titleOf(title: string, track: number): Title {
       phone: Math.min(104, 282 / em),
       many: false,
       roomy: false,
-      hangs: false,
+      hangs: { wide: false, phone: false },
     };
   }
   const halves = even(words, 2, track);
@@ -210,23 +210,21 @@ export function titleOf(title: string, track: number): Title {
       ? [[a, b], [c]]
       : [[a], [b, c]];
   });
-  const apart = places.some((lines) => hangs(lines.flat()));
+  const apart = {
+    wide: places.some((lines) => hangs(lines.map((line) => line.join(' ')))),
+    phone: places.some((lines) => hangs(lines.flat())),
+  };
   const phone = sizeOf(
     PHONE,
     places.flat(2).map((line) => [line]),
     onPhone,
-    apart ? APART : undefined
+    apart.phone ? APART : undefined
   );
   return {
     one: false,
     places,
     // Of the lines as they are set: two of a phone's can be wider than the best cut.
-    wide: sizeOf(
-      WIDE,
-      places.flat(),
-      onWide,
-      apart && onWide > 1 ? APART : undefined
-    ),
+    wide: sizeOf(WIDE, places.flat(), onWide, apart.wide ? APART : undefined),
     phone,
     many: onWide > 1,
     roomy: phone === PHONE.full,

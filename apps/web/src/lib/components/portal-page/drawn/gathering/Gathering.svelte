@@ -301,7 +301,8 @@
         title.one && 'one',
         title.many && 'many',
         title.roomy && 'roomy',
-        title.hangs && 'hangs',
+        title.hangs.wide && 'hangs',
+        title.hangs.phone && 'hangs-tall',
       ]}
       style:--wide={title.wide.toFixed(1)}
       style:--phone={title.phone.toFixed(1)}
