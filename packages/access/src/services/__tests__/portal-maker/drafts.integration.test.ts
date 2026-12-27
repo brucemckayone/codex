@@ -133,7 +133,7 @@ describe('a new portal', () => {
     expect(slug.length).toBeLessThanOrEqual(150);
     // As a change of address asks for it, wherever the name was cut.
     expect(slug).toMatch(/^of-bone-of(-[a-z]+)+$/);
-    expect(await maker.moveTo(world.orgId, id, me, slug)).toEqual({ slug });
+    expect(await maker.moveTo(world.orgId, id, slug)).toEqual({ slug });
     expect((await open(id)).draft?.title).toHaveLength(495);
   });
 

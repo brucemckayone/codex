@@ -688,6 +688,11 @@ describe('its pictures and films', () => {
     expect(drawn(one)).toMatchObject({ cover: null, firstPicture: first });
   });
 
+  it('keep the film of a practice that a drawn page doesn’t show', () => {
+    const { choices } = drawn(page([], { reel: CLIP }));
+    expect(choices.today).toEqual({ reel: CLIP, reelOn: false });
+  });
+
   it('open with the film, else the clip, unless the page was told not to', () => {
     const film = (over: Partial<OldPortalPage>, media?: string) =>
       today(page([section('hero', media ? { media } : {})], over)).film;
@@ -839,6 +844,49 @@ describe('a portal opened', () => {
         oldParts: null,
       }
     );
+  });
+
+  it('says what its cards say until its first publish, where that changes', () => {
+    const lede = 'Grief is not a problem. These practices make room for it.';
+    const hero = section('hero', { eyebrow: 'For the weight', body: '' });
+    const open = (over: Partial<OldPortalPage>, draws = true) =>
+      openPortalOf(stored({ oldPage: page([hero], over) }), draws);
+    // The line is the short one now, and the course's own words say who it is for.
+    const split = open({ lede });
+    expect(split.oldLine).toBe(lede);
+    expect(split.live).toMatchObject({
+      line: 'For the weight',
+      forYou: lede,
+      // The search result had them, for the page had none of its own.
+      searchWords: { line: lede },
+    });
+    // On today's page they are the line still.
+    expect(open({ lede }, false)).toMatchObject({
+      oldLine: null,
+      live: { line: lede, searchWords: { line: '' } },
+    });
+    // Words for the search are the creator's own, and stay.
+    const seo = { title: '', description: 'Room for grief.' };
+    expect(open({ lede, seo }).live?.searchWords.line).toBe('Room for grief.');
+    // Nobody has seen it: nothing changes for anybody.
+    const never = open({ lede, wasPublic: false });
+    expect(never.oldLine).toBeNull();
+    expect(never.draft?.searchWords.line).toBe('');
+    expect(openPortalOf(stored({ oldPage: null, draft }), true).oldLine).toBe(
+      null
+    );
+  });
+
+  it('has for the search no more than can be saved, in whole sentences or words', () => {
+    const line = (lede: string) =>
+      today(page([section('hero', { body: 'Its own.' })], { lede })).searchWords
+        .line;
+    const sentence = 'These are the words of one sentence, all of it. ';
+    expect(line(sentence.repeat(9))).toBe(sentence.repeat(6).trim());
+    const long = line('word '.repeat(90));
+    expect(long).toHaveLength(319);
+    expect(long.endsWith('word')).toBe(true);
+    expect(line('x'.repeat(400))).toHaveLength(320);
   });
 
   it('is copied as it is being written, with no price and new stages', () => {

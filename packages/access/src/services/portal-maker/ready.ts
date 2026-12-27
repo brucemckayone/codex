@@ -21,7 +21,7 @@ import {
   ValidationError,
 } from '@codex/service-errors';
 import type { PortalDoc, PortalNeed } from '@codex/shared-types';
-import { and, asc, eq, inArray, sql } from 'drizzle-orm';
+import { and, asc, eq, inArray, or, sql } from 'drizzle-orm';
 import { creatorCanBePaid } from '../course-payouts';
 import { holdPieces, piecesHeldBy } from '../portal-gates';
 import type { Tx } from '../portal-path';
@@ -74,7 +74,7 @@ export async function readyToPublish(
   const other = await otherPageOf(tx, portal, 'public');
   if (other)
     throw new ConflictError(
-      `“${other.title}” is public as well, and sells the same portal. Take that one down first.`
+      `“${other.title}” is public as well, and sells the same portal. Delete it, or unpublish it in the page builder, and then publish this one.`
     );
   await holdNamed(tx, organizationId, portal.id, doc);
 
@@ -194,6 +194,7 @@ async function isAllOurs(
   await stagesAreItsOwn(tx, portalId, stages);
   const owners = { portals: new Set<string>(), stages: new Set<string>() };
   const pages = new Set<string>();
+  const elsewhere = new Set<string>();
   for (const { key } of picturesOf(doc)) {
     const portal = OF_A_PORTAL.exec(key)?.[1];
     const stage = OF_A_STAGE.exec(key)?.[1];
@@ -201,7 +202,7 @@ async function isAllOurs(
     if (portal) owners.portals.add(portal);
     else if (stage) owners.stages.add(stage);
     else if (page) pages.add(page);
-    else throw notOurs(key);
+    else elsewhere.add(key);
   }
   for (const id of stages) owners.stages.delete(id);
 
@@ -231,6 +232,50 @@ async function isAllOurs(
   if (ofPortals.length !== owners.portals.size) throw notOurs('portal');
   if (ofPages.length !== pages.size) throw notOurs('page');
   if (ofStages.size !== owners.stages.size) throw notOurs('stage');
+  const shown = await shownInSpace(tx, organizationId, [...elsewhere]);
+  for (const key of elsewhere) if (!shown.has(key)) throw notOurs(key);
+}
+
+/**
+ * Of pictures that stand where no upload to a portal puts one, a piece's own for
+ * example: those that a portal of this space shows already, or did when it was
+ * deleted. It may go on, and so may its copy. Nobody can name another by hand.
+ */
+async function shownInSpace(
+  tx: Tx,
+  organizationId: string,
+  keys: readonly string[]
+): Promise<ReadonlySet<string | null>> {
+  if (keys.length === 0) return new Set();
+  const stills = [
+    courses.coverImageKey,
+    courses.heroImageKey,
+    courses.guidePictureKey,
+  ] as const;
+  const [cover, first, guide] = stills;
+  const ofPortals = await tx
+    .select({ cover, first, guide })
+    .from(courses)
+    .where(
+      and(
+        eq(courses.organizationId, organizationId),
+        or(...stills.map((still) => inArray(still, [...keys])))
+      )
+    );
+  const ofStages = await tx
+    .select({ picture: courseStages.pictureKey })
+    .from(courseStages)
+    .innerJoin(courses, eq(courses.id, courseStages.courseId))
+    .where(
+      and(
+        eq(courses.organizationId, organizationId),
+        inArray(courseStages.pictureKey, [...keys])
+      )
+    );
+  return new Set([
+    ...ofPortals.flatMap((portal) => Object.values(portal)),
+    ...ofStages.map(({ picture }) => picture),
+  ]);
 }
 
 /** Stages of the space's portals, also those that are only in a draft yet. */

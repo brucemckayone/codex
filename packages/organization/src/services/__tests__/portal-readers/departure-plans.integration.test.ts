@@ -3,15 +3,20 @@
  * theirs, on sale or not (Codex-xytfk). One taken off sale keeps its monthly
  * payers, on purpose, for as long as its creator is there.
  */
-import { courseSubscriptions, courses } from '@codex/database/schema';
-import { setupTestDatabase, teardownTestDatabase } from '@codex/test-utils';
+import { content, courseSubscriptions, courses } from '@codex/database/schema';
+import {
+  meanwhile,
+  setupTestDatabase,
+  type TestTx,
+  teardownTestDatabase,
+} from '@codex/test-utils';
 import {
   dropPlansOf,
   PORTALS,
   type PortalReadersWorld,
   portalReadersWorld,
 } from '@codex/test-utils/portal-readers-world';
-import { eq, inArray } from 'drizzle-orm';
+import { and, eq, inArray, isNull, sql } from 'drizzle-orm';
 import { afterAll, afterEach, beforeEach, expect, it } from 'vitest';
 import { withdrawCatalogueOnDeparture } from '../../catalogue-departure';
 import { countDepartureEffects } from '../../departure-preview';
@@ -65,6 +70,40 @@ it('ends the monthly plans of a course that is not on sale', async () => {
     (['takenDown', 'neverOut', 'deleted'] as const).map(world.portal).sort()
   );
   expect(left.courseIds).toHaveLength(3);
+});
+
+it('holds what they made in the order in which everybody does', async () => {
+  const pieces = await db
+    .select({ id: content.id })
+    .from(content)
+    .where(
+      and(
+        eq(content.organizationId, world.orgId),
+        eq(content.creatorId, world.person('creator')),
+        eq(content.status, 'published'),
+        isNull(content.deletedAt)
+      )
+    )
+    .orderBy(sql`ctid`);
+  // Two that stand the other way round in the table.
+  const at = pieces.findIndex(({ id }, i) => id > (pieces[i + 1]?.id ?? id));
+  const [high = '', low = ''] = [pieces[at]?.id, pieces[at + 1]?.id];
+  expect(low < high && low !== '').toBe(true);
+  const hold = (tx: TestTx, id: string) =>
+    tx
+      .select({ id: content.id })
+      .from(content)
+      .where(eq(content.id, id))
+      .for('no key update');
+  const left = await meanwhile(
+    db,
+    (tx) => hold(tx, low),
+    leave,
+    (tx) => hold(tx, high)
+  );
+  expect(left).toMatchObject({
+    contentIds: expect.arrayContaining([low, high]),
+  });
 });
 
 /** Every plan of the draft `neverOut` in one state. */

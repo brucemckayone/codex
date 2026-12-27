@@ -8,7 +8,7 @@ import {
 import { eq } from 'drizzle-orm';
 import { afterAll, afterEach, beforeEach, expect, it } from 'vitest';
 import { CourseJourneyService } from '../../course-journey-service';
-import { makerOn, meanwhile } from '../helpers/portal-maker';
+import { makerOn, meanwhile, PICTURES } from '../helpers/portal-maker';
 
 const db = setupTestDatabase();
 const maker = makerOn(db);
@@ -27,8 +27,7 @@ beforeEach(async () => {
 afterEach(() => world.clear());
 afterAll(teardownTestDatabase);
 
-const move = (id: string, slug: string) =>
-  maker.moveTo(world.orgId, id, me, slug);
+const move = (id: string, slug: string) => maker.moveTo(world.orgId, id, slug);
 const leadsTo = (slug: string) =>
   journey.getMovedAddress(world.orgId, slug, null);
 const answers = async (slug: string) =>
@@ -136,21 +135,56 @@ it('a second page that moves leaves the first one its old links', async () => {
   expect(await leadsTo(second)).toEqual({ slug: first });
 });
 
-it('moves a second page alone, which is a portal of its own then', async () => {
+it('moves a second page alone, which goes on showing what it did', async () => {
   const { id: copy } = await journey.duplicateJourneyPage(
     world.orgId,
     me,
     world.id('page live')
   );
+  const open = () => maker.open(world.orgId, copy, PICTURES);
+  const before = await open();
+  expect(before.oldPage?.stages.length).toBeGreaterThan(1);
   await move(copy, 'bone-deep');
+  // Not a portal of its own yet, which would be an empty one.
+  expect(await open()).toEqual({ ...before, slug: 'bone-deep' });
   const rows = await db
     .select({ id: courses.id, slug: courses.slug })
     .from(courses)
     .where(eq(courses.organizationId, world.orgId));
-  expect(rows).toContainEqual({ id: copy, slug: 'bone-deep' });
+  expect(rows.map(({ id }) => id)).not.toContain(copy);
   expect(rows).toContainEqual({
     id: world.portal('live'),
     slug: world.slug('portal-live'),
   });
   expect(await answers(world.slug('portal-live'))).toBe(true);
+});
+
+it('a second page that was public before addresses were kept leaves its old one', async () => {
+  const { id: copy, slug: old } = await journey.duplicateJourneyPage(
+    world.orgId,
+    me,
+    world.id('page live')
+  );
+  await db
+    .update(landingPages)
+    .set({ publishedAt: new Date() })
+    .where(eq(landingPages.id, copy));
+  expect(await leadsTo(old)).toBeNull();
+  await move(copy, 'bone-deep');
+  expect(await leadsTo(old)).toEqual({ slug: world.slug('portal-live') });
+});
+
+it('doesn’t move a second page that is public with the first', async () => {
+  const { id: copy } = await journey.duplicateJourneyPage(
+    world.orgId,
+    me,
+    world.id('page live')
+  );
+  await db
+    .update(landingPages)
+    .set({ status: 'published', publishedAt: new Date() })
+    .where(eq(landingPages.id, copy));
+  await expect(move(copy, 'bone-deep')).rejects.toMatchObject({
+    statusCode: 409,
+  });
 });

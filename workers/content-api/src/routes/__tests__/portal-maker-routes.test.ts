@@ -253,7 +253,7 @@ const ROUTES: [
     `/${PORTAL}/address`,
     '',
     () => ({ slug: 'bone-deep' }),
-    [SPACE, PORTAL, ME, 'bone-deep'],
+    [SPACE, PORTAL, 'bone-deep'],
     200,
   ],
   [

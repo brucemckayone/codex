@@ -55,6 +55,7 @@ import { revenueByCourse } from '../course-revenue';
 import { type InsightsPeriod, resolveInsightsWindow } from '../insights-window';
 import {
   freeAddress,
+  keepAddress,
   keepPublicAddresses,
   slugifyTitle,
   whoHasAddress,
@@ -62,10 +63,10 @@ import {
 import type { Tx } from '../portal-path';
 import { emptyDocument, pictureOf } from './document';
 import {
+  apartFromFirst,
   type DraftSave,
   discardDraft,
   holdDraft,
-  ownCourse,
   saveDraft,
   stagesAreItsOwn,
 } from './drafts';
@@ -468,12 +469,12 @@ export class PortalMakerService extends BaseService {
 
   /**
    * 13. Move it to another address, at once: an address is no part of a draft.
-   * Links to one that was public lead on from now on.
+   * Links to one that was public lead on from now on. A page that still shares
+   * the first one's course moves by itself, and goes on showing what it did.
    */
   async moveTo(
     organizationId: string,
     portalId: string,
-    userId: string,
     slug: string
   ): Promise<{ slug: string }> {
     try {
@@ -483,7 +484,7 @@ export class PortalMakerService extends BaseService {
         });
         const { page } = portal;
         if (page.slug === slug) return { slug };
-        await ownCourse(tx, organizationId, portal, userId);
+        if (!portal.own) await apartFromFirst(tx, portal);
         const holder = await whoHasAddress(tx, organizationId, slug, {
           pageId: page.id,
           courseId: portal.id,
@@ -498,6 +499,15 @@ export class PortalMakerService extends BaseService {
           .update(landingPages)
           .set({ slug })
           .where(eq(landingPages.id, page.id));
+        if (!portal.own) {
+          // Public once, before addresses were written down: a link to it leads
+          // to the first one, which sold it with this page.
+          if (page.publishedAt && portal.course)
+            await keepAddress(tx, organizationId, page.slug, portal.course.id, {
+              ifFree: true,
+            });
+          return { slug };
+        }
         // Before the addresses: today's builder, publishing a second page, has
         // the course already when it writes down this one's.
         await tx.update(courses).set({ slug }).where(eq(courses.id, portal.id));

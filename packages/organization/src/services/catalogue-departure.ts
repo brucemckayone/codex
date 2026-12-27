@@ -29,7 +29,7 @@ import {
   courses,
   landingPages,
 } from '@codex/database/schema';
-import { and, eq, exists, inArray, isNull, sql } from 'drizzle-orm';
+import { and, asc, eq, exists, inArray, isNull, sql } from 'drizzle-orm';
 
 type Tx = Parameters<Parameters<DatabaseClient['transaction']>[0]>[0];
 
@@ -45,17 +45,24 @@ export async function withdrawCatalogueOnDeparture(
   tx: Tx | DatabaseClient,
   params: { organizationId: string; creatorId: string; at: Date }
 ): Promise<WithdrawnCatalogue> {
+  // Held first, in the order in which everybody holds pieces: a portal of
+  // somebody else's may be taking two of them in at this moment.
+  const onSale = and(
+    eq(content.organizationId, params.organizationId),
+    eq(content.creatorId, params.creatorId),
+    eq(content.status, 'published'),
+    isNull(content.deletedAt)
+  );
+  await tx
+    .select({ id: content.id })
+    .from(content)
+    .where(onSale)
+    .orderBy(asc(content.id))
+    .for('no key update');
   const archivedContent = await tx
     .update(content)
     .set({ status: 'archived', offSaleAt: params.at, updatedAt: params.at })
-    .where(
-      and(
-        eq(content.organizationId, params.organizationId),
-        eq(content.creatorId, params.creatorId),
-        eq(content.status, 'published'),
-        isNull(content.deletedAt)
-      )
-    )
+    .where(onSale)
     .returning();
 
   const archivedCourses = await tx

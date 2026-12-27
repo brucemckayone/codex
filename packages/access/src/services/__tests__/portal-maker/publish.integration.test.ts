@@ -550,6 +550,49 @@ describe('what is published', () => {
     expect((await open(copy.id)).live?.firstPicture).toEqual(firstPicture);
   });
 
+  it('keeps a picture that no upload to a portal made, where it is shown already', async () => {
+    const of = (name: string) => `${me}/media-thumbnails/${name}`;
+    await db
+      .update(courses)
+      .set({
+        coverImageKey: of('cover'),
+        heroImageKey: of('first'),
+        guidePictureKey: of('guide'),
+      })
+      .where(eq(courses.id, live));
+    await db
+      .update(courseStages)
+      .set({ pictureKey: of('stage') })
+      .where(eq(courseStages.id, stage('one')));
+    const picture = (name: string) => ({ key: of(name), w: null, h: null });
+    const shown = {
+      cover: { ...picture('cover'), drawn: null },
+      firstPicture: picture('first'),
+      guide: { ...docOf().guide, picture: picture('guide') },
+    };
+    const stages = (id: string) => [
+      stageOf(id, [world.piece('paid')], { picture: picture('stage') }),
+    ];
+    const went = await put(plain({ ...shown, stages: stages(stage('one')) }));
+    expect(went.live).toMatchObject(shown);
+    // A copy of it names the same ones.
+    const copy = await maker.make(world.orgId, world.person('creator'), {
+      doc: plain({
+        ...shown,
+        stages: stages(crypto.randomUUID()),
+        price: { once: 4000, monthly: null, yearly: null, memberships: [] },
+      }),
+    });
+    const copied = await publish(copy.rev, copy.id);
+    expect(copied.live).toMatchObject(shown);
+    // None is let go of that isn't a portal's: the library uses it still.
+    recordForDraft.mockClear();
+    await put(plain());
+    expect(JSON.stringify(recordForDraft.mock.calls)).not.toContain(
+      'media-thumbnails'
+    );
+  });
+
   it('puts one that was off sale back on', async () => {
     await maker.sale(world.orgId, live, false);
     expect(await put(plain())).toMatchObject({ state: 'live' });
@@ -900,6 +943,11 @@ describe('what stands in the way', () => {
     const other = await anotherSpace();
     try {
       const picture = (key: string) => ({ key, w: null, h: null });
+      const theirs = `${other.portal}/media-thumbnails/one`;
+      await db
+        .update(courses)
+        .set({ coverImageKey: theirs })
+        .where(eq(courses.id, other.portal));
       const gone = (id: string) => ({ statusCode: 422, needs: [`gone:${id}`] });
       const failure = { statusCode: 400, needs: undefined };
       const at = '9x6-0f0f0f0f';
@@ -960,6 +1008,7 @@ describe('what stands in the way', () => {
           failure,
         ],
         [{ choices: { touch: { hand: picture('anything/at/all') } } }, failure],
+        [{ cover: { ...picture(theirs), drawn: null } }, failure],
       ];
       const before = { ...(await rows()), draft: null };
       for (const [over, refusal] of tries) {
@@ -1202,6 +1251,38 @@ describe('two people', () => {
     const mark = (await open(never)).liveRev;
     await save(docOf({ title: 'Named here' }), 0, never);
     expect((await open(never)).liveRev).toBe(mark);
+  });
+
+  it('made in today’s builder and never filled is published as it was opened', async () => {
+    const { id: page } = await journey.createJourney(
+      world.orgId,
+      world.person('creator'),
+      { title: 'New', pageType: 'course' }
+    );
+    const { id, liveRev } = await open(page);
+    const { rev } = await save(
+      plain({
+        stages: [stageOf(crypto.randomUUID(), [world.piece('paid')])],
+        price: { once: 4000, monthly: null, yearly: null, memberships: [] },
+      }),
+      0,
+      id
+    );
+    expect(await open(id)).toMatchObject({ liveRev, oldPage: null });
+    // Somebody fills it in today's builder all the same, and nothing shows it.
+    const other = crypto.randomUUID();
+    await db.insert(courseStages).values({
+      id: other,
+      courseId: id,
+      name: 'From the builder',
+      sortOrder: 0,
+    });
+    await expect(
+      maker.publish(world.orgId, id, me, { rev, liveRev })
+    ).rejects.toMatchObject({ statusCode: 412 });
+    await db.delete(courseStages).where(eq(courseStages.id, other));
+    await maker.publish(world.orgId, id, me, { rev, liveRev });
+    expect((await open(id)).state).toBe('live');
   });
 
   it('taken off sale since it was opened is told before it is put back on', async () => {
