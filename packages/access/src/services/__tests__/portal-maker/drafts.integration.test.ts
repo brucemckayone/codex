@@ -79,6 +79,15 @@ const putUp = (tx: TestTx, pageId: string) =>
     .set({ status: 'published', publishedAt: new Date() })
     .where(eq(landingPages.id, pageId));
 
+/** A save that has not ended yet, for `meanwhile`. */
+const halfSaved =
+  (id: string, rev: number, doc = docOf()) =>
+  async (tx: TestTx) => {
+    const portal = await holdPortal(tx, world.orgId, id);
+    if (!portal) throw new Error('no portal');
+    await saveDraft(tx, world.orgId, portal, me, { rev, doc, changes: 1 });
+  };
+
 describe('a new portal', () => {
   it('has its name and nothing else, and nobody can see it', async () => {
     const made = await make('Of bone & blood');
@@ -212,19 +221,18 @@ describe('a save', () => {
   it.each([
     ['the first', 0],
     ['a later', 1],
-  ])('of two at the same moment, %s save, one is kept', async (_, rev) => {
+  ])('of two at the same moment, %s save, the first is kept', async (_, rev) => {
     const id = world.portal('live');
     if (rev === 1) await save(id, 0);
-    const both = await Promise.allSettled([
-      save(id, rev, docOf({ line: 'A' })),
-      save(id, rev, docOf({ line: 'B' })),
-    ]);
-    const kept = both.findIndex(({ status }) => status === 'fulfilled');
-    const lost = both.find(({ status }) => status === 'rejected');
-    expect(lost).toMatchObject({ reason: { statusCode: 412 } });
+    const late = await meanwhile(
+      db,
+      halfSaved(id, rev, docOf({ line: 'A' })),
+      () => save(id, rev, docOf({ line: 'B' }))
+    );
+    expect(late).toMatchObject({ statusCode: 412, context: { rev: rev + 1 } });
     expect(await open(id)).toMatchObject({
       rev: rev + 1,
-      draft: { line: 'AB'[kept] },
+      draft: { line: 'A' },
     });
   });
 
@@ -492,15 +500,8 @@ describe('today’s builder, beside a draft', () => {
 
   it('waits for a first save, and is refused then', async () => {
     const second = await twoPages();
-    const published = await meanwhile(
-      db,
-      async (tx) => {
-        const portal = await holdPortal(tx, world.orgId, id());
-        if (!portal) throw new Error('no portal');
-        const first = { rev: 0, doc: docOf(), changes: 1 };
-        await saveDraft(tx, world.orgId, portal, me, first);
-      },
-      () => publish(second)
+    const published = await meanwhile(db, halfSaved(id(), 0), () =>
+      publish(second)
     );
     expect(published).toMatchObject({
       statusCode: 409,
