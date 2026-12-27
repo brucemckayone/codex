@@ -23,6 +23,7 @@ import {
   type AutosaveController,
   createAutosave,
 } from '$lib/page-builder/autosave.svelte';
+import { same } from './same';
 
 export type SendResult =
   | { ok: true; rev: number }
@@ -53,6 +54,11 @@ export interface DeskOptions<D> {
   rev: number;
   /** Save the whole draft, against the revision it was made from. */
   send(rev: number, doc: D): Promise<SendResult>;
+  /**
+   * What the server has now. Asked only when a save is refused after one that
+   * was never answered: it may have been kept.
+   */
+  read?(): Promise<KeptDraft<D> | null>;
   keep?: Keep<D>;
   /** From the last change to the save. */
   waitMs?: number;
@@ -144,7 +150,8 @@ export function createDesk<D extends object>(options: DeskOptions<D>): Desk<D> {
     keep?.setAside(doc);
   }
   if (kept && !mine) {
-    putAside(kept.doc);
+    // The server has these very words: only its answer never came.
+    if (!same(kept.doc, options.doc)) putAside(kept.doc);
     keep?.clear();
   }
 
@@ -158,6 +165,27 @@ export function createDesk<D extends object>(options: DeskOptions<D>): Desk<D> {
   let held = false;
 
   const copy = (): D => $state.snapshot(desk.doc) as D;
+
+  /** Sent since the last answer, and none came: the server may have any of them. */
+  let unanswered: { upTo: number; doc: D }[] = [];
+  const MOST_UNANSWERED = 50;
+  /**
+   * Whether what "somebody saved" is one of those, word for word. Then nobody
+   * has to choose between two alike. `unknown`: that could not be asked.
+   */
+  async function whoseIsIt({
+    did,
+    rev,
+  }: PortalChangedElsewhere): Promise<{ upTo: number } | 'theirs' | 'unknown'> {
+    if (did !== 'saved' || !unanswered.length || !options.read) return 'theirs';
+    try {
+      const there = await options.read();
+      if (there?.rev !== rev) return 'theirs';
+      return unanswered.find(({ doc }) => same(doc, there.doc)) ?? 'theirs';
+    } catch {
+      return 'unknown';
+    }
+  }
   const counts = () => {
     desk.undo = past.length;
     desk.redo = future.length;
@@ -167,29 +195,47 @@ export function createDesk<D extends object>(options: DeskOptions<D>): Desk<D> {
     isDirty: () => made !== sent,
     isPublished: () => false,
     debounceMs: options.waitMs ?? 1000,
-    save: async () => {
-      if (desk.stale) return { ok: false };
-      const upTo = made;
-      // What is thrown is no answer, and its words are the browser's: "Failed to
-      // fetch". That it isn't saved, and where the words are, is said already.
-      const result = await send(desk.rev, copy()).catch(() => ({
-        ok: false as const,
-        message: '',
-      }));
-      if (result.ok === false) {
-        if (!('stale' in result)) return { ok: false, message: result.message };
+    save,
+  });
+
+  async function save(): Promise<{ ok: boolean; message?: string }> {
+    if (desk.stale) return { ok: false };
+    const upTo = made;
+    const doc = copy();
+    // What is thrown is no answer, and its words are the browser's: "Failed to
+    // fetch". That it isn't saved, and where the words are, is said already.
+    const result = await send(desk.rev, doc).catch(() => ({
+      ok: false as const,
+      message: '',
+    }));
+    if (result.ok === false) {
+      if (!('stale' in result)) {
+        unanswered = [...unanswered, { upTo, doc }].slice(-MOST_UNANSWERED);
+        return { ok: false, message: result.message };
+      }
+      const whose = await whoseIsIt(result.stale);
+      if (whose === 'unknown') return { ok: false, message: '' };
+      if (whose === 'theirs') {
         desk.stale = result.stale;
         saving.cancel();
         return { ok: false };
       }
-      desk.rev = result.rev;
-      sent = upTo;
-      // Letters typed while it was on its way wait on, against the new revision.
-      if (made === sent) keep?.clear();
-      else keep?.write({ rev: desk.rev, doc: copy() });
-      return { ok: true };
-    },
-  });
+      has(result.stale.rev, whose.upTo);
+      // What was written since then is still to go.
+      return made === sent ? { ok: true } : save();
+    }
+    has(result.rev, upTo);
+    return { ok: true };
+  }
+  /** The server has what was made up to here, as this revision. */
+  function has(rev: number, upTo: number): void {
+    desk.rev = rev;
+    sent = upTo;
+    unanswered = [];
+    // Letters typed while it was on its way wait on, against the new revision.
+    if (made === sent) keep?.clear();
+    else keep?.write({ rev, doc: copy() });
+  }
 
   function changed(): void {
     made += 1;
@@ -230,6 +276,7 @@ export function createDesk<D extends object>(options: DeskOptions<D>): Desk<D> {
   function settle(rev: number): void {
     desk.rev = rev;
     desk.stale = null;
+    unanswered = [];
     box = null;
   }
 

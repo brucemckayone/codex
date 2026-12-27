@@ -478,6 +478,33 @@ describe('publishing', () => {
 });
 
 describe('changed somewhere else', () => {
+  it('is not by ourselves: a save whose answer was lost is known again', async () => {
+    const { portal, server } = start();
+    server.save.mockRejectedValueOnce(new TypeError('Failed to fetch'));
+    portal.desk.edit((doc) => {
+      doc.title = 'Mine';
+    });
+    await vi.advanceTimersByTimeAsync(1000);
+    const [there] = server.save.mock.calls[0] as unknown as [
+      { doc: OpenPortal['draft'] },
+    ];
+    server.read.mockResolvedValue(opened({ rev: 4, draft: there.doc }));
+    server.save.mockResolvedValueOnce({
+      ok: false,
+      stale: { rev: 4, did: 'saved', by: 'Me', at: '' },
+    } as never);
+    portal.desk.edit((doc) => {
+      doc.title = 'Mine still';
+    });
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(portal.desk.stale).toBeNull();
+    expect(server.save.mock.calls.at(-1)?.[0]).toMatchObject({
+      rev: 4,
+      doc: { title: 'Mine still' },
+    });
+    expect(portal.desk.unsent).toBe(false);
+  });
+
   const stale = { rev: 9, did: 'saved' as const, by: 'Ana', at: '' };
   async function clash() {
     const { portal, server } = start();

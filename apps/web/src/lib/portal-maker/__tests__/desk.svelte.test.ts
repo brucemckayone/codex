@@ -20,6 +20,7 @@ function setUp(
     aside?: Doc | null;
     answers?: SendResult[];
     rev?: number;
+    read?: () => Promise<KeptDraft<Doc> | null>;
   } = {}
 ) {
   let kept = o.kept ?? null;
@@ -35,6 +36,7 @@ function setUp(
     doc: structuredClone(DOC),
     rev,
     send,
+    read: o.read,
     keep: {
       read: () => kept,
       write: (k) => {
@@ -156,6 +158,105 @@ describe('a server that cannot be reached', () => {
     expect(desk.saving.errorMessage).toBe('');
     expect(kept()?.doc.title).toBe('Still');
     expect(desk.unsent).toBe(true);
+  });
+});
+
+describe('a save that arrived, and whose answer never came', () => {
+  const LOST = { ok: false as const, message: '' };
+  const stale = (over: object = {}) => ({
+    ok: false as const,
+    stale: { rev: 5, did: 'saved' as const, by: 'Me', at: '', ...over },
+  });
+  const there = (title: string, rev = 5) =>
+    vi.fn(async () => ({
+      rev,
+      // As the database gives it back: in another order.
+      doc: { stages: DOC.stages, title } as Doc,
+    }));
+  /** One is lost, more is written, and the next is refused. */
+  async function goOn(o: Parameters<typeof setUp>[0]) {
+    const all = setUp({ answers: [LOST, stale()], ...o });
+    type(all.desk, 'Salt');
+    await vi.advanceTimersByTimeAsync(WAIT);
+    all.desk.edit((d) => {
+      d.title = 'Salt water';
+    });
+    await vi.advanceTimersByTimeAsync(WAIT);
+    return all;
+  }
+
+  it('is taken for what it is: nobody is asked, and what came after goes on', async () => {
+    const read = there('Salt');
+    const { desk, sent, kept } = await goOn({
+      read,
+      answers: [LOST, stale(), { ok: true, rev: 6 }],
+    });
+    expect(read).toHaveBeenCalledTimes(1);
+    expect(sent.map(({ rev, doc }) => [rev, doc.title])).toEqual([
+      [4, 'Salt'],
+      [4, 'Salt water'],
+      [5, 'Salt water'],
+    ]);
+    expect([desk.stale, desk.rev, desk.unsent]).toEqual([null, 6, false]);
+    expect(desk.leftBehind).toBeNull();
+    expect(kept()).toBeNull();
+  });
+
+  it('is so for the same words sent again, with nothing more to send', async () => {
+    const { desk, sent } = setUp({
+      answers: [LOST, stale()],
+      read: there('Salt'),
+    });
+    type(desk, 'Salt');
+    await vi.advanceTimersByTimeAsync(WAIT);
+    expect(await desk.flush()).toMatchObject({ ok: true });
+    expect(sent).toHaveLength(2);
+    expect([desk.stale, desk.rev, desk.unsent]).toEqual([null, 5, false]);
+  });
+
+  it.each<[string, Parameters<typeof setUp>[0]]>([
+    ['other words', { read: there('Bone') }],
+    ['yet another save', { read: there('Salt', 7) }],
+    ['nothing any more', { read: async () => null }],
+    [
+      'a publish',
+      { read: there('Salt'), answers: [LOST, stale({ did: 'published' })] },
+    ],
+  ])('is somebody else’s when the server has %s', async (_, o) => {
+    const { desk, sent } = await goOn(o);
+    expect(desk.stale?.rev).toBe(5);
+    expect(sent).toHaveLength(2);
+    expect(desk.doc.title).toBe('Salt water');
+  });
+
+  it('is somebody else’s where every save was answered: nothing is read', async () => {
+    const read = there('Salt');
+    const { desk } = setUp({ answers: [stale()], read });
+    type(desk, 'Salt');
+    await vi.advanceTimersByTimeAsync(WAIT);
+    expect(desk.stale?.rev).toBe(5);
+    expect(read).not.toHaveBeenCalled();
+  });
+
+  it('is asked again when that could not be read either', async () => {
+    const read = there('Salt').mockRejectedValueOnce(new TypeError('no line'));
+    const { desk } = await goOn({
+      read,
+      answers: [LOST, stale(), stale(), { ok: true, rev: 6 }],
+    });
+    expect([desk.stale, desk.unsent]).toEqual([null, true]);
+    expect(desk.saving.status).toBe('error');
+    await desk.flush();
+    expect([desk.stale, desk.rev, desk.unsent]).toEqual([null, 6, false]);
+  });
+
+  it('is nothing left behind when its creator comes back', () => {
+    const old = setUp({
+      rev: 5,
+      kept: { rev: 4, doc: { stages: DOC.stages, title: DOC.title } },
+    });
+    expect(old.desk.leftBehind).toBeNull();
+    expect(old.kept()).toBeNull();
   });
 });
 

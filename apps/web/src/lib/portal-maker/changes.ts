@@ -8,25 +8,13 @@
 import type { PortalDoc } from '@codex/shared-types';
 import { answerOf, cardFor } from './page-cards';
 import type { MakerStep } from './row-words';
+import { same } from './same';
 
 export interface PortalChange {
   /** The step it was made on. */
   step: MakerStep;
   /** The field, or `stage:<id>:<what>`. */
   what: string;
-}
-
-/** The same, whatever order the database gives an object's names back in. */
-function same(a: unknown, b: unknown): boolean {
-  if (Object.is(a, b)) return true;
-  if (typeof a !== 'object' || typeof b !== 'object' || !a || !b) return false;
-  if (Array.isArray(a) !== Array.isArray(b)) return false;
-  const [x, y] = [a as Record<string, unknown>, b as Record<string, unknown>];
-  const names = Object.keys(x);
-  return (
-    names.length === Object.keys(y).length &&
-    names.every((name) => name in y && same(x[name], y[name]))
-  );
 }
 
 const sorted = (list: readonly string[]) => [...list].sort();

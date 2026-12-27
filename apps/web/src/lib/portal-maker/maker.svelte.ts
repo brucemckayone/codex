@@ -192,6 +192,10 @@ export function createMaker(
       if (answer.liveRev !== undefined) learn({ liveRev: answer.liveRev });
       return { ok: true, rev: answer.rev };
     },
+    async read() {
+      const there = await server.read();
+      return there?.draft ? { rev: there.rev, doc: there.draft } : null;
+    },
   });
 
   const onaddress = (key: string, address: string) => {
