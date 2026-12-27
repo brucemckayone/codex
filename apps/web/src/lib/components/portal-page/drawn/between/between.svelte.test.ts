@@ -63,8 +63,8 @@ let still = false;
 let top = 0;
 let [width, high]: readonly [number, number] = WINDOWS[0];
 let clock = 0;
-/** How tall the ways to pay are: as they are, and at each step closer. Or by how much smaller they are set. */
-let waysHigh: readonly number[] | ((size: number) => number) = [];
+/** How tall the ways to pay are: as they are (0), closer (1), with one explained (2); and by how much smaller they are set. */
+let waysHigh: (step: number, size: number) => number = () => 380;
 /** How tall what somebody said is: as it is, and at each step smaller. */
 let voiceHigh: readonly number[] = [];
 /** How many times the ways to pay were measured: once or more each time the page is read. */
@@ -94,11 +94,7 @@ function sizeOf(el: Element): readonly [number, number] {
   if (el.matches('.ways')) {
     read++;
     const size = Number(root()?.style.getPropertyValue('--tight') || 1);
-    const step = Number(root()?.dataset.tight ?? 0);
-    return share(
-      0.43,
-      typeof waysHigh === 'function' ? waysHigh(size) : waysHigh[step]
-    );
+    return share(0.43, waysHigh(Number(root()?.dataset.tight ?? 0), size));
   }
   if (el.matches('.voice')) {
     const fit = root()?.style.getPropertyValue('--fit') ?? '';
@@ -123,7 +119,7 @@ beforeEach(() => {
   still = false;
   top = 0;
   [width, high] = WINDOWS[0];
-  waysHigh = [380, 380, 380, 380];
+  waysHigh = () => 380;
   voiceHigh = [240, 240, 240];
   clock = 1000;
   Object.assign(paint, {
@@ -418,11 +414,37 @@ it('goes on from where it was when the portal is read again', () => {
 });
 
 it.each([
-  ['as they are', [600, 1, 1, 1], undefined, 1, 1],
-  ['closer', [900, 600, 1, 1], '1', 1, 1],
-  ['with one explained', [900, 800, 600, 1], '2', 1, 1],
-  ['smaller', [900, 800, 660, 600], '3', 0.86, 0.99],
-])('sets the ways to pay so that they fit: %s', (_, tall, tight, least, most) => {
+  ['as they are', () => 600, undefined, 1, 1],
+  ['closer', (step) => (step ? 600 : 900), '1', 1, 1],
+  // Here they are compared: each says what it is for as long as all of them fit.
+  [
+    'a little smaller',
+    (step, size) => (step ? 660 * size : 900),
+    '1',
+    0.86,
+    0.99,
+  ],
+  [
+    'with one explained',
+    (step, size) => (step < 2 ? 900 * size : 600),
+    '2',
+    1,
+    1,
+  ],
+  [
+    'and that smaller',
+    (step, size) => (step < 2 ? 900 : 660) * size,
+    '2',
+    0.86,
+    0.99,
+  ],
+] as [
+  string,
+  typeof waysHigh,
+  string | undefined,
+  number,
+  number,
+][])('sets the ways to pay so that they fit: %s', (_, tall, tight, least, most) => {
   waysHigh = tall;
   open(PORTALS.full);
   rest();
@@ -578,9 +600,19 @@ it('sets the words smaller where they do not fit', () => {
   expect(root()?.hasAttribute('data-run')).toBe(true);
 });
 
+it('explains only the chosen one before its letters are too small to be read', () => {
+  // They are 17 px here, and never set under 16 while each of them is explained.
+  vi.stubGlobal('getComputedStyle', () => ({ fontSize: '17px' }));
+  waysHigh = (step, size) => (step < 2 ? 700 * size : 600);
+  open(PORTALS.full);
+  rest();
+  expect(root()?.dataset.tight).toBe('2');
+  expect(root()?.style.getPropertyValue('--tight')).toBe('');
+});
+
 it('goes on until the ways to pay fit, for not all of them gets smaller', () => {
   // The button and the words under it keep their size.
-  waysHigh = (size) => 250 + 420 * size;
+  waysHigh = (_, size) => 250 + 420 * size;
   open(PORTALS.full);
   rest();
   expect(root()?.hasAttribute('data-run')).toBe(true);
@@ -592,7 +624,7 @@ it.each([
   ['the ways to pay', 240, 2e3],
 ])('is a page like any other where a text has no room at any size: %s', (_, voice, ways) => {
   voiceHigh = Array(3).fill(voice);
-  waysHigh = Array(4).fill(ways);
+  waysHigh = () => ways;
   open(PORTALS.full);
   rest();
   expect(root()?.hasAttribute('data-run')).toBe(false);

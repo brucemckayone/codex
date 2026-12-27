@@ -64,8 +64,9 @@ const STILL = 0.9;
 const SHORT = 480;
 /** Where the words do not fit they are set smaller, by so much at most. With less it is a page like any other too. */
 const FITS = [0.9, 0.8];
-/** And the ways to pay, which stand closer first. */
+/** And the ways to pay, which stand closer first. While each of them says what it is, its letters are never smaller than this, in pixels. */
 const LEAST_WAYS = 0.85;
+const READ = 16;
 /** Out of the way. */
 const AWAY = 'translate(-300vw, 0)';
 const ease = (t: number): number => smooth(0, 1, t);
@@ -372,18 +373,26 @@ function between(root: HTMLElement, of: BetweenOf, life: Life): Drawing {
       style.setProperty('--line', `${Math.floor(set.lineWide)}px`);
       set = read();
     }
-    // Nothing scrolls here, so the ways to pay have to fit: closer together, then only the chosen one explained, then smaller.
-    for (let tight = 1; set.waysOver > 1 && tight <= 2; tight++) {
-      root.dataset.tight = `${tight}`;
+    // Nothing scrolls here, so the ways to pay have to fit: closer together, then a little smaller, then only the chosen one explained, and then that smaller.
+    const closer = (step: string): void => {
+      if (set.waysOver <= 1) return;
+      root.dataset.tight = step;
+      style.removeProperty('--tight');
       set = read();
-    }
+    };
     // Not all of it gets smaller with the letters, so once is not always enough.
-    for (let size = 1; set.waysOver > 1 && size > LEAST_WAYS; ) {
-      size = Math.max(LEAST_WAYS, (0.995 * size) / set.waysOver);
-      root.dataset.tight = '3';
-      style.setProperty('--tight', `${size}`);
-      set = read();
-    }
+    const smaller = (least: number): void => {
+      for (let size = 1; set.waysOver > 1 && size > least; ) {
+        size = Math.max(least, (0.995 * size) / set.waysOver);
+        style.setProperty('--tight', `${size}`);
+        set = read();
+      }
+    };
+    // This is where they are compared: each says what it is for as long as they all fit.
+    closer('1');
+    smaller(Math.max(LEAST_WAYS, READ / sizeOf('ways')));
+    closer('2');
+    smaller(LEAST_WAYS);
     for (const fit of FITS) {
       if (set.over <= 1) break;
       style.setProperty('--fit', `${fit}`);

@@ -423,7 +423,7 @@
   &[data-tight] .do {
     margin-top: 0.75em;
   }
-  &:is([data-tight='2'], [data-tight='3'])
+  &[data-tight='2']
     .way:not(:has(:checked))
     .wk {
     position: absolute;
