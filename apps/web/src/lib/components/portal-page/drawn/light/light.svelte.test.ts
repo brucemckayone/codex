@@ -408,6 +408,22 @@ function widened(which: (el: Element) => boolean, wide: number) {
   };
 }
 
+it.each([
+  'closed',
+  'offSale',
+] as const)('keeps the dark clear of the words where the way in would be: %s', (state) => {
+  width = 390;
+  open(PORTALS[state]);
+  rest();
+  const before = last().sky.day;
+  if (page) unmount(page);
+  // A sentence that reaches further than any other word of the opening.
+  widened((el) => el.matches('.yet'), 900);
+  open(PORTALS[state]);
+  rest();
+  expect(last().sky.day).toBeGreaterThan(before + 100);
+});
+
 it('says it in its own place however long it is, light behind it or not', () => {
   width = 390;
   // Lines that reach far past the edge of the morning, wherever that is.

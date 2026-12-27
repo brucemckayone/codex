@@ -181,7 +181,7 @@ function light(
       return { ...own, day: Math.max(own.day, ...ends) };
     };
 
-    put(0, past(sky('open'), one('.open'), '.t, .line, .led, .also > *'));
+    put(0, past(sky('open'), one('.open'), '.t, .line, .led, .yet, .also > *'));
     const why = root.querySelector<HTMLElement>('.why');
     let first: First | null = null;
     if (why) {
