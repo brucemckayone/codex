@@ -172,7 +172,7 @@ import {
 import { settleFinishedPortals, unfinishPortals } from './portal-finished';
 import { ACCESS_FLAG_COLUMNS, gatePieces } from './portal-gates';
 import { draftStaysWithItsPage } from './portal-maker/drafts';
-import { visitorPortalOf } from './portal-maker/published';
+import { visitorPortalOf } from './portal-maker/visitor';
 import { onThePath, pageAnswers, portalsOffering } from './portal-path';
 import {
   type PortalPictureTarget,
@@ -984,7 +984,7 @@ export class CourseJourneyService extends BaseService {
       const [stages, testimonials, maker] = await Promise.all([
         this.loadPublicStages(courseRow.id, r2PublicUrlBase),
         this.loadTestimonials(courseRow.id),
-        visitorPortalOf(this.db, courseRow.id, r2PublicUrlBase),
+        visitorPortalOf(this.db, organizationId, courseRow.id, r2PublicUrlBase),
       ]);
 
       const practiceCount = stages.reduce(
@@ -1009,7 +1009,8 @@ export class CourseJourneyService extends BaseService {
           subjectId: pageRow.subjectId,
           brandOverrides:
             (pageRow.brandOverrides as BrandTokenOverrides) ?? null,
-          sections: (pageRow.sections as PageSection[]) ?? [],
+          // Its old page's, which are for its creator once it has another.
+          sections: maker ? [] : ((pageRow.sections as PageSection[]) ?? []),
           // The page's LOOK, fed to `SectionRenderer`'s `pageDesign` prop, where
           // `resolveDesign` resolves it per axis under each section's own
           // override. Spread-when-present rather than `?? undefined`: `design` is
@@ -1031,7 +1032,7 @@ export class CourseJourneyService extends BaseService {
           id: courseRow.id,
           slug: courseRow.slug,
           title: courseRow.title,
-          kicker: courseRow.kicker,
+          kicker: maker ? null : courseRow.kicker,
           lede: courseRow.lede,
           status: courseRow.status as PageStatus,
           // Off sale it has no price: nobody can pay it.
@@ -1068,7 +1069,7 @@ export class CourseJourneyService extends BaseService {
           filmsAttached: resolveFilmsAttached(courseRow, r2PublicUrlBase),
         },
         stages,
-        testimonials,
+        testimonials: maker ? [] : testimonials,
         // The SAME base every still on this envelope already resolved
         // against, echoed onto the envelope (contract amendment A3) so a
         // page-kit block can resolve its own `ImageRef`s without the web
@@ -1165,7 +1166,7 @@ export class CourseJourneyService extends BaseService {
       const [stages, testimonials, maker] = await Promise.all([
         this.loadPublicStages(courseRow.id, r2PublicUrlBase),
         this.loadTestimonials(courseRow.id),
-        visitorPortalOf(this.db, courseRow.id, r2PublicUrlBase),
+        visitorPortalOf(this.db, organizationId, courseRow.id, r2PublicUrlBase),
       ]);
 
       const practiceCount = stages.reduce(
@@ -1187,7 +1188,8 @@ export class CourseJourneyService extends BaseService {
           subjectId: pageRow.subjectId,
           brandOverrides:
             (pageRow.brandOverrides as BrandTokenOverrides) ?? null,
-          sections: (pageRow.sections as PageSection[]) ?? [],
+          // Its old page's, which are for its creator once it has another.
+          sections: maker ? [] : ((pageRow.sections as PageSection[]) ?? []),
           // The page's LOOK, fed to `SectionRenderer`'s `pageDesign` prop, where
           // `resolveDesign` resolves it per axis under each section's own
           // override. Spread-when-present rather than `?? undefined`: `design` is
@@ -1209,7 +1211,7 @@ export class CourseJourneyService extends BaseService {
           id: courseRow.id,
           slug: courseRow.slug,
           title: courseRow.title,
-          kicker: courseRow.kicker,
+          kicker: maker ? null : courseRow.kicker,
           lede: courseRow.lede,
           status: courseRow.status as PageStatus,
           priceCents: courseRow.priceCents,
@@ -1236,7 +1238,7 @@ export class CourseJourneyService extends BaseService {
           filmsAttached: resolveFilmsAttached(courseRow, r2PublicUrlBase),
         },
         stages,
-        testimonials,
+        testimonials: maker ? [] : testimonials,
         mediaBaseUrl: r2PublicUrlBase ?? null,
       };
     } catch (error) {

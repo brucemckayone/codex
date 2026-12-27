@@ -464,8 +464,9 @@ export interface PortalInUse {
 }
 
 /**
- * A portal published from the maker, as its visitors' page is given it. Never
- * its old words: those are for its creator. Its path, its price and its films
+ * A portal published from the maker, as its visitors' page is given it: without
+ * its old words, a part that was left off, or an answer of a page that isn't
+ * used. `off` still says which parts are left off, for they are empty. Its path, its price and its films
  * come with the page's own reads, which say what a visitor may know of them.
  */
 export interface VisitorPortal {

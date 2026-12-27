@@ -4,13 +4,16 @@
  * the letter, and a publish that failed has to have changed nothing.
  */
 import {
+  brandingSettings,
   content,
   courseStages,
   courses,
+  courseTestimonials,
   courseTierAccess,
   landingPages,
   mediaItems,
   organizations,
+  platformSettings,
   portalAddresses,
   portalDrafts,
   stagePractices,
@@ -40,6 +43,7 @@ import { PortalNotPublishedError } from '../../../errors';
 import { CourseJourneyService } from '../../course-journey-service';
 import { onOfferOrKeptBy } from '../../kept-practices';
 import type { PlanPrices } from '../../portal-maker/plans';
+import { asSeen } from '../../portal-maker/visitor';
 import {
   canBePaid,
   docOf,
@@ -293,28 +297,101 @@ describe('what is published', () => {
     expect(await open()).toEqual({ ...went, notice: undefined });
   });
 
-  it('is given to visitors without what is for its creator', async () => {
-    const page = () =>
-      journey.getCoursePage(world.orgId, world.slug('portal-live'), PICTURES);
-    expect(await page()).not.toHaveProperty('maker');
+  it('is given to visitors without what is for its creator, or left off', async () => {
+    await db
+      .update(landingPages)
+      .set({
+        sections: [
+          { id: 'a', type: 'text', props: { body: 'Of its old page' } },
+        ] as never,
+      })
+      .where(eq(landingPages.id, world.id('page live')));
+    await db.insert(courseTestimonials).values({
+      courseId: live,
+      quote: 'An old voice',
+      authorName: 'O',
+      sortOrder: 0,
+    });
+    await db
+      .update(courses)
+      .set({ kicker: 'An old label' })
+      .where(eq(courses.id, live));
+    const pages = () =>
+      Promise.all([
+        journey.getCoursePage(world.orgId, world.slug('portal-live'), PICTURES),
+        journey.getCoursePagePreview(
+          world.orgId,
+          world.slug('portal-live'),
+          PICTURES
+        ),
+      ]);
+    for (const page of await pages()) {
+      expect(page).not.toHaveProperty('maker');
+      expect(JSON.stringify(page)).toContain('Of its old page');
+    }
     const doc = full();
     await put(doc);
-    const seen = await page();
-    const { oldWords: _, stages: _s, price: _p, film: _f, ...rest } = doc;
-    expect(seen?.maker?.doc).toEqual(rest);
-    expect(seen?.maker?.pictures).toMatchObject({
-      [`courses/${live}/cover/1200x800-0f0f0f0f`]: `${PICTURES}/courses/${live}/cover/1200x800-0f0f0f0f/md.webp`,
+    // Written since, and not published: nobody's but its makers'.
+    await save(plain({ line: 'Still being written' }), (await open()).rev);
+    for (const seen of await pages()) {
+      expect(seen?.maker?.doc).toEqual(asSeen(doc, false));
+      expect(seen?.maker?.pictures).toMatchObject({
+        [`courses/${live}/cover/1200x800-0f0f0f0f`]: `${PICTURES}/courses/${live}/cover/1200x800-0f0f0f0f/md.webp`,
+      });
+      const all = JSON.stringify(seen);
+      for (const word of [
+        'Come in',
+        'It held.',
+        'Of its old page',
+        'An old voice',
+        'An old label',
+        'Still being written',
+        'images/',
+        me,
+      ])
+        expect(all, word).not.toContain(word);
+      expect(seen?.course).toMatchObject({
+        title: 'Bone deeper',
+        lede: 'Ten nights by the river',
+      });
+      expect(seen?.page.seo).toMatchObject({ title: 'Bone' });
+      expect(seen?.stages.map(({ name }) => name)).toEqual([
+        'Second first',
+        'First',
+      ]);
+    }
+  });
+
+  it('is given as the page of a space that draws its own shows it', async () => {
+    await db
+      .update(organizations)
+      .set({ slug: 'of-blood-and-bones' })
+      .where(eq(organizations.id, world.orgId));
+    await db.insert(platformSettings).values({ organizationId: world.orgId });
+    await db.insert(brandingSettings).values({
+      organizationId: world.orgId,
+      tokenOverrides: JSON.stringify({ 'org-look': 'drawn' }),
     });
-    expect(JSON.stringify(seen)).not.toContain('Come in');
-    expect(seen?.course).toMatchObject({
-      title: 'Bone deeper',
-      lede: 'Ten nights by the river',
-    });
-    expect(seen?.page.seo).toMatchObject({ title: 'Bone' });
-    expect(seen?.stages.map(({ name }) => name)).toEqual([
-      'Second first',
-      'First',
-    ]);
+    await put(full());
+    const seen = await journey.getCoursePage(
+      world.orgId,
+      world.slug('portal-live'),
+      PICTURES
+    );
+    expect(Object.keys(seen?.maker?.doc.choices ?? {})).toEqual(['touch']);
+    expect(JSON.stringify(seen)).not.toContain('I began by the sea.');
+  });
+
+  it('serves no reel that its creator switched off', async () => {
+    const reel = world.id('media paid');
+    const served = async (choices: PortalDoc['choices']) => {
+      await put(plain({ choices }));
+      return (await rows()).course[0]?.previewVideoMediaId;
+    };
+    expect(await served({ today: { reel } })).toBe(reel);
+    expect(await served({ today: { reel, reelOn: false } })).toBeNull();
+    // It is kept for when it is switched on again.
+    expect((await open()).live?.choices.today?.reel).toBe(reel);
   });
 
   it('is there for whatever still finds a portal by its old page', async () => {

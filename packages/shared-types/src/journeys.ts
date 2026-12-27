@@ -1659,8 +1659,9 @@ export interface JourneyCoursePage {
    */
   offSale?: true;
   /**
-   * What its page is drawn from once it was published from the portal maker:
-   * then `page.sections` is only what its old page said. Left out until then.
+   * What its page is drawn from once it was published from the portal maker. Then
+   * `page.sections`, `testimonials` and the course's `kicker`, its old page's,
+   * are empty. Left out until then.
    */
   maker?: VisitorPortal;
   /**

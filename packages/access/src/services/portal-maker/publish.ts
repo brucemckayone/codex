@@ -205,7 +205,8 @@ async function writeCourse(
 ): Promise<void> {
   const { guide, today = {} } = { guide: doc.guide, today: doc.choices.today };
   const { picture, ...said } = guide;
-  const reel = today.reel;
+  // Left off its page, it is served to nobody.
+  const reel = today.reelOn === false ? null : today.reel;
   const story = typeof today.story === 'string' ? today.story : '';
   await tx
     .update(courses)

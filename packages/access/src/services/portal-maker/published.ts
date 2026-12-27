@@ -4,11 +4,10 @@
  */
 import type { DatabaseClient } from '@codex/database';
 import { courses } from '@codex/database/schema';
-import type { PortalDoc, VisitorPortal } from '@codex/shared-types';
+import type { PortalDoc } from '@codex/shared-types';
 import { eq } from 'drizzle-orm';
 import type { Tx } from '../portal-path';
 import { emptyDocument, pictureOf } from './document';
-import { addressesOf } from './pictures';
 import { storedCourses } from './stored';
 
 const PUBLISHED = {
@@ -25,8 +24,8 @@ const PUBLISHED = {
   introVideoMediaId: courses.introVideoMediaId,
 };
 
-/** Its document without the path and the price; null when it never was. */
-async function wordsOf(
+/** Null when it never was. */
+export async function publishedOf(
   db: DatabaseClient | Tx,
   courseId: string
 ): Promise<PortalDoc | null> {
@@ -49,29 +48,6 @@ async function wordsOf(
     film: row.introVideoMediaId,
     searchWords: row.searchWords ?? { title: '', line: '' },
     oldWords: row.oldPageWords ?? [],
+    ...(await storedCourses(db, [courseId])).get(courseId),
   };
-}
-
-export async function publishedOf(
-  db: DatabaseClient | Tx,
-  courseId: string
-): Promise<PortalDoc | null> {
-  const doc = await wordsOf(db, courseId);
-  if (!doc) return null;
-  const has = (await storedCourses(db, [courseId])).get(courseId);
-  return { ...doc, ...has };
-}
-
-/** For its visitors: null while their page is still today's. */
-export async function visitorPortalOf(
-  db: DatabaseClient,
-  courseId: string,
-  pictureBase: string | undefined
-): Promise<VisitorPortal | null> {
-  const doc = await wordsOf(db, courseId);
-  if (!doc) return null;
-  // The page is given its path, its price and its films by other reads, which
-  // say what a visitor may know of them.
-  const { oldWords: _, stages: _s, price: _p, film: _f, ...rest } = doc;
-  return { doc: rest, pictures: addressesOf([doc], pictureBase) };
 }
