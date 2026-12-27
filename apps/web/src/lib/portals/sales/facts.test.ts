@@ -117,8 +117,16 @@ describe('what happens after paying', () => {
       expect(afterPaying(doc(), id).at(-1)).toContain('it closes when');
   });
 
-  it('promises no practice when there is none', () => {
-    expect(afterPaying(doc({ stages: [] }), 'once')).toHaveLength(2);
+  it('promises no stage and no practice before there are any', () => {
+    expect(afterPaying(doc({ stages: [] }), 'once')).toEqual([
+      'It stays open to you, with no end date.',
+    ]);
+    const [first] = doc().stages;
+    const empty = { ...first, practices: [] };
+    expect(afterPaying(doc({ stages: [empty] }), 'once')).toEqual([
+      'You land inside, with every stage open.',
+      'It stays open to you, with no end date.',
+    ]);
   });
 });
 
