@@ -17,6 +17,7 @@
  *   7. deactivatePlan withdraws the offer, KEEPS the row, and is idempotent.
  */
 
+import { portalLock } from '@codex/database';
 import {
   courseSubscriptionPlans,
   courseSubscriptions,
@@ -39,6 +40,7 @@ import {
   createTestOfferCache,
   createUniqueSlug,
   type Database,
+  meanwhile,
   seedTestUsers,
   setupTestDatabase,
   takeFirst,
@@ -786,6 +788,109 @@ describe('CourseSubscriptionService plan management (Codex-2pryk.2.4.1)', () => 
   // create quietly returns the plan the first attempt made. The keys are the
   // course, its plan generation and the UTC hour; clean-up never archives a
   // Product a live plan uses.
+  describe('a portal that was published from the portal maker', () => {
+    const prices = { priceMonthly: 500, priceAnnual: 5000 };
+    /** What a publish from the maker leaves on the course. */
+    const nowTheMakers = (on: Pick<Database, 'update'>, courseId: string) =>
+      on
+        .update(courses)
+        .set({ words: {} as typeof courses.$inferInsert.words })
+        .where(eq(courses.id, courseId));
+    const asked = () => [
+      ...spies.products.create.mock.calls,
+      ...spies.products.update.mock.calls,
+      ...spies.prices.create.mock.calls,
+      ...spies.prices.update.mock.calls,
+    ];
+
+    it('is refused a plan, a new price and a withdrawal, and Stripe is asked nothing', async () => {
+      const without = await newCourse();
+      const withOne = await newCourse();
+      await service.upsertPlan(orgId, withOne, prices);
+      const before = await planRows(withOne);
+      await nowTheMakers(db, without);
+      await nowTheMakers(db, withOne);
+      vi.clearAllMocks();
+
+      for (const write of [
+        () => service.upsertPlan(orgId, without, prices),
+        () =>
+          service.upsertPlan(orgId, withOne, { ...prices, priceMonthly: 600 }),
+        () => service.deactivatePlan(orgId, withOne),
+      ])
+        await expect(write()).rejects.toMatchObject({
+          code: 'PORTAL_IN_MAKER',
+          statusCode: 409,
+        });
+      expect(asked()).toEqual([]);
+      expect(await planRows(without)).toEqual([]);
+      expect(await planRows(withOne)).toEqual(before);
+    });
+
+    it('is not found in another space, as any other', async () => {
+      await nowTheMakers(db, foreignCourseId);
+      try {
+        await expect(
+          service.upsertPlan(orgId, foreignCourseId, prices)
+        ).rejects.toBeInstanceOf(NotFoundError);
+      } finally {
+        await db
+          .update(courses)
+          .set({ words: null })
+          .where(eq(courses.id, foreignCourseId));
+      }
+    });
+
+    it('published while Stripe answers: the plan is not written, and what was made there is put away', async () => {
+      const fresh = await newCourse();
+      const sold = await newCourse();
+      await service.upsertPlan(orgId, sold, prices);
+      const [before] = await planRows(sold);
+      for (const [courseId, write] of [
+        [fresh, () => service.upsertPlan(orgId, fresh, prices)],
+        [
+          sold,
+          () =>
+            service.upsertPlan(orgId, sold, { ...prices, priceMonthly: 600 }),
+        ],
+      ] as const) {
+        vi.clearAllMocks();
+        spies.prices.create.mockImplementationOnce(async () => {
+          await nowTheMakers(db, courseId);
+          return { id: `price_late_${courseId}` };
+        });
+        await expect(write()).rejects.toMatchObject({
+          code: 'PORTAL_IN_MAKER',
+        });
+      }
+      expect(await planRows(fresh)).toEqual([]);
+      expect(await planRows(sold)).toEqual([before]);
+      expect(spies.prices.update).toHaveBeenCalledWith(
+        `price_late_${sold}`,
+        expect.objectContaining({ active: false })
+      );
+      expect(spies.prices.update).toHaveBeenCalledWith(
+        before?.stripePriceMonthlyId,
+        expect.objectContaining({ active: true })
+      );
+    });
+
+    it('waits for a publish that is under way, and is refused then', async () => {
+      const courseId = await newCourse();
+      await service.upsertPlan(orgId, courseId, prices);
+      const withdrawn = await meanwhile(
+        db,
+        async (tx) => {
+          await tx.execute(portalLock(courseId));
+          await nowTheMakers(tx, courseId);
+        },
+        () => service.deactivatePlan(orgId, courseId)
+      );
+      expect(withdrawn).toMatchObject({ code: 'PORTAL_IN_MAKER' });
+      expect((await planRows(courseId))[0]?.isActive).toBe(true);
+    });
+  });
+
   describe('10. a repeated create', () => {
     // Mid-hour, so no test's keys straddle an hour by accident. Only Date is
     // faked: the database driver's timers stay real.

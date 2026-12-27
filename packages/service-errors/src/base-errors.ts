@@ -5,6 +5,8 @@
  * These provide consistent error handling with HTTP status codes and context.
  */
 
+import { ERROR_CODES } from '@codex/constants';
+
 // V8-specific Error extension (Node.js, Cloudflare Workers)
 interface ErrorConstructorWithStackTrace {
   // biome-ignore lint/complexity/noBannedTypes: Error.captureStackTrace API requires Function type
@@ -143,6 +145,22 @@ export class ConflictError extends ServiceError {
     options?: ErrorOptions
   ) {
     super(message, 'CONFLICT', 409, context, options);
+  }
+}
+
+/**
+ * Today's builder was asked to change a portal that was published from the
+ * portal maker (409). Here because two packages refuse it: the prices are
+ * written in `@codex/subscription`, and all the rest in `@codex/access`.
+ */
+export class PortalInMakerError extends ServiceError {
+  constructor(portalId: string) {
+    super(
+      'This portal is edited in the portal maker now. Open it there to change it.',
+      ERROR_CODES.PORTAL_IN_MAKER,
+      409,
+      { portalId }
+    );
   }
 }
 

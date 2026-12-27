@@ -5,7 +5,10 @@
  * `@codex/subscription` and all the rest in `@codex/access`.
  */
 import { and, eq, isNotNull, type SQL, sql } from 'drizzle-orm';
+import type { DatabaseClient } from '../client';
 import { courses } from '../schema/journeys';
+
+type Reader = Pick<DatabaseClient, 'select'>;
 
 /**
  * Hold a portal's writing until the transaction ends. A lock with a name, for
@@ -15,10 +18,39 @@ import { courses } from '../schema/journeys';
 export const portalLock = (courseId: string): SQL =>
   sql`SELECT pg_advisory_xact_lock(hashtext(${`portal-draft:${courseId}`}))`;
 
-/** It was published from the maker, which alone writes it from then on. */
-export const isTheMakers = (courseId: string) =>
-  and(eq(courses.id, courseId), isNotNull(courses.words)) as SQL;
+/**
+ * It was published from the maker, which alone writes it from then on. Asked
+ * within the space, so nobody learns that another space's portal is there.
+ */
+export async function isTheMakers(
+  db: Reader,
+  organizationId: string,
+  courseId: string
+): Promise<boolean> {
+  const [course] = await db
+    .select({ id: courses.id })
+    .from(courses)
+    .where(
+      and(
+        eq(courses.id, courseId),
+        eq(courses.organizationId, organizationId),
+        isNotNull(courses.words)
+      )
+    )
+    .limit(1);
+  return course !== undefined;
+}
 
-/** What today's builder answers then, wherever it was asked. */
-export const IN_THE_MAKER =
-  'This portal is edited in the portal maker now. Open it there to change it.';
+/**
+ * For today's builder, at the start of a write: wait for a publish that is under
+ * way, and then ask. A write that also holds the page's row takes that first, as
+ * a publish does.
+ */
+export async function isTheMakersNow(
+  tx: Reader & Pick<DatabaseClient, 'execute'>,
+  organizationId: string,
+  courseId: string
+): Promise<boolean> {
+  await tx.execute(portalLock(courseId));
+  return isTheMakers(tx, organizationId, courseId);
+}

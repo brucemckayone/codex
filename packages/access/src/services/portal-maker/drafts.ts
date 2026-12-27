@@ -3,7 +3,12 @@
  * typing. Every save names the number the last answer gave. When another tab,
  * or somebody else, has saved since, it is refused and told who and when.
  */
-import { type DatabaseClient, portalLock } from '@codex/database';
+import {
+  type DatabaseClient,
+  isTheMakers,
+  isTheMakersNow,
+  portalLock,
+} from '@codex/database';
 import {
   courseStages,
   courses,
@@ -14,6 +19,7 @@ import {
 import type { DraftPicture } from '@codex/image-processing';
 import {
   ConflictError,
+  PortalInMakerError,
   PreconditionFailedError,
   ValidationError,
 } from '@codex/service-errors';
@@ -232,6 +238,33 @@ async function stillItsPage(
 
 export const lockDraft = (tx: Tx, courseId: string) =>
   tx.execute(portalLock(courseId));
+
+/**
+ * For today's builder, before it writes anything of a portal, in the write's own
+ * transaction. One that was published from the maker is written there alone: the
+ * builder knows nothing of what the maker keeps, and would put back what is old.
+ *
+ * @param courseId - Null for a page that sells no portal: nothing to ask.
+ * @throws {PortalInMakerError}
+ */
+export async function builderWrites(
+  tx: Tx,
+  organizationId: string,
+  courseId: string | null
+): Promise<void> {
+  if (courseId && (await isTheMakersNow(tx, organizationId, courseId)))
+    throw new PortalInMakerError(courseId);
+}
+
+/** The same, before an upload is stored: a refused one leaves no file behind. */
+export async function builderUploads(
+  db: DatabaseClient,
+  organizationId: string,
+  courseId: string
+): Promise<void> {
+  if (await isTheMakers(db, organizationId, courseId))
+    throw new PortalInMakerError(courseId);
+}
 
 /**
  * For today's builder, round a write that can make another page the portal of
