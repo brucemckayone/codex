@@ -75,7 +75,6 @@ describe('publishing', () => {
       first: false,
       back: false,
       changes: 2,
-      notice: null,
     });
     expect([work.busy, work.trouble]).toEqual([null, null]);
     // The way back is still there: it makes a new draft.
@@ -85,14 +84,13 @@ describe('publishing', () => {
   it('knows a first time, and one that puts it back on sale', async () => {
     const publish = async () => ({
       ok: true as const,
-      portal: { ...open(), notice: { people: 3, from: '2027-01-27' } },
+      portal: { ...open(), notice: null },
     });
     const first = setUp({ publish }, { state: 'draft', changes: 0 });
     await first.work.publish();
     expect(first.work.published).toMatchObject({
       first: true,
       back: false,
-      notice: { people: 3 },
     });
     desk.dispose();
     const off = setUp({ publish }, { state: 'off' });

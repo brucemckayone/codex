@@ -2,6 +2,7 @@
 import type {
   OpenPortal,
   PortalDoc,
+  PortalNeed,
   PortalPieceNamed,
 } from '@codex/shared-types';
 import { describe, expect, it } from 'vitest';
@@ -44,8 +45,14 @@ describe('what stands in the way', () => {
   const around = {
     pieces: { a: piece('Breath') },
     memberships: [],
-    live: null,
+    plan: {
+      now: { monthly: null, yearly: null },
+      last: null,
+      payers: { monthly: 0, yearly: 0 },
+      ready: true,
+    },
     payoutsOf: { you: true as const },
+    spacePayoutsOf: { you: true as const },
   };
 
   it('is said with where it is put right', () => {
@@ -64,17 +71,27 @@ describe('what stands in the way', () => {
   it('of a monthly price that can’t be changed yet: says the one people pay, and puts it back', () => {
     const price = { once: 4900, monthly: 1900, yearly: 19000, memberships: [] };
     const draft = doc({ price: { ...price } });
-    const live = doc({ price: { ...price, monthly: 1200, yearly: 12000 } });
-    const changed = missingOf('plan', draft, { ...around, live });
-    expect(changed.text).toBe(
-      'The monthly price can’t be changed from here yet. It is £12 a month and £120 a year now.'
-    );
+    const now = { monthly: 1200, yearly: 12000 };
+    const payers = { monthly: 3, yearly: 0 };
+    const changed = missingOf('plan', draft, {
+      ...around,
+      plan: { ...around.plan, now, payers },
+    });
+    expect(changed).toMatchObject({
+      key: 'plan',
+      text: '3 people pay £12 a month. While they do, that price can’t be changed.',
+      act: 'Put it back',
+      step: 'price',
+    });
     changed.mend?.(draft);
     expect(draft.price).toEqual({ ...price, monthly: 1200, yearly: 12000 });
-    const fresh = missingOf('plan', draft, around);
+    const fresh = missingOf('plan', draft, {
+      ...around,
+      plan: { ...around.plan, ready: false },
+    });
     expect(fresh).toMatchObject({
       text: 'It can’t be sold by the month from here yet.',
-      act: 'Take it off',
+      act: 'Take that price off',
     });
     fresh.mend?.(draft);
     expect(draft.price).toEqual({ ...price, monthly: null, yearly: null });
@@ -130,7 +147,85 @@ describe('what stands in the way', () => {
   });
 });
 
+describe('what no price puts right', () => {
+  const around = {
+    pieces: {},
+    memberships: [],
+    plan: {
+      now: { monthly: null, yearly: null },
+      last: null,
+      payers: { monthly: 0, yearly: 0 },
+      ready: true,
+    },
+    payoutsOf: { you: true as const },
+    spacePayoutsOf: { you: true as const },
+  };
+
+  it('is somebody at the checkout: it says when to try again', () => {
+    expect(missingOf('plan_checkout', doc(), around)).toEqual({
+      key: 'plan_checkout',
+      text: 'Somebody is at the checkout with the old price right now. Try again in an hour. If it happens again, publish it without a monthly price, and set the new one an hour later.',
+    });
+  });
+
+  it('is a maker who isn’t on the team: by name where there is one, with nothing to press', () => {
+    const said = (payoutsOf: OpenPortal['payoutsOf']) =>
+      missingOf('maker_left', doc(), { ...around, payoutsOf });
+    expect(said({ you: false, name: 'Ana' })).toEqual({
+      key: 'maker_left',
+      text: 'Ana made this portal and isn’t on this space’s team any more. What people pay would go to Ana, so it can’t be put on sale.',
+    });
+    expect(said({ you: false, name: null }).text).toBe(
+      'Whoever made this portal isn’t on this space’s team any more. What people pay would go to them, so it can’t be put on sale.'
+    );
+  });
+
+  it('is the space’s payouts: its owner sets them up, anybody else takes the price off', () => {
+    const said = (spacePayoutsOf: OpenPortal['spacePayoutsOf']) =>
+      missingOf('payouts_space', doc(), { ...around, spacePayoutsOf });
+    expect(said({ you: true })).toEqual({
+      key: 'payouts_space',
+      text: 'The space’s payouts aren’t set up. A monthly or yearly price needs them.',
+      step: 'price',
+      act: 'Set them up',
+    });
+    const theirs = said({ you: false, name: 'Bo' });
+    expect(theirs).toMatchObject({
+      text: 'Bo owns this space, and its payouts aren’t set up. A monthly or yearly price needs them. Only Bo can set them up.',
+      act: 'Take that price off',
+    });
+    const priced = doc({
+      price: { once: 4900, monthly: 900, yearly: 9000, memberships: ['t'] },
+    });
+    theirs.mend?.(priced);
+    expect(priced.price).toEqual({
+      once: 4900,
+      monthly: null,
+      yearly: null,
+      memberships: ['t'],
+    });
+    expect(said({ you: false, name: null }).text).toBe(
+      'The owner of this space hasn’t set up its payouts. A monthly or yearly price needs them. Only they can set them up.'
+    );
+  });
+});
+
 describe('what is there already', () => {
+  it('ticks no price that is held, and no payouts beside others that are missing', () => {
+    const portal = doc({
+      price: { once: 4900, monthly: 900, yearly: 9000, memberships: [] },
+    });
+    const [PRICES, PAYOUTS] = ['Its prices are right', 'Payouts are set up'];
+    const ticks = (need: PortalNeed) => {
+      const said = hasAlready([need], portal);
+      return [said.includes(PRICES), said.includes(PAYOUTS)];
+    };
+    expect(ticks('name')).toEqual([true, true]);
+    expect(ticks('plan')).toEqual([false, true]);
+    expect(ticks('payouts_space')).toEqual([true, false]);
+    expect(ticks('maker_left')).toEqual([true, false]);
+  });
+
   it('is ticked, and says nothing of prices where there are none', () => {
     expect(hasAlready(['practice'], doc())).toEqual([
       'It has a name',

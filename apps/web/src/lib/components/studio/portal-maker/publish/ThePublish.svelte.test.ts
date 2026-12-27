@@ -96,6 +96,10 @@ function show(
     ],
     payoutsReady: true,
     payoutsOf: { you: true },
+    makerIsHere: true,
+    spacePayoutsReady: true,
+    spacePayoutsOf: { you: true },
+    lastPlan: null,
     liveRev: 'l1',
     payers: { monthly: 0, yearly: 0 },
     plansReady: true,
@@ -427,6 +431,19 @@ describe('a publish that doesn’t end well', () => {
     expect(onfix).toHaveBeenCalledWith(
       expect.objectContaining({ key: 'payouts', step: 'price' })
     );
+  });
+
+  it('for somebody at the checkout says when to try again, and can be tried again', async () => {
+    show(
+      {},
+      { publish: async () => ({ ok: false, needs: ['plan_checkout'] }) }
+    );
+    change();
+    await press('Publish it');
+    const alert = document.querySelector('[role=alert]');
+    expect(text(alert)).toContain('Try again in an hour.');
+    expect(alert?.querySelector('button')).toBeNull();
+    expect(button('Publish it')?.disabled).toBe(false);
   });
 
   it('for somebody else’s payouts says whose, with nothing to press', () => {

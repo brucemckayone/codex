@@ -42,7 +42,9 @@
           <p class="changes__was"><span class="changes__say">{m.portal_maker_out_was({ text })}</span><s aria-hidden="true">{text}</s></p>
         {/each}
         {#each change.now as text, k (k)}<p class="changes__now">{text}</p>{/each}
-        {#if change.note}<p>{change.note}</p>{/if}
+        {#if change.note}
+          {#each change.note.split('\n') as line, k (k)}<p>{line}</p>{/each}
+        {/if}
       </div>
       <button
         type="button"

@@ -71,6 +71,10 @@ function show(
       memberships: [MEMBER, CIRCLE],
       payoutsReady: true,
       payoutsOf: { you: true },
+      makerIsHere: true,
+      spacePayoutsReady: true,
+      spacePayoutsOf: { you: true },
+      lastPlan: null,
       liveRev: 'l1',
       payers: { monthly: 0, yearly: 0 },
       plansReady: true,
@@ -336,59 +340,106 @@ describe('what comes in', () => {
 
 describe('people who have it', () => {
   const inside = { bought: 3, given: 0, monthly: 1, members: 0 };
-  // One whose payment is late can't go in just now, and hears of a new price.
-  const payers = { monthly: 1, yearly: 1 };
+  // One whose payment is late can't go in just now, and pays all the same.
+  const payers = { monthly: 2, yearly: 0 };
+  const SOLD = { monthly: 1200, yearly: 12_000 };
+  const PAID =
+    '2 people pay £12 a month. While they do, that price can’t be changed.';
+  /** What stands beside the price, and what it has to press. */
+  const note = () => {
+    const at = document.querySelector('.price__note');
+    return [
+      at?.querySelector('p')?.textContent,
+      at?.querySelector('button')?.textContent,
+    ];
+  };
 
-  it('are told of beside what they paid for', () => {
-    show({ once: 5000, monthly: 1200, yearly: 12_000 }, { inside, payers });
+  it('are told of beside what they paid for, before anything is typed', () => {
+    show({ once: 5000, ...SOLD }, { inside, payers, ...liveAt(SOLD) });
     expect(way(ONCE).textContent).toContain('The 3 people who bought it');
-    expect(way(MONTHLY).textContent).toContain(
-      '2 people pay monthly or yearly now'
-    );
-    expect(way(MONTHLY).textContent).toContain('at least 30 days later');
+    expect(way(MONTHLY).textContent).toContain(PAID);
+    expect(note()).toEqual([undefined, undefined]);
+  });
+
+  it('hold their price: another one says so at once, and is put back by a press', () => {
+    const { price } = show(SOLD, { inside, payers, ...liveAt(SOLD) });
+    type(BOX_MONTH, '15');
+    expect(price()).toMatchObject({ monthly: 1500, yearly: 15_000 });
+    expect(note()).toEqual([PAID, 'Put it back']);
+    press('Put it back');
+    expect(price()).toMatchObject(SOLD);
+    expect(note()).toEqual([undefined, undefined]);
+    // Nobody pays by the year, so that one is the creator's to change.
+    type(BOX_YEAR, '100');
+    expect(note()).toEqual([undefined, undefined]);
   });
 
   it('by the month keep it when that is turned off, and it says so', () => {
-    show({ monthly: 1200, yearly: 12_000 }, { inside, payers });
+    show(SOLD, { inside, payers, ...liveAt(SOLD) });
     turn(MONTHLY);
     expect(words()).toContain(
-      'They keep it, and go on paying until they stop.'
+      '2 people pay by the month or the year now. They keep the portal, and go on paying until they stop. They get no email.'
     );
-    expect(words()).not.toContain('30 days');
+    expect(words()).not.toContain('can’t be changed');
+  });
+
+  it('bring the price back that they pay, when it is turned on again', () => {
+    // Not the price that we start with.
+    const last = { monthly: 1700, yearly: 16_000 };
+    const { price } = show(
+      {},
+      { inside, payers, ...liveAt({}), lastPlan: last }
+    );
+    expect(words()).toContain('2 people pay by the month or the year now.');
+    turn(MONTHLY);
+    expect(price()).toMatchObject(last);
+    expect(way(MONTHLY).textContent).toContain(
+      '2 people pay £17 a month. While they do, it can only be that price again.'
+    );
+    type(BOX_MONTH, '20');
+    expect(note()[1]).toBe('Make it £17 a month, £160 a year');
+    press('Make it £17 a month, £160 a year');
+    expect(price()).toMatchObject(last);
   });
 
   it('are one person, in words for one', () => {
     show(
-      { once: 5000, monthly: 1200, yearly: 12_000 },
+      { once: 5000, ...SOLD },
       {
         inside: { ...inside, bought: 1 },
         payers: { monthly: 1, yearly: 0 },
+        ...liveAt(SOLD),
       }
     );
     expect(words()).toContain('The person who bought it already has it');
-    expect(words()).toContain('One person pays monthly or yearly now');
+    expect(words()).toContain('One person pays £12 a month.');
   });
 
   it('are not spoken of when there are none', () => {
-    show({ once: 5000, monthly: 1200, yearly: 12_000 });
+    show({ once: 5000, ...SOLD }, liveAt(SOLD));
+    type(BOX_MONTH, '15');
     expect(words()).not.toContain('bought it');
-    expect(words()).not.toContain('yearly now');
+    expect(words()).not.toContain('pay £');
+    expect(note()).toEqual([undefined, undefined]);
   });
 
-  it('are promised nothing while a monthly price can’t be changed, and it is put back by a press', () => {
-    const price = {
-      once: 5000,
-      monthly: 1200,
-      yearly: 12_000,
-      memberships: [],
-    };
-    const { price: now } = show(price, {
-      inside,
-      payers,
-      plansReady: false,
-      live: { ...blankPortal('Salt'), price },
-    });
-    expect(words()).not.toContain('30 days');
+  it('are never told of an email that is sent, or of a day', () => {
+    const says = [];
+    show(SOLD, { inside, payers, ...liveAt(SOLD) });
+    says.push(words());
+    type(BOX_MONTH, '15');
+    says.push(words());
+    turn(MONTHLY);
+    says.push(words());
+    for (const one of says)
+      expect(one).not.toMatch(/by email|30 days|renewal|not before/);
+  });
+
+  it('while no such price can be set at all: it is put back by a press', () => {
+    const { price: now } = show(
+      { once: 5000, ...SOLD },
+      { inside, payers, plansReady: false, ...liveAt(SOLD) }
+    );
     expect(words()).not.toContain('can’t be changed from here yet');
     turn(MONTHLY);
     expect(words()).toContain(
@@ -396,8 +447,48 @@ describe('people who have it', () => {
     );
     expect(words()).not.toContain('go on paying');
     press('Put it back');
-    expect(now()).toMatchObject({ monthly: 1200, yearly: 12_000 });
+    expect(now()).toMatchObject(SOLD);
     expect(isOn(MONTHLY)).toBe(true);
+  });
+});
+
+describe('what stands in the way of any price', () => {
+  it('is said first: the space’s payouts, by who can set them up', () => {
+    const { price } = show(
+      { once: 5000, monthly: 1200, yearly: 12_000 },
+      { spacePayoutsReady: false, spacePayoutsOf: { you: false, name: 'Bo' } }
+    );
+    expect(words()).toContain('Only Bo can set them up.');
+    expect(document.querySelector('a[href="/studio/monetisation"]')).toBeNull();
+    press('Take that price off');
+    expect(price()).toMatchObject({ once: 5000, monthly: null, yearly: null });
+    expect(words()).not.toContain('Bo owns this space');
+  });
+
+  it('leads the owner to the space’s payouts', () => {
+    show(
+      { monthly: 1200, yearly: 12_000 },
+      { spacePayoutsReady: false, spacePayoutsOf: { you: true } }
+    );
+    expect(words()).toContain('The space’s payouts aren’t set up.');
+    expect(
+      document.querySelector('a[href="/studio/monetisation"]')?.textContent
+    ).toBe('Set them up');
+  });
+
+  it('is a maker who isn’t on the team any more, with nothing to press', () => {
+    show(
+      { once: 5000 },
+      {
+        makerIsHere: false,
+        payoutsReady: false,
+        payoutsOf: { you: false, name: 'Ana' },
+      }
+    );
+    const notes = [...document.querySelectorAll('.price__note')];
+    expect(notes).toHaveLength(1);
+    expect(notes[0]?.textContent).toContain('Ana made this portal');
+    expect(notes[0]?.querySelector('a, button')).toBeNull();
   });
 });
 

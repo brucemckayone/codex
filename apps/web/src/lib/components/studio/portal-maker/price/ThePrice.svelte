@@ -31,6 +31,7 @@
     worthKnowing,
     yearOf,
   } from '$lib/portal-maker/price';
+  import { planOff, planStays } from '$lib/portal-maker/plan-words';
   import { tierPathId } from '$lib/page-builder/offer-paths';
   import { payoutSetupHref } from '$lib/utils/connect-readiness';
   import * as m from '$paraglide/messages';
@@ -46,10 +47,12 @@
 
   const price = $derived(maker.desk.doc.price);
   const { bought } = $derived(maker.people);
-  const { paying } = $derived(maker);
-  /** They can't be changed from here yet, and were. */
+  const { plan } = $derived(maker);
+  /** Another monthly or yearly price than it can be. */
   const stuck = $derived(maker.missing.find(({ key }) => key === 'plan'));
-  const unpaid = $derived(maker.missing.find(({ key }) => key === 'payouts'));
+  /** What isn't a price, and stands in the way of any. */
+  const FIRST = ['maker_left', 'payouts', 'payouts_space'];
+  const first = $derived(maker.missing.filter(({ key }) => FIRST.includes(key)));
   const live = $derived(maker.live?.price);
 
   /** What was turned off here, so that it can be turned on again as it was. */
@@ -73,7 +76,7 @@
   }
   function switchMonthly(on: boolean): void {
     if (!on) was = { ...was, monthly: price.monthly, yearly: price.yearly };
-    const before = was.monthly ? was : live;
+    const before = was.monthly ? was : live?.monthly ? live : plan.last;
     change((p) => {
       if (on) turnOn(p, 'monthly', { monthly: before?.monthly, yearly: before?.yearly });
       else {
@@ -140,20 +143,9 @@
       <p>{stuck.text}</p>
       <button type="button" onclick={() => maker.desk.edit(stuck.mend)}>{stuck.act}</button>
     </div>
-  {:else if !maker.plansReady}
-    <!-- Nobody hears of a new price, for there can't be one yet. -->
-  {:else if paying && price.monthly === null}
-    <p class="price__say">
-      {paying === 1
-        ? m.portal_maker_price_paying_off_one()
-        : m.portal_maker_price_paying_off({ count: paying })}
-    </p>
-  {:else if paying}
-    <p class="price__say">
-      {paying === 1
-        ? m.portal_maker_price_paying_one()
-        : m.portal_maker_price_paying({ count: paying })}
-    </p>
+  {:else}
+    {@const said = price.monthly === null && price.yearly === null ? planOff(plan.payers) : planStays(plan)}
+    {#if said}<p class="price__say">{said}</p>{/if}
   {/if}
 {/snippet}
 
@@ -163,12 +155,16 @@
     {#if maker.needs.includes('way_in')}{m.portal_maker_price_nobody()}{/if}
   </p>
 
-  {#if unpaid}
+  {#each first as { key, text, act, mend } (key)}
     <div class="price__note">
-      <p>{unpaid.text}</p>
-      {#if unpaid.act}<a href={payoutSetupHref(true)}>{unpaid.act}</a>{/if}
+      <p>{text}</p>
+      {#if mend}
+        <button type="button" onclick={() => maker.desk.edit(mend)}>{act}</button>
+      {:else if act}
+        <a href={payoutSetupHref(true)}>{act}</a>
+      {/if}
     </div>
-  {/if}
+  {/each}
 
   <WayIn
     title={m.portal_maker_price_once()}

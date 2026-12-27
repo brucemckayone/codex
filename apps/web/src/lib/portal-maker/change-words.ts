@@ -12,6 +12,7 @@ import type {
   PortalFilmNamed,
   PortalInside,
   PortalMembership,
+  PortalPayers,
   PortalPieceNamed,
 } from '@codex/shared-types';
 import { TODAY_PAGE } from '@codex/validation/pure';
@@ -25,13 +26,14 @@ import { partName } from './page-list';
 import { askOf, wordsOf } from './page-words';
 import { stageAt, stageWith } from './path';
 import { stageName } from './path-moves';
+import { planOff } from './plan-words';
 
 export interface SaidChange {
   title: string;
   /** As visitors have it. None: there was nothing, or it is said in `now`. */
   was: string[];
   now: string[];
-  /** What it means for people inside. '' when it means nothing to them. */
+  /** What it means for people, each thing on a line of its own. '' when it means nothing to them. */
   note: string;
 }
 
@@ -40,8 +42,7 @@ export interface Known {
   films: Readonly<Record<string, PortalFilmNamed>>;
   memberships: readonly PortalMembership[];
   inside: PortalInside;
-  /** How many hear of a new monthly price. */
-  paying: number;
+  payers: PortalPayers;
   /** The page that draws a document. */
   page: (doc: PortalDoc) => string;
 }
@@ -248,7 +249,7 @@ function saidOfPrice(
   what: string,
   live: PortalDoc,
   draft: PortalDoc,
-  { memberships, inside, paying }: Known
+  { memberships, inside, payers }: Known
 ): SaidChange | null {
   const nameOf = (id: string) =>
     memberships.find((one) => one.id === id)?.name ??
@@ -282,7 +283,7 @@ function saidOfPrice(
         live.price.once === null ? '' : m.portal_maker_change_note_once(),
       ]
         .filter(Boolean)
-        .join(' '),
+        .join('\n'),
     };
   }
   if (what === 'monthly')
@@ -290,18 +291,13 @@ function saidOfPrice(
       title: m.portal_maker_change_monthly(),
       was: monthlySaid(live.price),
       now: monthlySaid(draft.price),
+      // Another price is one that nobody pays: it is refused while somebody does.
       note:
         draft.price.monthly === null
-          ? countNote(
-              paying,
-              m.portal_maker_price_paying_off_one,
-              m.portal_maker_price_paying_off
-            )
-          : countNote(
-              paying,
-              m.portal_maker_price_paying_one,
-              m.portal_maker_price_paying
-            ),
+          ? [planOff(payers), m.portal_maker_plan_off_checkout()]
+              .filter(Boolean)
+              .join('\n')
+          : '',
     };
   if (what === 'memberships') {
     const [before, after] = [live, draft].map(({ price }) => price.memberships);

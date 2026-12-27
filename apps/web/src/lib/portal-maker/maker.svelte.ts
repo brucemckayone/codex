@@ -39,6 +39,7 @@ import {
 } from './people.svelte';
 import { insideOf } from './people-words';
 import { createPieces, type PieceServer, type Pieces } from './pieces.svelte';
+import type { Plan } from './plan-words';
 import {
   createPublish,
   type PublishServer,
@@ -123,8 +124,8 @@ export interface Maker {
    * whose payment is late pays, and may not be able to go in.
    */
   readonly paying: number;
-  /** A publish can change what they pay. */
-  readonly plansReady: boolean;
+  /** What it is and was sold for by the month and the year, and who pays that. */
+  readonly plan: Plan;
   readonly needs: readonly PortalNeed[];
   /** What is missing, said. */
   readonly missing: readonly Check[];
@@ -230,6 +231,12 @@ export function createMaker(
   const shownLive = $derived(known.live ? show(known.live) : shown);
   const changed = $derived(changesOf(known.live, desk.doc, page));
   const changes = $derived(changed.length);
+  const plan = $derived<Plan>({
+    now: known.live?.price ?? { monthly: null, yearly: null },
+    last: known.lastPlan,
+    payers: known.payers,
+    ready: known.plansReady,
+  });
   const needs = $derived.by(() => {
     const { film } = desk.doc;
     const named = Object.entries(pieces.named);
@@ -242,26 +249,27 @@ export function createMaker(
       memberships: new Set(
         known.memberships.flatMap(({ id, hidden }) => (hidden ? [] : [id]))
       ),
+      makerIsHere: known.makerIsHere,
       payoutsReady: known.payoutsReady,
-      plan: {
-        now: known.live?.price ?? { monthly: null, yearly: null },
-        ready: known.plansReady,
-      },
+      spacePayoutsReady: known.spacePayoutsReady,
+      plan,
       pageLacks: [],
     });
   });
 
   const paying = $derived(known.payers.monthly + known.payers.yearly);
-  const around = $derived<Known & Pick<OpenPortal, 'live' | 'payoutsOf'>>({
+  const around = $derived<
+    Known & Pick<OpenPortal, 'payoutsOf' | 'spacePayoutsOf'> & { plan: Plan }
+  >({
     pieces: pieces.named,
     films: known.films,
     memberships: known.memberships,
     inside: known.inside,
-    // Nobody hears of a price that can't be changed yet.
-    paying: known.plansReady ? paying : 0,
+    payers: known.payers,
     page,
-    live: known.live,
+    plan,
     payoutsOf: known.payoutsOf,
+    spacePayoutsOf: known.spacePayoutsOf,
   });
   const changeList = $derived.by(() => {
     const { live } = known;
@@ -368,8 +376,8 @@ export function createMaker(
     get paying() {
       return paying;
     },
-    get plansReady() {
-      return known.plansReady;
+    get plan() {
+      return plan;
     },
     get needs() {
       return needs;

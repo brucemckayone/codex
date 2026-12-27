@@ -73,6 +73,25 @@ describe('what a draft needs', () => {
     });
   });
 
+  it('says once that payouts are missing, and leads to the price', () => {
+    expect(wantOf(row({ needs: ['payouts', 'payouts_space'] }))).toMatchObject({
+      text: 'Needs payouts set up',
+      step: 'price',
+    });
+    expect(wantOf(row({ needs: ['plan'] }))).toMatchObject({
+      text: 'Needs its price put right',
+      step: 'price',
+    });
+  });
+
+  it('says nothing else once its maker isn’t on the team any more', () => {
+    expect(wantOf(row({ needs: ['maker_left', 'name', 'practice'] }))).toEqual({
+      text: 'Whoever made it isn’t on the team any more, so it can’t go on sale',
+      act: 'See what',
+      step: 'publish',
+    });
+  });
+
   it('is ready when it needs nothing', () => {
     expect(wantOf(row())).toMatchObject({
       text: 'Ready to publish',
@@ -105,7 +124,11 @@ describe('a live portal', () => {
 
 describe('off sale', () => {
   it('asks for nothing, and says who still has it', () => {
-    const off = row({ state: 'off', needs: ['way_in'], inside: 4 });
+    const off = row({
+      state: 'off',
+      needs: ['maker_left', 'way_in'],
+      inside: 4,
+    });
     expect(wantOf(off)).toBeNull();
     expect(quietOf(off)).toBe('People inside still have it');
     expect(quietOf({ ...off, inside: 0 })).toBe('Nobody can buy it');

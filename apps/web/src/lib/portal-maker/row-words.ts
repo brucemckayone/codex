@@ -130,12 +130,15 @@ function said(need: PortalNeed, row: Sized): Want {
         step: 'price',
       };
     case 'price':
+    case 'plan':
+    case 'plan_checkout':
       return {
         text: m.portal_maker_want_price(),
         act: m.portal_maker_act_price(),
         step: 'price',
       };
     case 'payouts':
+    case 'payouts_space':
       return {
         text: m.portal_maker_want_payouts(),
         act: m.portal_maker_act_payouts(),
@@ -181,6 +184,13 @@ export function wantOf(row: PortalRow): Want | null {
     };
   }
   if (row.state === 'off') return null;
+  // Nothing else is worth doing to it before that.
+  if (row.needs.includes('maker_left'))
+    return {
+      text: m.portal_maker_want_left(),
+      act: m.portal_maker_want_see(),
+      step: 'publish',
+    };
   const needs = row.needs.map((need) => said(need, row));
   const [first] = needs;
   if (!first)

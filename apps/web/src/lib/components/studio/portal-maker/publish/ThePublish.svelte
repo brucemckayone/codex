@@ -51,8 +51,6 @@
 
   const some = (n: number, one: () => string, many: (of: { count: number }) => string) =>
     n === 1 ? one() : many({ count: n });
-  const dayOf = (iso: string) =>
-    new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'long' });
 
   const head = $derived.by((): [string, string] => {
     if (done?.first) return [m.portal_maker_out_open(), m.portal_maker_out_open_body()];
@@ -189,14 +187,6 @@
   <header>
     <h2 bind:this={heading} tabindex="-1">{head[0]}</h2>
     <p>{head[1]}</p>
-    {#if done?.notice}
-      {@const { people, from } = done.notice}
-      <p>
-        {people === 1
-          ? m.portal_maker_out_notice_one({ day: dayOf(from) })
-          : m.portal_maker_out_notice({ count: people, day: dayOf(from) })}
-      </p>
-    {/if}
     {#if stands === 'live' && !count}
       <p class="out__address">
         {link.replace(/^https?:\/\//, '')}

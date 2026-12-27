@@ -31,7 +31,7 @@ const KNOWN: Known = {
     { id: 't2', name: 'Elders', monthly: 3000, yearly: 30000, hidden: false },
   ],
   inside: { bought: 2, given: 0, monthly: 1, members: 0 },
-  paying: 3,
+  payers: { monthly: 2, yearly: 1 },
   page,
 };
 const stage = (id: string, name: string, ...pieces: string[]) => ({
@@ -202,7 +202,7 @@ describe('of money', () => {
         title: 'The price to buy it once',
         was: ['£49'],
         now: ['£65'],
-        note: 'The 2 people who bought it already have it. A new price never touches them. Somebody who is at the checkout just then still pays the old price.',
+        note: 'The 2 people who bought it already have it. A new price never touches them.\nSomebody who is at the checkout just then still pays the old price.',
       },
     ]);
     // Nobody can be at the checkout of a way that wasn't sold.
@@ -217,7 +217,7 @@ describe('of money', () => {
     ).toMatchObject([{ was: ['Not sold this way'], note: '' }]);
   });
 
-  it('a monthly one: how many hear of it, or go on paying when it ends', () => {
+  it('a monthly one: nothing of another price, and who goes on paying when it ends', () => {
     expect(
       said((d) => {
         d.price.monthly = 1200;
@@ -226,7 +226,8 @@ describe('of money', () => {
       {
         was: ['£9 a month, or £90 a year'],
         now: ['£12 a month, or £90 a year'],
-        note: '3 people pay monthly or yearly now. They hear of a new price by email, and it begins for them at least 30 days later.',
+        // While somebody pays it that stands in the way, and is said there.
+        note: '',
       },
     ]);
     expect(
@@ -237,8 +238,19 @@ describe('of money', () => {
     ).toMatchObject([
       {
         now: ['Not sold this way'],
-        note: '3 people pay monthly or yearly now. They keep it, and go on paying until they stop.',
+        note: '3 people pay by the month or the year now. They keep the portal, and go on paying until they stop. They get no email.\nSomebody who is at the checkout just then can still begin.',
       },
+    ]);
+    expect(
+      said(
+        (d) => {
+          d.price.monthly = null;
+          d.price.yearly = null;
+        },
+        { payers: { monthly: 0, yearly: 0 } }
+      )
+    ).toMatchObject([
+      { note: 'Somebody who is at the checkout just then can still begin.' },
     ]);
   });
 

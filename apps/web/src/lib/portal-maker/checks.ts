@@ -10,10 +10,10 @@ import type {
   PortalPieceNamed,
 } from '@codex/shared-types';
 import { joinNames } from '$lib/components/studio/plan-picker/select-from-tier';
-import { formatCleanPrice } from '$lib/page-builder/offer-paths';
 import * as m from '$paraglide/messages';
 import { isOurs } from './ours';
 import { stageName } from './path-moves';
+import { type Plan, planHeld } from './plan-words';
 import type { MakerStep } from './row-words';
 
 export interface Check {
@@ -34,9 +34,9 @@ export interface Check {
 interface Around {
   pieces: Readonly<Record<string, PortalPieceNamed>>;
   memberships: readonly PortalMembership[];
-  /** As visitors have it; null when it was never published. */
-  live: PortalDoc | null;
+  plan: Plan;
   payoutsOf: OpenPortal['payoutsOf'];
+  spacePayoutsOf: OpenPortal['spacePayoutsOf'];
 }
 
 const STANDING = ['name', 'practice', 'way_in', 'price', 'payouts'] as const;
@@ -115,25 +115,40 @@ export function missingOf(
         'price',
         m.portal_maker_act_price()
       );
-    case 'plan': {
-      const now = around.live?.price;
+    case 'plan':
+      return { key: need, step: 'price', ...planHeld(doc.price, around.plan) };
+    case 'plan_checkout':
+      return { key: need, text: m.portal_maker_check_plan_checkout() };
+    case 'maker_left': {
+      const whose = around.payoutsOf;
+      const name = whose.you === false && whose.name;
       return {
         key: need,
-        text: now?.monthly
-          ? m.portal_maker_check_plan_now({
-              monthly: formatCleanPrice(now.monthly),
-              yearly: formatCleanPrice(now.yearly ?? 0),
-            })
-          : m.portal_maker_check_plan_not(),
-        act: now?.monthly
-          ? m.portal_maker_out_put_back()
-          : m.portal_maker_act_plan_off(),
-        step: 'price',
-        mend: ({ price }) => {
-          price.monthly = now?.monthly ?? null;
-          price.yearly = now?.yearly ?? null;
-        },
+        text: name
+          ? m.portal_maker_check_left_by({ name })
+          : m.portal_maker_check_left(),
       };
+    }
+    case 'payouts_space': {
+      const whose = around.spacePayoutsOf;
+      if (whose.you === false)
+        return {
+          key: need,
+          text: whose.name
+            ? m.portal_maker_check_space_theirs({ name: whose.name })
+            : m.portal_maker_check_space_owners(),
+          act: m.portal_maker_act_plan_off(),
+          step: 'price',
+          mend: ({ price }) => {
+            price.monthly = null;
+            price.yearly = null;
+          },
+        };
+      return say(
+        m.portal_maker_check_space_yours(),
+        'price',
+        m.portal_maker_act_payouts()
+      );
     }
     case 'payouts': {
       const whose = around.payoutsOf;
@@ -165,12 +180,17 @@ export function hasAlready(
   doc: PortalDoc
 ): string[] {
   const free = !doc.price.once && !doc.price.monthly;
-  return STANDING.filter(
-    (one) =>
-      !needs.includes(one) &&
-      // A price that isn't there is neither right nor wrong, and needs no payouts.
-      !(free && (one === 'price' || one === 'payouts'))
-  ).map((one) => FINE[one]());
+  const lacks = (...any: PortalNeed[]) =>
+    any.some((one) => needs.includes(one));
+  const unsaid: Partial<Record<Standing, boolean>> = {
+    // A price that isn't there is neither right nor wrong, and needs no payouts.
+    price: free || lacks('plan', 'plan_checkout'),
+    // Those that are set up are no help, where others are missing or theirs count no more.
+    payouts: free || lacks('payouts_space', 'maker_left'),
+  };
+  return STANDING.filter((one) => !lacks(one) && !unsaid[one]).map((one) =>
+    FINE[one]()
+  );
 }
 
 // ── Worth a look ─────────────────────────────────────────────────────────────

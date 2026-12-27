@@ -72,7 +72,6 @@ export interface Published {
   /** It was off sale, and is on sale with this. */
   back: boolean;
   changes: number;
-  notice: PublishedPortal['notice'];
 }
 
 export interface PublishOptions {
@@ -190,7 +189,6 @@ export function createPublish(options: PublishOptions) {
             first: state === 'draft',
             back: state === 'off',
             changes,
-            notice: portal.notice,
           };
         });
       }),

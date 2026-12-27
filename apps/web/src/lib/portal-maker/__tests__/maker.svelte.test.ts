@@ -55,6 +55,10 @@ const opened = (over: Partial<OpenPortal> = {}): OpenPortal => ({
   memberships: [],
   payoutsReady: true,
   payoutsOf: { you: true },
+  makerIsHere: true,
+  spacePayoutsReady: true,
+  spacePayoutsOf: { you: true },
+  lastPlan: null,
   liveRev: 'l1',
   payers: { monthly: 0, yearly: 0 },
   plansReady: true,
@@ -409,11 +413,51 @@ describe('publishing', () => {
     });
     expect(portal.needs).toContain('plan');
     expect(portal.wants).toEqual(['price']);
-    // Nobody hears of a price that can't come.
-    expect(portal.changeList.map(({ note }) => note)).toEqual(['']);
     portal.desk.edit(portal.missing[0]?.mend as never);
     expect(portal.needs).not.toContain('plan');
     expect(portal.changes).toBe(0);
+  });
+
+  it('knows which price somebody pays, also one that was taken away', () => {
+    const { portal } = begin({
+      live: LIVE,
+      lastPlan: { monthly: 1200, yearly: 12_000 },
+      payers: { monthly: 2, yearly: 0 },
+    });
+    const sell = (monthly: number, yearly: number) => {
+      portal.desk.edit((doc) => {
+        doc.price.monthly = monthly;
+        doc.price.yearly = yearly;
+      });
+      return portal.needs.includes('plan');
+    };
+    expect(sell(1500, 15_000)).toBe(true);
+    // Nobody pays by the year.
+    expect(sell(1200, 13_000)).toBe(false);
+    expect(sell(1200, 12_000)).toBe(false);
+  });
+
+  it('knows whether its maker is here, and whether the space can be paid', () => {
+    const { portal } = begin({
+      live: LIVE,
+      makerIsHere: false,
+      payoutsReady: false,
+      payoutsOf: { you: false, name: 'Ana' },
+      spacePayoutsReady: false,
+      spacePayoutsOf: { you: false, name: 'Bo' },
+    });
+    portal.desk.edit((doc) => {
+      doc.price.monthly = 1200;
+      doc.price.yearly = 12_000;
+    });
+    expect(portal.missing.map(({ key }) => key)).toEqual([
+      'maker_left',
+      'payouts_space',
+    ]);
+    expect(portal.missing[0]?.text).toContain('Ana made this portal');
+    expect(portal.missing[1]?.text).toContain('Bo owns this space');
+    portal.desk.edit(portal.missing[1]?.mend as never);
+    expect(portal.needs).toEqual(['maker_left']);
   });
 });
 
