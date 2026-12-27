@@ -191,7 +191,8 @@ export function fallOf(
   let dip = 0.37;
   let h = some ? Math.max(words + U(740), U(400) - fan.tops[0]) : U(780);
   const edge = () => falling([from, 0], [knot, h], c1, c2, h, 1, dip);
-  const clear = () => (acrossAt(edge(), words) ?? 0) < left;
+  // With no words beside it there is nothing to run clear of.
+  const clear = () => !words || (acrossAt(edge(), words) ?? 0) < left;
   // Bent first, and only then taller. Asked again after every new height: at a lower one it falls less steeply, and ran through the last line once.
   for (let n = 0; n < 60; n++) {
     // Out less far at first, then lower, and then it turns later.

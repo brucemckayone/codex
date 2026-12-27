@@ -4,11 +4,19 @@
  * once, comes back when the graphics card was taken away, and lets go.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { askFor } from './__fixtures__/ask';
+import { watcher } from './__fixtures__/watcher';
 import { type Drawing, type Life, type Next, type Running, run } from './run';
 
 /** The frames that were asked for and have not come yet. */
 let asked: FrameRequestCallback[] = [];
 let resized: () => void = () => {};
+/** The browser has laid the page out, and told of what it began to watch. */
+let seen = true;
+function laidOut(): void {
+  if (!seen) resized();
+  seen = true;
+}
 let hidden = false;
 let fontsCame: () => Promise<void>;
 let root: HTMLElement;
@@ -38,15 +46,10 @@ beforeEach(() => {
   }));
   vi.stubGlobal(
     'ResizeObserver',
-    class {
-      constructor(tell: () => void) {
-        resized = tell;
-      }
-      observe() {}
-      disconnect() {
-        resized = () => {};
-      }
-    }
+    watcher((tell) => {
+      resized = tell;
+      seen = false;
+    })
   );
   Object.defineProperty(document, 'fonts', {
     configurable: true,
@@ -97,6 +100,9 @@ function picture(
     life: null as Life | null,
     /** What the last measure was told. */
     resized: false,
+    /** Whether it can go where it is asked to, and where it went. */
+    goes: true,
+    went: [] as string[],
     make: (life: Life): Drawing => {
       it_.life = life;
       return {
@@ -112,6 +118,10 @@ function picture(
         frame() {
           log.push('frame');
           return it_.next;
+        },
+        go(to) {
+          if (it_.goes) it_.went.push(to.id);
+          return it_.goes;
         },
         release: () => void log.push('release'),
       };
@@ -228,6 +238,7 @@ describe('its frames', () => {
       return {
         take: () => true,
         measure() {},
+        go: () => false,
         release() {},
         frame(_, dt) {
           steps.push(dt);
@@ -262,6 +273,19 @@ describe('a page that changes', () => {
     expect(p.log).toEqual([]);
     wide(320);
     resized();
+    expect(p.log).toEqual(['measure', 'frame']);
+    expect(p.resized).toBe(true);
+  });
+
+  it('draws a new size of the window too, when the page is as long as it was', () => {
+    const p = picture();
+    start(p.make);
+    laidOut();
+    p.log.length = 0;
+    vi.stubGlobal('innerHeight', innerHeight - 180);
+    dispatchEvent(new Event('resize'));
+    expect(p.log).toEqual([]);
+    laidOut();
     expect(p.log).toEqual(['measure', 'frame']);
     expect(p.resized).toBe(true);
   });
@@ -308,6 +332,50 @@ describe('the graphics card is taken away', () => {
     for (let i = 0; i < 3; i++) lose(p);
     expect(p.log.filter((what) => what === 'flat')).toHaveLength(1);
     expect(p.log.at(-1)).toBe('frame');
+  });
+});
+
+describe('the maker asks for a part', () => {
+  beforeEach(() => {
+    root.className = 'dp';
+    root.innerHTML = `
+      <section id="why" data-part="why"></section>
+      <section id="price" data-part="price"><form id="ways"></form></section>`;
+  });
+
+  it('goes there, says so, and leaves the keyboard where somebody types', () => {
+    const p = picture();
+    start(p.make);
+    expect(askFor('why')).toEqual({ went: true, types: true });
+    expect(p.went).toEqual(['why']);
+  });
+
+  it('goes to the ways to pay when the price is asked for: they are what is being set', () => {
+    const p = picture();
+    start(p.make);
+    askFor('price');
+    root.querySelector('#ways')?.remove();
+    askFor('price');
+    expect(p.went).toEqual(['ways', 'price']);
+  });
+
+  it('leaves it to the maker where it cannot: no such part, nothing painted, or it says so', () => {
+    const p = picture();
+    start(p.make);
+    expect(askFor('voices').went).toBe(false);
+    p.goes = false;
+    expect(askFor('why').went).toBe(false);
+    const bare = picture('resting', []);
+    open.pop()?.destroy();
+    start(bare.make);
+    expect(askFor('why').went).toBe(false);
+    expect([...p.went, ...bare.went]).toEqual([]);
+  });
+
+  it('is not listened for any more once the page is left', () => {
+    const p = picture();
+    start(p.make).destroy();
+    expect(askFor('why').went).toBe(false);
   });
 });
 

@@ -18,7 +18,9 @@ import {
   mount,
   unmount,
 } from '$tests/utils/component-test-utils.svelte';
+import { askFor } from '../__fixtures__/ask';
 import { play } from '../__fixtures__/canvas';
+import { watcher } from '../__fixtures__/watcher';
 import { MARROW } from '../brand';
 import type { DrawnPageProps } from '../props';
 import Through from './Through.svelte';
@@ -41,8 +43,9 @@ vi.mock('./ground', () => ({
   },
 }));
 // The cover's colours are read by a browser.
+const cover = vi.hoisted(() => ({ read: vi.fn() }));
 vi.mock('$lib/components/ui/PortalWorld/world-colours', () => ({
-  coverLights: () => Promise.reject(new Error('It cannot be read here')),
+  coverLights: cover.read,
 }));
 
 const STATES = Object.keys(PORTALS) as PortalState[];
@@ -79,12 +82,16 @@ function box(this: Element): DOMRect {
 vi.setConfig({ testTimeout: 60_000 });
 
 beforeEach(() => {
+  // What every drawn page stands in (`SalesPage.svelte`).
+  document.body.className = 'dp';
   asked = [];
   still = false;
   top = 0;
   width = 1440;
   clock = 1000;
   Object.assign(paint, { drawn: [], worlds: [], sizes: [], gone: 0 });
+  cover.read.mockReset();
+  cover.read.mockRejectedValue(new Error('It cannot be read here'));
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
   vi.spyOn(performance, 'now').mockImplementation(() => clock);
   vi.stubGlobal('requestAnimationFrame', (frame: FrameRequestCallback) =>
@@ -97,13 +104,7 @@ beforeEach(() => {
     matches: query.includes('reduced-motion') && still,
     addEventListener() {},
   }));
-  vi.stubGlobal(
-    'ResizeObserver',
-    class {
-      observe() {}
-      disconnect() {}
-    }
-  );
+  vi.stubGlobal('ResizeObserver', watcher());
   vi.stubGlobal('fetch', () => Promise.reject(new Error('Nothing to fetch')));
   vi.stubGlobal('scrollBy', (by: ScrollToOptions) => {
     top += by.top ?? 0;
@@ -209,11 +210,6 @@ describe.each([1440, 390])('on a page %i wide', (wide) => {
     width = wide;
     open(input);
     const n = input.stages.length;
-    if (!n) {
-      expect(root()?.hasAttribute('data-walk')).toBe(false);
-      expect(paint.drawn).toEqual([]);
-      return;
-    }
     settle();
     expect(rooms()).toHaveLength(n + 1);
     for (let i = 0; i <= n; i++) {
@@ -346,6 +342,14 @@ it('takes a link inside the page to its room, and the keyboard with it', () => {
   expect(document.activeElement?.id).toBe('stage-2');
 });
 
+it('comes to a part the maker asks for, and leaves the keyboard where somebody types', () => {
+  open(PORTALS.full);
+  settle();
+  expect(askFor('stage-2')).toEqual({ went: true, types: true });
+  settle();
+  expect(top).toBe(roomAt(2));
+});
+
 it('opens in the room its address names', () => {
   history.replaceState(null, '', '/#stage-2');
   open(PORTALS.full);
@@ -371,18 +375,110 @@ it('keeps the bar for where it is wanted, and says which room you are in', () =>
   expect(bar?.hasAttribute('data-day')).toBe(true);
 });
 
-it('stands as it did when the portal has no stages any more', () => {
+it('has its one doorway, and the light past it, for a portal with no stages', () => {
+  const props = open(PORTALS.empty);
+  settle();
+  expect(rooms()).toHaveLength(1);
+  expect(told()).toEqual([0]);
+  expect(last().rooms.wall).toHaveLength(1);
+  expect(last().rooms.glow).toHaveLength(2);
+  scrollTo(roomAt(1));
+  expect(root()?.hasAttribute('data-out')).toBe(true);
+  // A stage is written: the way goes on through a second doorway, and nothing starts afresh.
+  scrollTo(0);
+  props.doc = portalDocumentOf(PORTALS.full);
+  flushSync();
+  settle();
+  expect(paint.worlds).toHaveLength(1);
+  scrollTo(roomAt(2));
+  expect(told()).toEqual([2]);
+});
+
+it('goes back to its one doorway when the last stage is taken away', () => {
   const props = open(PORTALS.full);
   settle();
   scrollTo(roomAt(2));
   props.doc = portalDocumentOf(PORTALS.empty);
   flushSync();
-  expect(root()?.hasAttribute('data-walk')).toBe(false);
+  settle();
+  expect(paint.gone).toBe(0);
+  expect(document.querySelectorAll('.seen')).toHaveLength(0);
+  scrollTo(0);
+  expect(told()).toEqual([0]);
+  expect(last().rooms.wall).toHaveLength(1);
+});
+
+it('leaves its words as they were when the page is left', () => {
+  open(PORTALS.full);
+  settle();
+  scrollTo(roomAt(2));
+  const [own, all] = [root(), walls()];
+  if (page) unmount(page);
+  page = null;
+  expect(own?.hasAttribute('data-walk')).toBe(false);
   expect(paint.gone).toBe(1);
   expect(asked).toHaveLength(0);
   expect(vi.getTimerCount()).toBe(0);
-  expect(document.querySelectorAll('.seen')).toHaveLength(0);
-  expect(walls().filter((wall) => wall.getAttribute('style'))).toEqual([]);
+  expect(all.filter((wall) => wall.getAttribute('style'))).toEqual([]);
+});
+
+it('takes the lights of a cover that is chosen later, and of another one', async () => {
+  const lights = (r: number) => [
+    [r, 0.2, 0.7],
+    [0.2, r, 0.6],
+    [0.8, 0.5, 0.1],
+  ];
+  cover.read.mockImplementation(async (src: string) =>
+    lights(src.includes('second') ? 0.9 : 0.1)
+  );
+  const props = open({ ...PORTALS.empty });
+  settle();
+  expect(cover.read).not.toHaveBeenCalled();
+  const plain = last().rooms.glow;
+  const chosen = async (src: string, state: PortalState = 'full') => {
+    props.doc = {
+      ...portalDocumentOf(PORTALS[state]),
+      cover: { src },
+    } as never;
+    flushSync();
+    await vi.waitFor(() => expect(cover.read).toHaveBeenLastCalledWith(src));
+    await Promise.resolve();
+    settle();
+    return last().rooms;
+  };
+  // Chosen before there is a stage: the rooms that come later are in its colours too.
+  await chosen('/first.webp', 'empty');
+  const later = await chosen('/first.webp');
+  await chosen('/second.webp');
+  const one = await chosen('/first.webp');
+  expect(later).toEqual(one);
+  // As many rooms as there are now, not as there were when nobody had chosen it.
+  expect(one.wall).toHaveLength(rooms().length);
+  expect(one.glow.at(-1)).not.toEqual(plain.at(-1));
+  const two = await chosen('/second.webp');
+  expect(two.glow).not.toEqual(one.glow);
+  // One that is read slowly, and is not the cover any more, changes nothing when it comes.
+  let late = (_: number[][]) => {};
+  cover.read.mockImplementationOnce(
+    () =>
+      new Promise((come) => {
+        late = come;
+      })
+  );
+  props.doc = { ...props.doc, cover: { src: '/slow.webp' } } as never;
+  flushSync();
+  const three = await chosen('/second.webp');
+  late(lights(0.5));
+  await Promise.resolve();
+  dispatchEvent(new Event('scroll'));
+  settle();
+  expect(last().rooms.glow).toEqual(three.glow);
+  // Read again with nothing new in it, it is not asked for again.
+  const times = cover.read.mock.calls.length;
+  props.doc = { ...props.doc };
+  flushSync();
+  settle();
+  expect(cover.read).toHaveBeenCalledTimes(times);
 });
 
 // Its pictures hang in the page, and are asked about above.

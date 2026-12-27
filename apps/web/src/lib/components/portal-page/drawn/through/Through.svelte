@@ -11,8 +11,9 @@
   from the title to the price, one room under another, and the way in is a
   form. `through.ts` then walks (`[data-walk]`): a wall is held while the way
   to the next room (`.walk`) goes by under it. With less motion asked for, one
-  room gives way to the next at once. A portal with no stages has no rooms to
-  walk through: its words stand on the first wall, and then in the light.
+  room gives way to the next at once. A portal with no stages yet has its one
+  doorway, and past it the light: it is what somebody sees who begins to make
+  one.
 -->
 <script lang="ts">
   import { coverLights } from '$lib/components/ui/PortalWorld/world-colours';
@@ -23,7 +24,7 @@
     holds,
     kindOf,
     lasts,
-    PACE,
+    pace,
     plural,
     standing,
     STRIPE,
@@ -36,8 +37,10 @@
   import { hex } from '../colour';
   import Cover from '../Cover.svelte';
   import { keepDrawn } from '../keep-drawn.svelte';
+  import Leads from '../Leads.svelte';
   import { priceWidth, widestWord } from '../letters';
   import { type DrawnPageProps, OFFER_PARAM } from '../props';
+  import { wayIn } from '../way-in.svelte';
   import { roomsOf } from './colours';
   import { startThrough } from './through';
   import { nameSize, quoteSize, titleSize } from './words';
@@ -62,8 +65,8 @@
   const doubt = $derived(unsure(doc));
   const ways = $derived(doc.offer.state === 'open' ? doc.offer.ways : null);
 
-  let picked = $state<string | null>(null);
-  const way = $derived(ways?.find((one) => one.pathId === picked) ?? ways?.[0]);
+  const choice = wayIn(() => ways);
+  const way = $derived(choice.way);
 
   /** The part of the page that is being read. */
   let here = $state('start');
@@ -73,15 +76,13 @@
 
   let root: HTMLElement | undefined = $state();
   keepDrawn({
-    root: () => (n ? root : null),
+    root: () => root,
     start(on) {
-      // What was chosen before the page was ready counts.
-      const chosen = on.querySelector<HTMLInputElement>(`[name=${OFFER_PARAM}]:checked`);
-      if (chosen) picked = chosen.value;
       return startThrough(on, {
         world: weather,
         rooms: (lights) => roomsOf(brand, doc.stages, lights, weather === 'night'),
-        lights: () => (doc.cover ? coverLights(doc.cover.src) : null),
+        cover: () => doc.cover?.src ?? null,
+        lights: coverLights,
         pictures: () => doc.stages.map((stage) => stage.image),
         at: (part) => {
           here = part;
@@ -101,7 +102,8 @@
 
 <div
   bind:this={root}
-  class={['dp-through', !n && 'bare', n > LONG && 'lots']}
+  class={['dp-through', n > LONG && 'lots']}
+  data-here={here || 'start'}
   style:--ink={brand.paper}
   style:--wall={hex(first.wall[0])}
   style:--day-ink={brand.ink}
@@ -143,7 +145,7 @@
           >
             {doc.title}
           </h1>
-          {#if doc.line}<p class="line">{doc.line}</p>{/if}
+          {#if doc.line}<p class="line" data-word="line">{doc.line}</p>{/if}
           {#if total || doc.guide}
             <p class="facts num">
               {#if total}<span>{total}</span>{/if}
@@ -167,18 +169,24 @@
             </p>
           {/if}
         </div>
-        {#if doc.forYou || doc.after.length}
+        {#if doc.forYou || doc.after.length || doc.needs}
           <div class="why">
             {#if doc.forYou}
-              <p class="for">{doc.forYou.say}</p>
-              {#if doc.forYou.more}<p class="more-of">{doc.forYou.more}</p>{/if}
+              <p class="for" data-word="forYou">{doc.forYou.say}</p>
+              {#if doc.forYou.more}<p class="more-of" data-word="forYou">{doc.forYou.more}</p>{/if}
             {/if}
             {#if doc.after.length}
               <div class="after">
                 <h2>Afterwards</h2>
                 <ul>
-                  {#each doc.after as line, i (i)}<li>{line}</li>{/each}
+                  {#each doc.after as { text, at }, i (i)}<li data-word="after.{at}">{text}</li>{/each}
                 </ul>
+              </div>
+            {/if}
+            {#if doc.needs}
+              <div class="needs">
+                <h2>What you need</h2>
+                <p data-word="needs">{doc.needs}</p>
               </div>
             {/if}
           </div>
@@ -208,11 +216,11 @@
           >
             {#if n > 1}<span class="n" aria-hidden="true">{stage.num}</span><span class="vh"
                 >Stage {i + 1} of {n}:
-              </span>{/if}{stage.name}
+              </span>{/if}<span data-word="stages.{i}.name">{stage.name}</span>
           </h2>
-          {#if stage.gloss}<p class="gloss">{stage.gloss}</p>{/if}
-          {#if stage.about}<p class="about">{stage.about}</p>{/if}
-          <p class="count num">{holds(stage)}</p>
+          {#if stage.gloss}<p class="gloss" data-word="stages.{i}.gloss">{stage.gloss}</p>{/if}
+          {#if stage.about}<p class="about" data-word="stages.{i}.about">{stage.about}</p>{/if}
+          {#if holds(stage)}<p class="count num">{holds(stage)}</p>{/if}
           {#if stage.practices.length}
             <ol class="prs">
               {#each stage.practices.slice(0, shown) as one, k (k)}{@render practice(one)}{/each}
@@ -253,11 +261,11 @@
         {/if}
         <div>
           {#if doc.guide.words}
-            <blockquote class={quoteSize(doc.guide.words)}>{doc.guide.words}</blockquote>
+            <blockquote class={quoteSize(doc.guide.words)} data-word="guide.words">{doc.guide.words}</blockquote>
           {/if}
           <p class="by">
-            <b>{doc.guide.name}</b>
-            <span>{doc.guide.role ? `${doc.guide.role}. ` : ''}Leads you through.</span>
+            <b data-word="guide.name">{doc.guide.name}</b>
+            <span><Leads role={doc.guide.role} /></span>
           </p>
         </div>
       </section>
@@ -267,8 +275,8 @@
       <section id="voices" class="voices" data-part="voices" aria-label="What people said" tabindex="-1">
         {#each doc.voices as voice, i (i)}
           <figure>
-            <blockquote>{voice.text}</blockquote>
-            {#if voice.by}<figcaption>{voice.by}</figcaption>{/if}
+            <blockquote data-word="voices.{voice.at}.text">{voice.text}</blockquote>
+            {#if voice.by}<figcaption data-word="voices.{voice.at}.by">{voice.by}</figcaption>{/if}
           </figure>
         {/each}
       </section>
@@ -278,7 +286,7 @@
       <div>
         {#if ways && way}
           <h2 id="pt" class={total ? 'num' : 'vh'}>{total ? `${total}.` : 'The price'}</h2>
-          {#if total}<p class="lead">{PACE}</p>{/if}
+          {#if total}<p class="lead">{pace(doc)}</p>{/if}
           <form method="get" action={links.checkout}>
             {#if ways.length > 1}
               <fieldset>
@@ -289,8 +297,7 @@
                       type="radio"
                       name={OFFER_PARAM}
                       value={one.pathId}
-                      checked={one === way}
-                      onchange={() => (picked = one.pathId)}
+                      bind:group={choice.id}
                     />
                     <span class="wn">{one.name}</span>
                     <span class="wp num"><b>{one.price}</b> {one.per}</span>
@@ -345,8 +352,8 @@
         <h2 id="ft">Questions</h2>
         {#each doc.faq as asked, i (i)}
           <details open={!i}>
-            <summary><span>{asked.q}</span></summary>
-            <p>{asked.a}</p>
+            <summary><span data-word="faq.{asked.at}.question">{asked.q}</span></summary>
+            <p data-word="faq.{asked.at}.answer">{asked.a}</p>
           </details>
         {/each}
       </section>
@@ -386,7 +393,9 @@
             <li>
               <a href="#stage-{i + 1}" aria-current={i === at ? 'step' : undefined}>
                 <span>{stage.name}</span>
-                <span class="num">{stage.min ? lasts(stage.min) : plural(stage.practices.length, 'practice')}</span>
+                {#if holds(stage)}
+                  <span class="num">{stage.min ? lasts(stage.min) : plural(stage.practices.length, 'practice')}</span>
+                {/if}
               </a>
             </li>
           {/each}

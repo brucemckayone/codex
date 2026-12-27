@@ -94,6 +94,8 @@ export interface CardModel {
    * a style keeps an amount on one line, and lets words wrap.
    */
   readonly priceWords?: boolean;
+  /** What it asks is not said, and `price` is blank: its line is kept, so the card keeps its size. */
+  readonly priceHeld?: boolean;
   /** The action's words (text, not a link: the card is the link). */
   readonly cta: string;
 }

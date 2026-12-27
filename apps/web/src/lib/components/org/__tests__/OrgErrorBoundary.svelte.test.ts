@@ -14,6 +14,7 @@ import {
 const page = vi.hoisted(() => ({
   status: 404,
   error: null as { message: string } | null,
+  data: {},
 }));
 vi.mock('$app/state', () => ({ page }));
 

@@ -125,7 +125,8 @@ describe('a number that was not read is not said', () => {
     // Twelve were asked for: there may be more.
     expect(howMuch(counts(), 12)).toBe('29 films, recordings and reads.');
     expect(howMuch(unread(50), 4)).toBe('');
-    expect(howMuch(counts({ pieces: 1 }), 0)).toBe('');
+    expect(howMuch(counts({ pieces: 5 }), 4)).toBe('');
+    expect(howMuch(counts({ pieces: 6 }), 0)).toMatch(/^6 films/);
   });
 
   it('names only the kinds there are', () => {

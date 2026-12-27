@@ -237,6 +237,10 @@
   .many {
     line-height: 1.02;
   }
+  /* A letter hangs over the next line. */
+  .many.hangs {
+    line-height: 1.1;
+  }
   .many .r1 {
     top: calc(138 * var(--u));
   }
@@ -269,6 +273,18 @@
     border-bottom: 1px solid currentColor;
     min-height: 0;
     position: relative;
+  }
+  /* The same words, for where the thread is behind them (`over.ts`). */
+  .lede p,
+  .once,
+  .facts {
+    position: relative;
+  }
+  .over {
+    position: absolute;
+    inset: 0;
+    color: var(--bone);
+    pointer-events: none;
   }
   /* It is a word in a sentence, and still has room for a thumb. */
   .touch::after {
@@ -1123,6 +1139,9 @@
       height: calc(400 * var(--u));
       font-size: calc(var(--phone) * var(--u) * var(--big));
       line-height: 0.914;
+    }
+    .hangs-tall {
+      line-height: 1.1;
     }
     .wl {
       display: contents;

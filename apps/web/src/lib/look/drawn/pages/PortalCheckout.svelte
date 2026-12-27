@@ -106,13 +106,7 @@
             <legend class="hid">{m.drawn_co_how({ title: course.title })}</legend>
             {#each said as one (one.pathId)}
               <label class="co-w">
-                <input
-                  type="radio"
-                  name="offerId"
-                  value={one.pathId}
-                  checked={ways.chosen?.id === one.pathId}
-                  onchange={() => ways.choose(one.pathId)}
-                />
+                <input type="radio" name="offerId" value={one.pathId} bind:group={ways.id} />
                 <i aria-hidden="true"></i>
                 {@render way(one)}
               </label>

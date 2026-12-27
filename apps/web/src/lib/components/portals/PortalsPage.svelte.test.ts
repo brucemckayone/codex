@@ -12,6 +12,7 @@ import type {
 } from '$lib/for-you/types';
 import type { JourneyCardView } from '$lib/page-builder';
 import type { PortalsPageData } from '$lib/portals/page';
+import * as m from '$paraglide/messages';
 import {
   flushSync,
   mount,
@@ -186,6 +187,72 @@ describe('the Portals page', () => {
     );
     expect(document.querySelector('.portals__line')).toBeNull();
     expect(document.querySelector('.portals__grid')).toBeNull();
+  });
+
+  // Codex-3p1wp: not read is not "none are yours". One of these may be theirs,
+  // so nobody is told what it costs, or asked to buy it.
+  test.each([
+    ['yours', { yours: { ok: false } }, m.for_you_portals_failed],
+    [
+      'what opens them',
+      { access: { ok: false } },
+      m.portals_page_access_failed,
+    ],
+    [
+      'neither',
+      { yours: { ok: false }, access: { ok: false } },
+      m.for_you_portals_failed,
+    ],
+  ] as const)('%s could not be read: the portals, no price, and it says so', async (_, over, says) => {
+    component = mount(PortalsPage, {
+      target: document.body,
+      props: { data: data(over) },
+    });
+    await settled();
+    expect(document.querySelectorAll('.portals__grid > li')).toHaveLength(3);
+    expect(document.querySelector('.portals__grid')?.textContent).not.toMatch(
+      /£|Membership|Members/
+    );
+    // No way to ask for the ones "to buy" either, and no count of the open ones.
+    expect(text('.portals__chip')).toEqual([]);
+    expect(document.querySelector('.portals__line')?.textContent).toBe(
+      '3 portals.'
+    );
+    const said = [...document.querySelectorAll('.portals__body [role=status]')];
+    expect(said).toHaveLength(1);
+    expect(said[0]?.textContent).toContain(says());
+    // It reads the page again, with or without its scripts.
+    const again = said[0]?.querySelector('a');
+    expect(again?.textContent).toBe('Try again');
+    expect(again?.getAttribute('href')).toBe('/portals');
+    expect(again?.hasAttribute('data-sveltekit-reload')).toBe(true);
+  });
+
+  test('Try again asks for what is missing alone, and the page stays as it is', async () => {
+    const onagain = vi.fn();
+    component = mount(PortalsPage, {
+      target: document.body,
+      props: { data: data({ yours: { ok: false } }), onagain },
+    });
+    await settled();
+    const again = document.querySelector('[role=status] a');
+    const press = new MouseEvent('click', { bubbles: true, cancelable: true });
+    again?.dispatchEvent(press);
+    expect(press.defaultPrevented).toBe(true);
+    expect(onagain.mock.calls).toEqual([[['yours']]]);
+    expect(document.querySelectorAll('.portals__grid > li')).toHaveLength(3);
+  });
+
+  test('both read, each says what it takes', async () => {
+    component = mount(PortalsPage, {
+      target: document.body,
+      props: { data: data() },
+    });
+    await settled();
+    expect(document.querySelector('.portals__grid')?.textContent).toMatch(
+      /£49.*£29/s
+    );
+    expect(document.querySelector('.portals__body [role=status]')).toBeNull();
   });
 
   // Codex-4mxee.10.6: search is named for the place (H kit/side.js

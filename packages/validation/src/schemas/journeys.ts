@@ -24,6 +24,7 @@ import {
  * calls (SPEC §11 / §14):
  *   - `/api/access/courses/:courseId/can-enter`      → {@link canEnterCourseParamsSchema}
  *   - `/api/access/content/:contentId/can-view`      → {@link canViewParamsSchema}
+ *   - `/api/access/content/can-view` (POST)          → {@link canViewEachBodySchema}
  *   - `/api/journeys/content/:contentId/courses`     → {@link contentCoursesParamsSchema}
  *   - `/api/journeys/courses/by-slug`                → {@link courseBySlugQuerySchema}
  *   - `/api/journeys/courses/:courseId/dashboard`    → {@link courseParamsSchema}
@@ -57,6 +58,15 @@ export const canViewParamsSchema = z.object({
   contentId: uuidSchema,
 });
 export type CanViewParams = z.infer<typeof canViewParamsSchema>;
+
+/** The most pieces one ask may name: a page of cards, and some to spare. */
+export const CAN_VIEW_EACH_MAX = 24;
+
+/** The pieces a page of cards asks about at once: which are open to them. */
+export const canViewEachBodySchema = z.object({
+  contentIds: z.array(uuidSchema).min(1).max(CAN_VIEW_EACH_MAX),
+});
+export type CanViewEachBody = z.infer<typeof canViewEachBodySchema>;
 
 /**
  * `contentId` path param (uuid) — the PUBLIC "which published course(s) contain

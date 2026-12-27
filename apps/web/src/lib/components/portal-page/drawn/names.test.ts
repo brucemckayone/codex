@@ -44,6 +44,7 @@ describe('the names a drawn page gives its colours', () => {
         'around',
         'light',
         'through',
+        'between',
       ])
     );
     for (const { part } of pageFiles)

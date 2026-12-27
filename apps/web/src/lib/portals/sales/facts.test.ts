@@ -6,6 +6,7 @@ import {
   holds,
   kindOf,
   ordinal,
+  pace,
   plural,
   standing,
   sum,
@@ -34,6 +35,7 @@ const doc = (over: Partial<PortalDocument> = {}): PortalDocument => ({
   line: null,
   forYou: null,
   after: [],
+  needs: null,
   guide: null,
   film: null,
   stages: [
@@ -108,7 +110,7 @@ describe('what stands in the price’s place', () => {
 describe('what happens after paying', () => {
   it('names the first practice, and what each way really keeps open', () => {
     expect(afterPaying(doc(), 'once')).toEqual([
-      'You land inside, with every stage open.',
+      'You land inside.',
       'Vibration is waiting. It takes 9\u00a0min.',
       'It stays open to you, with no end date.',
     ]);
@@ -116,8 +118,33 @@ describe('what happens after paying', () => {
       expect(afterPaying(doc(), id).at(-1)).toContain('it closes when');
   });
 
-  it('promises no practice when there is none', () => {
-    expect(afterPaying(doc({ stages: [] }), 'once')).toHaveLength(2);
+  it('promises no stage and no practice before there are any', () => {
+    expect(afterPaying(doc({ stages: [] }), 'once')).toEqual([
+      'It stays open to you, with no end date.',
+    ]);
+    const [first] = doc().stages;
+    const empty = { ...first, practices: [] };
+    expect(afterPaying(doc({ stages: [empty, empty] }), 'once')).toEqual([
+      'You land inside, with every stage open.',
+      'It stays open to you, with no end date.',
+    ]);
+  });
+
+  it('says every stage only where there is more than one', () => {
+    const [first] = doc().stages;
+    const of = (n: number) =>
+      doc({ stages: Array.from({ length: n }, () => first) });
+    expect([0, 1, 2, 5].map((n) => afterPaying(of(n), 'once')[0])).toEqual([
+      'It stays open to you, with no end date.',
+      'You land inside.',
+      'You land inside, with every stage open.',
+      'You land inside, with every stage open.',
+    ]);
+    expect([1, 2, 5].map((n) => pace(of(n)))).toEqual([
+      'Go at your own pace.',
+      'Every stage opens at once. Go at your own pace.',
+      'Every stage opens at once. Go at your own pace.',
+    ]);
   });
 });
 
@@ -143,7 +170,10 @@ describe('counting', () => {
     expect(sum(doc({ totals: { stages: 0, practices: 0, min: null } }))).toBe(
       null
     );
-    expect(holds({ practices: [], min: null })).toBe('No\u00a0practices');
+    expect(sum(doc({ totals: { stages: 3, practices: 0, min: null } }))).toBe(
+      'Three\u00a0stages'
+    );
+    expect(holds({ practices: [], min: null })).toBeNull();
     expect(kindOf({ title: '', kind: 'Reading', min: null })).toBe('Reading');
     expect(kindOf({ title: '', kind: 'Film', min: 75 })).toBe(
       'Film, 1\u00a0h\u00a015\u00a0min'

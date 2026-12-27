@@ -150,6 +150,10 @@
     height: 100%;
     object-fit: cover;
   }
+  /* Out of the last doorway the picture is put away, and what it had come to is the ground: the light. */
+  &[data-out] {
+    background: var(--paper);
+  }
   &[data-out] :is(.view, .views) {
     visibility: hidden;
   }
@@ -335,22 +339,24 @@
     margin-top: 1.4rem;
     color: var(--soft);
   }
-  .after {
+  .after,
+  .needs {
     display: grid;
     grid-template-columns: 9rem 1fr;
     gap: 0 1.5rem;
     margin-top: 3.2rem;
   }
-  .after:first-child {
+  :is(.after, .needs):first-child {
     margin-top: 0;
   }
-  .after h2 {
+  :is(.after, .needs) h2 {
     margin-bottom: 0.5rem;
     color: var(--soft);
     font: inherit;
     letter-spacing: 0;
   }
-  .after li {
+  .after li,
+  .needs p {
     font-size: 1.15rem;
     line-height: 1.5;
   }
@@ -879,7 +885,8 @@
     .why {
       padding: 7vh 0 24vh;
     }
-    .after {
+    .after,
+    .needs {
       grid-template-columns: 1fr;
       margin-top: 2.2rem;
     }

@@ -67,10 +67,14 @@
       action: m.org_error_go_home,
     }
   );
+
+  // The space as its layout read it. What is handed in comes from a page that
+  // failed, which knows only the address's word for it.
+  const whose = $derived(page.data.org?.name ?? org?.name ?? 'Org');
 </script>
 
 <svelte:head>
-  <title>{page.status} {config.title()} | {org?.name ?? 'Org'}</title>
+  <title>{page.status} {config.title()} | {whose}</title>
 </svelte:head>
 
 <div class="org-error-page" role="alert" aria-live="polite">

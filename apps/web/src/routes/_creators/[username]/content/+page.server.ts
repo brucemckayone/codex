@@ -129,6 +129,8 @@ export const load: PageServerLoad = async ({
   return {
     username,
     creatorName,
+    // Whose page it is, as their front page and a piece of theirs say it.
+    creatorProfile: { id: creatorId },
     contentItems,
     contentError,
     search,

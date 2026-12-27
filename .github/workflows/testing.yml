@@ -429,9 +429,11 @@ jobs:
   test:
     needs: [changes, static-analysis]  # Both must pass before running tests
     runs-on: ubuntu-latest
-    # About 2x the p95 of 40 green runs (12.9 min). The default is 360,
-    # so a wedged job could hold the PR for six hours (Codex-j7x4u).
-    timeout-minutes: 30
+    # A run that finds nothing in the cache takes 10 to 30 minutes, by the
+    # machine it gets (the last ones, 2026-12-27: 11, 13, 16, 19, 23, 29.6). At
+    # 30 one was cut off 18 seconds after its last test had passed. The default
+    # is 360, so a wedged job could hold the PR for six hours (Codex-j7x4u).
+    timeout-minutes: 45
     # Use test environment for environment-specific secrets and variables
     environment: test
     strategy:
