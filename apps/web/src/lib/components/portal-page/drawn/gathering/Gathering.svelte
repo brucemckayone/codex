@@ -36,6 +36,7 @@
   import { keepDrawn } from '../keep-drawn.svelte';
   import { priceWidth, widestWord } from '../letters';
   import { type DrawnPageProps, OFFER_PARAM } from '../props';
+  import { wayIn } from '../way-in.svelte';
   import { gatheringColours } from './colours';
   import { startGathering } from './gathering';
   import {
@@ -71,8 +72,8 @@
   const doubt = $derived(unsure(doc));
   const ways = $derived(doc.offer.state === 'open' ? doc.offer.ways : null);
 
-  let picked = $state<string | null>(null);
-  const way = $derived(ways?.find((one) => one.pathId === picked) ?? ways?.[0]);
+  const choice = wayIn(() => ways);
+  const way = $derived(choice.way);
 
   /** The part of the page that is being read. */
   let here = $state('');
@@ -91,9 +92,6 @@
     // With no stages yet there is nothing to gather.
     root: () => (n ? root : null),
     start(on) {
-      // What was chosen before the page was ready counts.
-      const chosen = on.querySelector<HTMLInputElement>(`[name=${OFFER_PARAM}]:checked`);
-      if (chosen) picked = chosen.value;
       return startGathering(on, {
         colours,
         tale: () => tale,
@@ -431,8 +429,7 @@
                   type="radio"
                   name={OFFER_PARAM}
                   value={one.pathId}
-                  checked={one === way}
-                  onchange={() => (picked = one.pathId)}
+                  bind:group={choice.id}
                 />
                 <i aria-hidden="true"></i>
                 <b>{one.name}</b>

@@ -37,6 +37,7 @@
   import { type DrawnPageProps, OFFER_PARAM } from '../props';
   import BigWords from './BigWords.svelte';
   import { hex } from '../colour';
+  import { wayIn } from '../way-in.svelte';
   import { touchColours } from './colours';
   import { startTouch } from './touch';
   import TwoInk from './TwoInk.svelte';
@@ -67,8 +68,8 @@
     doc.stages.length === 1 ? (doc.after.length ? 'after' : 'price') : null
   );
 
-  let picked = $state<string | null>(null);
-  const way = $derived(ways?.find((one) => one.pathId === picked) ?? ways?.[0]);
+  const choice = wayIn(() => ways);
+  const way = $derived(choice.way);
 
   /** The part of the page that is being read. */
   let here = $state('');
@@ -79,9 +80,6 @@
     // A portal with no stages yet has no wall to open.
     root: () => (doc.stages.length ? root : null),
     start(on) {
-      // What was chosen before the page was ready counts.
-      const chosen = on.querySelector<HTMLInputElement>(`[name=${OFFER_PARAM}]:checked`);
-      if (chosen) picked = chosen.value;
       return startTouch(on, brand, (part) => {
         here = part;
       });
@@ -298,8 +296,7 @@
                     type="radio"
                     name={OFFER_PARAM}
                     value={one.pathId}
-                    checked={one === way}
-                    onchange={() => (picked = one.pathId)}
+                    bind:group={choice.id}
                   />
                   <span class="wn">{one.name}</span>
                   <span class="wp num"><b>{one.price}</b> {one.per}</span>

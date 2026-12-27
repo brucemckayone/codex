@@ -35,6 +35,7 @@
   import { keepDrawn } from '../keep-drawn.svelte';
   import { priceWidth } from '../letters';
   import { type DrawnPageProps, OFFER_PARAM } from '../props';
+  import { wayIn } from '../way-in.svelte';
   import { startBetween } from './between';
   import { betweenColours } from './colours';
   import { lowestOf } from './story';
@@ -56,8 +57,8 @@
   const open = new SvelteSet<number>();
   const told = $derived(tellStages(doc.stages, open));
 
-  let picked = $state<string | null>(null);
-  const way = $derived(ways?.find((one) => one.pathId === picked) ?? ways?.[0]);
+  const choice = wayIn(() => ways);
+  const way = $derived(choice.way);
 
   let phone = $state(false);
   $effect(() => {
@@ -79,9 +80,6 @@
   keepDrawn({
     root: () => (n ? root : null),
     start(on) {
-      // What was chosen before the page was ready counts.
-      const chosen = on.querySelector<HTMLInputElement>(`[name=${OFFER_PARAM}]:checked`);
-      if (chosen) picked = chosen.value;
       return startBetween(on, {
         colours,
         track: brand.head.track,
@@ -291,8 +289,7 @@
                   type="radio"
                   name={OFFER_PARAM}
                   value={one.pathId}
-                  checked={one === way}
-                  onchange={() => (picked = one.pathId)}
+                  bind:group={choice.id}
                 />
                 <span class="wn">{one.name}</span>
                 <span class="wp num"><b>{one.price}</b> {one.per}</span>

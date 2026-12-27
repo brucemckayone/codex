@@ -105,6 +105,28 @@ describe.each(PAGES)('%s', (_, Page) => {
     expect(picture.refresh).not.toHaveBeenCalled();
   });
 
+  it('keeps the way to pay somebody picked: marked, on the button and sent', () => {
+    const props = open('full');
+    const chosen = () => {
+      const form = document.querySelector('form');
+      return {
+        button: form?.querySelector('[type=submit]')?.textContent?.trim(),
+        sends: new FormData(form ?? undefined).getAll('offer'),
+      };
+    };
+    expect(chosen()).toEqual({
+      button: 'Join for £4.99 a month',
+      sends: ['tier:t1'],
+    });
+    document.querySelector<HTMLInputElement>('[value=purchase]')?.click();
+    flushSync();
+    const theirs = { button: 'Begin for £898', sends: ['purchase'] };
+    expect(chosen()).toEqual(theirs);
+    props.doc = portalDocumentOf(structuredClone(PORTALS.full));
+    flushSync();
+    expect(chosen()).toEqual(theirs);
+  });
+
   it('lets go when the page is left', () => {
     open('full');
     if (page) unmount(page);

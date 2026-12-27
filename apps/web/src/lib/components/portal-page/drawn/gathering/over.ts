@@ -68,7 +68,7 @@ export function makeOver(defs: Element) {
         el.append(...[...own.childNodes].map(forTheEye));
         const box = boxOf(own);
         path.setAttribute('transform', `translate(${-box.l} ${-box.t})`);
-        own.append(el);
+        own.appendChild(el);
         return { el, clip, path, box };
       });
     },

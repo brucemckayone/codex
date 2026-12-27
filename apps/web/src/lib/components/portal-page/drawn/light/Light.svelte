@@ -35,6 +35,7 @@
   import { priceWidth, wordsOf } from '../letters';
   import Lines from '../Lines.svelte';
   import { type DrawnPageProps, OFFER_PARAM } from '../props';
+  import { wayIn } from '../way-in.svelte';
   import { lightColours } from './colours';
   import { startLight } from './light';
   import {
@@ -67,8 +68,8 @@
   const doubt = $derived(unsure(doc));
   const ways = $derived(doc.offer.state === 'open' ? doc.offer.ways : null);
 
-  let picked = $state<string | null>(null);
-  const way = $derived(ways?.find((one) => one.pathId === picked) ?? ways?.[0]);
+  const choice = wayIn(() => ways);
+  const way = $derived(choice.way);
 
   /** The part of the page that is being read, and what it is called. */
   let here = $state('');
@@ -88,9 +89,6 @@
   keepDrawn({
     root: () => (n ? root : null),
     start(on) {
-      // What was chosen before the page was ready counts.
-      const chosen = on.querySelector<HTMLInputElement>(`[name=${OFFER_PARAM}]:checked`);
-      if (chosen) picked = chosen.value;
       return startLight(on, {
         colours,
         many: () => n > MANY,
@@ -364,8 +362,7 @@
                       type="radio"
                       name={OFFER_PARAM}
                       value={one.pathId}
-                      checked={one === way}
-                      onchange={() => (picked = one.pathId)}
+                      bind:group={choice.id}
                     />
                     <span class="wn">{one.name}</span>
                     <span class="wp num">{one.price} {one.per}</span>

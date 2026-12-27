@@ -38,6 +38,7 @@
   import { keepDrawn } from '../keep-drawn.svelte';
   import { priceWidth, widestWord } from '../letters';
   import { type DrawnPageProps, OFFER_PARAM } from '../props';
+  import { wayIn } from '../way-in.svelte';
   import { roomsOf } from './colours';
   import { startThrough } from './through';
   import { nameSize, quoteSize, titleSize } from './words';
@@ -62,8 +63,8 @@
   const doubt = $derived(unsure(doc));
   const ways = $derived(doc.offer.state === 'open' ? doc.offer.ways : null);
 
-  let picked = $state<string | null>(null);
-  const way = $derived(ways?.find((one) => one.pathId === picked) ?? ways?.[0]);
+  const choice = wayIn(() => ways);
+  const way = $derived(choice.way);
 
   /** The part of the page that is being read. */
   let here = $state('start');
@@ -75,9 +76,6 @@
   keepDrawn({
     root: () => (n ? root : null),
     start(on) {
-      // What was chosen before the page was ready counts.
-      const chosen = on.querySelector<HTMLInputElement>(`[name=${OFFER_PARAM}]:checked`);
-      if (chosen) picked = chosen.value;
       return startThrough(on, {
         world: weather,
         rooms: (lights) => roomsOf(brand, doc.stages, lights, weather === 'night'),
@@ -289,8 +287,7 @@
                       type="radio"
                       name={OFFER_PARAM}
                       value={one.pathId}
-                      checked={one === way}
-                      onchange={() => (picked = one.pathId)}
+                      bind:group={choice.id}
                     />
                     <span class="wn">{one.name}</span>
                     <span class="wp num"><b>{one.price}</b> {one.per}</span>
