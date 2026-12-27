@@ -34,6 +34,7 @@ import {
   type SQL,
   sql,
 } from 'drizzle-orm';
+import type { Tx } from '../portal-path';
 import { resolvePracticeThumbnail } from '../practice-thumbnail';
 
 const PIECE = {
@@ -109,7 +110,7 @@ export interface NamedPiece extends PortalPieceNamed {
  * said to be gone; one that isn't in this space is gone and has none.
  */
 export async function namePieces(
-  db: DatabaseClient,
+  db: DatabaseClient | Tx,
   organizationId: string,
   ids: readonly string[],
   pictureBase: string | undefined
@@ -168,7 +169,7 @@ export async function namePieces(
  * can't be used to learn what it is called.
  */
 export async function nameFilms(
-  db: DatabaseClient,
+  db: DatabaseClient | Tx,
   organizationId: string,
   ids: readonly string[]
 ): Promise<Map<string, PortalFilmNamed>> {

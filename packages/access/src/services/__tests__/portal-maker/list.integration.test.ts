@@ -14,6 +14,7 @@ import {
 } from '@codex/database/schema';
 import { setupTestDatabase, teardownTestDatabase } from '@codex/test-utils';
 import {
+  dropPlansOf,
   PEOPLE,
   PORTALS,
   type Portal,
@@ -94,8 +95,9 @@ it('says of a portal what people have, and how many changes wait', async () => {
     minutes: [19, 38, 45],
     practices: 12,
     changes: 2,
-    // Of what is being written: the draft holds nothing and sells nothing.
-    needs: ['practice', 'way_in'],
+    // Of what is being written: the draft holds nothing and sells nothing, and
+    // what people pay by the month can't be taken away from here yet.
+    needs: ['practice', 'way_in', 'plan'],
   });
   // A length nobody knows makes its stage's unknown.
   await db
@@ -206,6 +208,7 @@ it('a second page of a course is a portal of its own, with nobody in', async () 
 
 it('a membership that is hidden is no way in', async () => {
   const id = world.portal('takenDown');
+  await dropPlansOf(db, [id]);
   await maker.save(world.orgId, id, world.person('team'), {
     rev: 0,
     changes: 1,

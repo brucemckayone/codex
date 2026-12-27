@@ -6,9 +6,10 @@
  * finds its portal in that space alone. What it answers is in
  * `@codex/shared-types`, `portals.ts`; which portal an id means is `find.ts`.
  *
- * Nothing here puts a portal on sale, or takes one off, and a draft changes
- * nothing that a visitor or a member can open. The address is the one thing
- * that is not a draft: it moves when it is changed (`portal-addresses.ts`).
+ * A draft changes nothing that a visitor or a member can open, until it is
+ * published (`publish.ts`). What is not a draft happens at once: the address
+ * (`portal-addresses.ts`), and being on sale, on the landing page, or deleted
+ * (`sale.ts`).
  */
 import { isUniqueViolation } from '@codex/database';
 import {
@@ -27,22 +28,29 @@ import {
   BaseService,
   ConflictError,
   InternalServiceError,
+  isServiceError,
   NotFoundError,
   type ServiceConfig,
 } from '@codex/service-errors';
 import type {
+  CourseOfferCache,
   PortalDoc,
   PortalDraftSaved,
   PortalEarnings,
   PortalFee,
   PortalMade,
+  PortalNotice,
+  PortalOnFront,
   PortalPeople,
   PortalPictureKept,
   PortalPiece,
   PortalRow,
+  PortalSale,
+  PortalWentLive,
   StoredPortal,
 } from '@codex/shared-types';
 import { and, eq, inArray, isNull, sql } from 'drizzle-orm';
+import { PortalNotPublishedError } from '../../errors';
 import { revenueByCourse } from '../course-revenue';
 import { type InsightsPeriod, resolveInsightsWindow } from '../insights-window';
 import {
@@ -56,6 +64,7 @@ import { emptyDocument, pictureOf } from './document';
 import {
   type DraftSave,
   discardDraft,
+  holdDraft,
   ownCourse,
   saveDraft,
   stagesAreItsOwn,
@@ -70,7 +79,12 @@ import {
 import { openPortal } from './open';
 import { peopleOf } from './people';
 import { findPieces, type PieceSearch } from './pieces';
+import { isSamePlan, type PlanChange, type PlanPrices } from './plans';
+import { putLive } from './publish';
+import { type Asked, readyToPublish } from './ready';
 import { rowsOf } from './rows';
+import { removePortal, setOnFront, setSale } from './sale';
+import { standingOf } from './standing';
 import { storedCourses } from './stored';
 
 interface PortalMakerServiceConfig extends ServiceConfig {
@@ -78,6 +92,13 @@ interface PortalMakerServiceConfig extends ServiceConfig {
   orphanedFileService: OrphanedFileService;
   /** What the platform keeps of a sale by this creator in this space. */
   feeFor(organizationId: string, creatorId: string): Promise<PortalFee>;
+  /**
+   * Who sets a monthly and a yearly price at a publish. Null while nobody can:
+   * a publish that would change one is refused then.
+   */
+  plans: PlanPrices | null;
+  /** What a portal is sold for is kept here for its page and its checkout. */
+  offers: CourseOfferCache | undefined;
 }
 
 /** Which picture an upload is, and whose files it makes. */
@@ -92,17 +113,29 @@ export interface PictureSpot {
   owner: PortalPictureOwner | null;
 }
 
+/** What a publish did, for what comes after it. */
+interface WentLive {
+  id: string;
+  dropped: DraftPicture[];
+  notice: PortalNotice | null;
+  plan: { change: PlanChange; added: unknown } | null;
+}
+
 /** The folder of a cover, or of an old page's first picture made one: whose, then its own. */
 const COVER_KEY = /^courses\/([0-9a-f-]{36})\/(?:cover|hero)\/[^/]+$/;
 
 export class PortalMakerService extends BaseService {
   private readonly orphans: OrphanedFileService;
   private readonly feeFor: PortalMakerServiceConfig['feeFor'];
+  private readonly plans: PlanPrices | null;
+  private readonly offers: CourseOfferCache | undefined;
 
   constructor(config: PortalMakerServiceConfig) {
     super(config);
     this.orphans = config.orphanedFileService;
     this.feeFor = config.feeFor;
+    this.plans = config.plans;
+    this.offers = config.offers;
   }
 
   private transaction<T>(work: (tx: Tx) => Promise<T>): Promise<T> {
@@ -120,7 +153,10 @@ export class PortalMakerService extends BaseService {
       const shown = portals.slice((page - 1) * limit, page * limit);
       return {
         total: portals.length,
-        items: await rowsOf(this.db, organizationId, shown, pictureBase),
+        items: await rowsOf(this.db, organizationId, shown, {
+          pictureBase,
+          plansReady: this.plans !== null,
+        }),
       };
     } catch (error) {
       this.handleError(error, 'PortalMaker.list');
@@ -209,6 +245,7 @@ export class PortalMakerService extends BaseService {
       return await openPortal(this.db, organizationId, portal, {
         pictureBase,
         feeFor: (creatorId) => this.fee(organizationId, creatorId),
+        plansReady: this.plans !== null,
       });
     } catch (error) {
       this.handleError(error, 'PortalMaker.open');
@@ -227,6 +264,11 @@ export class PortalMakerService extends BaseService {
         const portal = await this.hold(tx, organizationId, portalId);
         const kept = await saveDraft(tx, organizationId, portal, userId, save);
         await this.nameAnew(tx, portal, save.doc.title.trim());
+        if (!portal.own) {
+          const now = await this.hold(tx, organizationId, portal.id);
+          const { liveRev } = await standingOf(tx, now, save.doc);
+          kept.saved.liveRev = liveRev;
+        }
         return kept;
       });
       await this.handOver('waitOutDraft', dropped);
@@ -254,6 +296,166 @@ export class PortalMakerService extends BaseService {
       return await this.open(organizationId, portal.id, pictureBase);
     } catch (error) {
       this.handleError(error, 'PortalMaker.discard');
+    }
+  }
+
+  /**
+   * 7. Put the draft live. The same press a second time finds it live, and is
+   * answered as if it had done it.
+   */
+  async publish(
+    organizationId: string,
+    portalId: string,
+    userId: string,
+    asked: Asked
+  ): Promise<PortalWentLive> {
+    try {
+      const { id, dropped, notice, plan } = await this.putLive(
+        organizationId,
+        portalId,
+        userId,
+        asked
+      );
+      await this.handOver('recordForDraft', dropped);
+      this.offers?.changed([id]);
+      if (plan) await this.plans?.retire(plan.change, plan.added);
+      return { notice };
+    } catch (error) {
+      this.handleError(error, 'PortalMaker.publish');
+    }
+  }
+
+  /**
+   * One transaction, or two where a price has to be added first: the first looks
+   * and writes nothing, so no price is added for a publish that is refused, and
+   * the second looks again. What is added is never taken away by a failure: a
+   * price that nothing sells harms nobody.
+   */
+  private async putLive(
+    organizationId: string,
+    portalId: string,
+    userId: string,
+    asked: Asked
+  ): Promise<WentLive> {
+    let plan: WentLive['plan'] = null;
+    for (;;) {
+      // Kept out here: of a commit whose answer was lost it is all there is.
+      const went: { done?: WentLive } = {};
+      try {
+        const wants = await this.transaction(async (tx) => {
+          const portal = await this.hold(tx, organizationId, portalId);
+          const { id } = portal;
+          const ready = await readyToPublish(
+            tx,
+            organizationId,
+            portal,
+            asked,
+            this.plans !== null
+          );
+          const live: WentLive = { id, dropped: [], notice: null, plan };
+          if (ready && this.plans && !isSamePlan(ready.plan, ready.doc.price)) {
+            const change: PlanChange = {
+              organizationId,
+              courseId: id,
+              title: ready.doc.title.trim(),
+              userId,
+              now: ready.plan,
+              next: ready.doc.price,
+              key: `${id}/${asked.rev}`,
+            };
+            if (!plan) return change;
+            live.notice = await this.plans.write(tx, change, plan.added);
+          }
+          if (ready)
+            live.dropped = await putLive(
+              tx,
+              organizationId,
+              portal,
+              userId,
+              asked.rev,
+              ready
+            );
+          went.done = live;
+          return null;
+        });
+        if (went.done) return went.done;
+        if (wants)
+          plan = { change: wants, added: await this.plans?.add(wants) };
+      } catch (error) {
+        if (isServiceError(error)) throw error;
+        // The answer to a commit can be lost, and the commit not. So the row is
+        // asked before anybody is told that nothing happened.
+        if (
+          went.done &&
+          (await this.isLive(organizationId, portalId, asked.rev))
+        )
+          return went.done;
+        throw new PortalNotPublishedError(error);
+      }
+    }
+  }
+
+  /** Whether that very draft was published. Waits for whoever writes it still. */
+  private isLive(
+    organizationId: string,
+    portalId: string,
+    rev: number
+  ): Promise<boolean> {
+    return this.transaction(async (tx) => {
+      const { id } = await this.hold(tx, organizationId, portalId);
+      return (await holdDraft(tx, id))?.publishedRev === rev;
+    });
+  }
+
+  /** 8. Off sale, or back on, at once. */
+  async sale(
+    organizationId: string,
+    portalId: string,
+    on: boolean
+  ): Promise<PortalSale> {
+    try {
+      const { id, sale } = await this.transaction(async (tx) => {
+        const portal = await this.hold(tx, organizationId, portalId);
+        const sale = await setSale(tx, organizationId, portal, on);
+        return { id: portal.id, sale };
+      });
+      this.offers?.changed([id]);
+      return sale;
+    } catch (error) {
+      this.handleError(error, 'PortalMaker.sale');
+    }
+  }
+
+  /** 9. Shown on the space's landing page, or not. */
+  async onFront(
+    organizationId: string,
+    portalId: string,
+    on: boolean
+  ): Promise<PortalOnFront> {
+    try {
+      await this.transaction(async (tx) => {
+        const portal = await this.hold(tx, organizationId, portalId);
+        await setOnFront(tx, portal, on);
+      });
+      return { onFront: on };
+    } catch (error) {
+      this.handleError(error, 'PortalMaker.onFront');
+    }
+  }
+
+  /** 12. Delete it. 409 with who has it, while anybody does. */
+  async remove(organizationId: string, portalId: string): Promise<void> {
+    try {
+      const dropped = await this.transaction(async (tx) =>
+        removePortal(
+          tx,
+          organizationId,
+          await this.hold(tx, organizationId, portalId)
+        )
+      );
+      await this.handOver('recordForDraft', dropped);
+    } catch (error) {
+      this.handleError(error, 'PortalMaker.remove');
     }
   }
 

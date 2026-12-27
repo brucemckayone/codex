@@ -5,7 +5,11 @@
  */
 
 import type { R2Service } from '@codex/cloudflare-clients';
-import { courses, orphanedImageFiles } from '@codex/database/schema';
+import {
+  courseStages,
+  courses,
+  orphanedImageFiles,
+} from '@codex/database/schema';
 import {
   type DraftPicture,
   draftPictureFiles,
@@ -41,7 +45,12 @@ let me: string;
 let live: string;
 
 /** Every key here stands in a folder of one of these. */
-const mine = () => [live, world.id('new stage'), world.id('page live')];
+const mine = () => [
+  live,
+  world.id('new stage'),
+  world.id('page live'),
+  world.stage('live', 'one'),
+];
 const ofMine = () =>
   or(...mine().map((id) => like(orphanedImageFiles.r2Key, `%${id}%`)));
 const clear = () => db.delete(orphanedImageFiles).where(ofMine());
@@ -308,6 +317,98 @@ describe('a picture that a copy names too', () => {
     await save(copy, 1);
     expect(await gone(8)).toEqual([key]);
   });
+});
+
+/** Of two portals the second was made from the first, and is live by itself. */
+describe.each([
+  'cover',
+  'guide',
+  'stage',
+] as const)('the %s of a portal that was made from another', (kind) => {
+  const column = {
+    cover: 'coverImageKey',
+    guide: 'guidePictureKey',
+  } as const;
+  const base = () =>
+    ({
+      cover: `courses/${live}/cover`,
+      guide: `courses/${live}/guide`,
+      stage: `course-stages/${world.stage('live', 'one')}/picture`,
+    })[kind];
+  const names = async (portal: 'live' | 'second', key: string | null) =>
+    kind === 'stage'
+      ? db
+          .update(courseStages)
+          .set({ pictureKey: key })
+          .where(eq(courseStages.id, world.stage(portal, 'one')))
+      : db
+          .update(courses)
+          .set({ [column[kind]]: key })
+          .where(eq(courses.id, world.portal(portal)));
+  const owner = () =>
+    ({
+      cover: {
+        imageType: 'course_cover',
+        entityType: 'course',
+        entityId: live,
+      },
+      guide: {
+        imageType: 'course_guide',
+        entityType: 'course',
+        entityId: live,
+      },
+      stage: {
+        imageType: 'stage_picture',
+        entityType: 'course_stage',
+        entityId: world.stage('live', 'one'),
+      },
+    })[kind];
+
+  it('stays when the first one drops it, and goes with the second', async () => {
+    const key = sized(base());
+    const { images, remove } = builder();
+    await names('second', key);
+    // Whether today's builder drops it, or a publish does.
+    await images.deleteDroppedStill({ ...owner(), droppedKey: key } as never);
+    expect(remove).not.toHaveBeenCalled();
+    expect(await gone(8)).toEqual([]);
+    await names('second', null);
+    expect(await gone(8)).toEqual([key]);
+  });
+
+  it('goes with the second when that is deleted', async () => {
+    const key = sized(base());
+    await upload({ key });
+    await names('second', key);
+    expect(await gone(8)).toEqual([]);
+    await db
+      .update(courses)
+      .set({ deletedAt: new Date() })
+      .where(eq(courses.id, world.portal('second')));
+    expect(await gone(8)).toEqual([key]);
+  });
+});
+
+it('the drawings of a cover stay while any live portal shows them', async () => {
+  const key = sized(`courses/${live}/cover`);
+  const word = 'mono-aaaaaaaa';
+  await upload({ key, word });
+  const shows = (coverEngraving: string | null) =>
+    db
+      .update(courses)
+      .set({ coverImageKey: key, coverEngraving })
+      .where(eq(courses.id, world.portal('second')));
+  await shows(word);
+  const { images, remove } = builder();
+  await images.dropCoverEngraving({
+    courseId: live,
+    coverImageKey: key,
+    word,
+  });
+  expect(remove).not.toHaveBeenCalled();
+  expect(await gone(8)).toEqual([]);
+  await shows('mono-bbbbbbbb');
+  expect(await gone(8)).toHaveLength(2);
 });
 
 it('a key that no upload made is never handed to the clean-up', async () => {

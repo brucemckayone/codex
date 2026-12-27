@@ -105,11 +105,14 @@ import type {
   PortalDraftSaved,
   PortalEarnings,
   PortalMade,
+  PortalOnFront,
   PortalPeople,
   PortalPictureKept,
   PortalPiece,
   PortalPracticeNames,
   PortalRow,
+  PortalSale,
+  PortalWentLive,
   PublicBrandingResponse,
   PublicContentCreator,
   PublicContentOrganization,
@@ -2593,6 +2596,31 @@ export function createServerApi(
           portalsPath(space, `/${id}/draft`, { rev: String(rev) }),
           { method: 'DELETE' }
         ),
+      /** ecom-api's: it will set prices, and content-api never may. */
+      publish: (
+        space: string,
+        id: string,
+        asked: { rev: number; liveRev: string }
+      ) =>
+        request<PortalWentLive>(
+          'ecom',
+          `/studio/portals/${id}/publish?${new URLSearchParams({ organizationId: space })}`,
+          { method: 'POST', body: JSON.stringify(asked) }
+        ),
+      sell: (space: string, id: string, on: boolean) =>
+        request<PortalSale>('access', portalsPath(space, `/${id}/sale`), {
+          method: 'PUT',
+          body: JSON.stringify({ on }),
+        }),
+      showOnFront: (space: string, id: string, on: boolean) =>
+        request<PortalOnFront>('access', portalsPath(space, `/${id}/front`), {
+          method: 'PUT',
+          body: JSON.stringify({ on }),
+        }),
+      remove: (space: string, id: string) =>
+        request<null>('access', portalsPath(space, `/${id}`), {
+          method: 'DELETE',
+        }),
       changeAddress: (space: string, id: string, slug: string) =>
         request<{ slug: string }>(
           'access',

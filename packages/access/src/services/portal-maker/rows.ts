@@ -21,7 +21,10 @@ export async function rowsOf(
   db: DatabaseClient,
   organizationId: string,
   portals: readonly FoundPortal[],
-  pictureBase: string | undefined
+  {
+    pictureBase,
+    plansReady,
+  }: { pictureBase: string | undefined; plansReady: boolean }
 ): Promise<PortalRow[]> {
   const [stored, drafts, inside, memberships] = await Promise.all([
     storedCourses(
@@ -80,6 +83,7 @@ export async function rowsOf(
         films,
         memberships,
         payoutsReady: paid.get(creatorOf(portal) ?? '') ?? false,
+        plan: { now: standing.price, ready: plansReady },
       }),
       changedAt: changedAt(portal).toISOString(),
     };

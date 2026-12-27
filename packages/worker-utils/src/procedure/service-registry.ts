@@ -1387,6 +1387,10 @@ export async function createServiceRegistry(
               least: fees.minPlatformFeeCents,
             };
           },
+          // Nobody sets a monthly or a yearly price from the maker yet: that
+          // writes at the payment provider. A publish that would is refused.
+          plans: null,
+          offers: courseOffers(),
         });
       }
       return _portalMaker;

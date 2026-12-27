@@ -8,6 +8,8 @@ export const ERROR_CODES = {
   // Media delete guard (Codex-6sbn1): 409s from DELETE /api/media/:id, and
   // the `details.code` of a publish refused because its media was deleted.
   MEDIA_IN_USE: 'MEDIA_IN_USE',
+  /** A publish that failed, once it is certain that it changed nothing. */
+  PORTAL_NOT_PUBLISHED: 'PORTAL_NOT_PUBLISHED',
   MEDIA_USAGE_CHANGED: 'MEDIA_USAGE_CHANGED',
   MEDIA_DELETED: 'MEDIA_DELETED',
   // A publish, or a save to live content, refused because its thumbnail is a

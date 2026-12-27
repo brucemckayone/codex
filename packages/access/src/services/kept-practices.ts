@@ -60,9 +60,19 @@ function keptBy(userId: string): SQL {
              LEAST(sp.retired_at, cs.retired_at) AS on_day
       FROM stage_practices sp
       INNER JOIN course_stages cs ON cs.id = sp.stage_id
-      WHERE sp.retired_at IS NOT NULL OR cs.retired_at IS NOT NULL
+      WHERE (sp.retired_at IS NOT NULL OR cs.retired_at IS NOT NULL)
+        -- Moved to another stage, it is on offer there: once is enough.
+        AND NOT EXISTS (
+          SELECT 1 FROM stage_practices there
+          INNER JOIN course_stages its ON its.id = there.stage_id
+          WHERE there.content_id = sp.content_id
+            AND its.course_id = cs.course_id
+            AND there.retired_at IS NULL
+            AND its.retired_at IS NULL
+            AND its.deleted_at IS NULL
+        )
     ) out
-    WHERE EXISTS (
+    WHERE (EXISTS (
       SELECT 1 FROM ${entitlements}
       LEFT JOIN ${courseSubscriptions}
         ON ${courseSubscriptions.id} = ${entitlements.sourceRef}
@@ -90,7 +100,7 @@ function keptBy(userId: string): SQL {
         AND ${subscriptions.currentPeriodEnd} > ${asOf}
         AND ${membershipStillOpens()}
         AND ${began.member} <= out.on_day
-    )`;
+    ))`;
 }
 
 /**

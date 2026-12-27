@@ -116,3 +116,20 @@ export class CourseMediaDeletedError extends BusinessLogicError {
     );
   }
 }
+
+/**
+ * A publish that failed, with nothing of it done: visitors have the page they
+ * had, and the draft is as it was. Thrown only when that is certain. A failure
+ * that leaves it open is any other 5xx, and then nobody may say so.
+ */
+export class PortalNotPublishedError extends ServiceError {
+  constructor(cause: unknown) {
+    super(
+      'This portal couldn’t be published just now. Nothing was changed.',
+      ERROR_CODES.PORTAL_NOT_PUBLISHED,
+      503,
+      undefined,
+      { cause }
+    );
+  }
+}

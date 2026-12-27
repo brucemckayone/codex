@@ -237,8 +237,10 @@ export const discardPortalDraftQuerySchema = z.object({
   rev: z.coerce.number().int().min(0),
 });
 
-/** 7. */
-export const publishPortalBodySchema = z.object({ rev: revSchema }).strict();
+/** 7. What is published is the draft of that number, over the portal so marked. */
+export const publishPortalBodySchema = z
+  .object({ rev: revSchema, liveRev: z.string().max(64) })
+  .strict();
 
 /** 8, and 9. */
 export const portalSwitchBodySchema = z.object({ on: z.boolean() }).strict();

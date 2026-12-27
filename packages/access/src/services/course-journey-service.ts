@@ -26,7 +26,6 @@
 
 import {
   CONTENT_STATUS,
-  closesWhenInPortal,
   isContentReleased,
   leavesLibraryOnSave,
   MEDIA_TYPES,
@@ -171,7 +170,9 @@ import {
   whoHasAddress,
 } from './portal-addresses';
 import { settleFinishedPortals, unfinishPortals } from './portal-finished';
+import { ACCESS_FLAG_COLUMNS, gatePieces } from './portal-gates';
 import { draftStaysWithItsPage } from './portal-maker/drafts';
+import { visitorPortalOf } from './portal-maker/visitor';
 import { onThePath, pageAnswers, portalsOffering } from './portal-path';
 import {
   type PortalPictureTarget,
@@ -192,15 +193,6 @@ import { findPreviewOnlyMedia, fullFilmEligible } from './sales-films';
 function toPracticeContentType(value: string | null): PracticeContentType {
   return value === 'audio' || value === 'written' ? value : 'video';
 }
-
-/** What {@link closesWhenInPortal} reads of a piece. */
-const ACCESS_FLAG_COLUMNS = {
-  courseOnly: content.courseOnly,
-  isPurchasable: content.isPurchasable,
-  isTierGated: content.isTierGated,
-  isFollowerGated: content.isFollowerGated,
-  isTeamOnly: content.isTeamOnly,
-};
 
 /**
  * A stage's own media item (`course_stages.media_id`), for the ON clause of a
@@ -989,9 +981,10 @@ export class CourseJourneyService extends BaseService {
       if (!courseRow) return null;
 
       // 3. Curriculum + social proof (bounded, parallel).
-      const [stages, testimonials] = await Promise.all([
+      const [stages, testimonials, maker] = await Promise.all([
         this.loadPublicStages(courseRow.id, r2PublicUrlBase),
         this.loadTestimonials(courseRow.id),
+        visitorPortalOf(this.db, organizationId, courseRow.id, r2PublicUrlBase),
       ]);
 
       const practiceCount = stages.reduce(
@@ -1003,6 +996,7 @@ export class CourseJourneyService extends BaseService {
         ...(courseRow.status !== CONTENT_STATUS.PUBLISHED && {
           offSale: true as const,
         }),
+        ...(maker && { maker }),
         page: {
           id: pageRow.id,
           organizationId: pageRow.organizationId,
@@ -1015,7 +1009,8 @@ export class CourseJourneyService extends BaseService {
           subjectId: pageRow.subjectId,
           brandOverrides:
             (pageRow.brandOverrides as BrandTokenOverrides) ?? null,
-          sections: (pageRow.sections as PageSection[]) ?? [],
+          // Its old page's, which are for its creator once it has another.
+          sections: maker ? [] : ((pageRow.sections as PageSection[]) ?? []),
           // The page's LOOK, fed to `SectionRenderer`'s `pageDesign` prop, where
           // `resolveDesign` resolves it per axis under each section's own
           // override. Spread-when-present rather than `?? undefined`: `design` is
@@ -1037,7 +1032,7 @@ export class CourseJourneyService extends BaseService {
           id: courseRow.id,
           slug: courseRow.slug,
           title: courseRow.title,
-          kicker: courseRow.kicker,
+          kicker: maker ? null : courseRow.kicker,
           lede: courseRow.lede,
           status: courseRow.status as PageStatus,
           // Off sale it has no price: nobody can pay it.
@@ -1074,7 +1069,7 @@ export class CourseJourneyService extends BaseService {
           filmsAttached: resolveFilmsAttached(courseRow, r2PublicUrlBase),
         },
         stages,
-        testimonials,
+        testimonials: maker ? [] : testimonials,
         // The SAME base every still on this envelope already resolved
         // against, echoed onto the envelope (contract amendment A3) so a
         // page-kit block can resolve its own `ImageRef`s without the web
@@ -1168,9 +1163,10 @@ export class CourseJourneyService extends BaseService {
 
       if (!courseRow) return null;
 
-      const [stages, testimonials] = await Promise.all([
+      const [stages, testimonials, maker] = await Promise.all([
         this.loadPublicStages(courseRow.id, r2PublicUrlBase),
         this.loadTestimonials(courseRow.id),
+        visitorPortalOf(this.db, organizationId, courseRow.id, r2PublicUrlBase),
       ]);
 
       const practiceCount = stages.reduce(
@@ -1179,6 +1175,7 @@ export class CourseJourneyService extends BaseService {
       );
 
       return {
+        ...(maker && { maker }),
         page: {
           id: pageRow.id,
           organizationId: pageRow.organizationId,
@@ -1191,7 +1188,8 @@ export class CourseJourneyService extends BaseService {
           subjectId: pageRow.subjectId,
           brandOverrides:
             (pageRow.brandOverrides as BrandTokenOverrides) ?? null,
-          sections: (pageRow.sections as PageSection[]) ?? [],
+          // Its old page's, which are for its creator once it has another.
+          sections: maker ? [] : ((pageRow.sections as PageSection[]) ?? []),
           // The page's LOOK, fed to `SectionRenderer`'s `pageDesign` prop, where
           // `resolveDesign` resolves it per axis under each section's own
           // override. Spread-when-present rather than `?? undefined`: `design` is
@@ -1213,7 +1211,7 @@ export class CourseJourneyService extends BaseService {
           id: courseRow.id,
           slug: courseRow.slug,
           title: courseRow.title,
-          kicker: courseRow.kicker,
+          kicker: maker ? null : courseRow.kicker,
           lede: courseRow.lede,
           status: courseRow.status as PageStatus,
           priceCents: courseRow.priceCents,
@@ -1240,7 +1238,7 @@ export class CourseJourneyService extends BaseService {
           filmsAttached: resolveFilmsAttached(courseRow, r2PublicUrlBase),
         },
         stages,
-        testimonials,
+        testimonials: maker ? [] : testimonials,
         mediaBaseUrl: r2PublicUrlBase ?? null,
       };
     } catch (error) {
@@ -5009,127 +5007,11 @@ export class CourseJourneyService extends BaseService {
           }
         }
 
-        // 5. GATE the linked practices (Codex-0biug — paywall bypass).
-        //
-        // A practice created in the studio carries the DEFAULT access policy,
-        // and `ContentService.create` derives `isFree: true` whenever no other
-        // flag is set. That flag set lands on the terminal `return grant('free')`
-        // in `content-access/access-decision.ts`, so the practice was streamable
-        // by an ANONYMOUS visitor at its standalone `/content/[slug]` URL — the
-        // course gate gave no protection because it guards the JOURNEY routes,
-        // not this second door to the same media.
-        //
-        // `courseOnly` is the existing fix that was never applied: the resolver
-        // checks it FIRST and suppresses every standalone path regardless of the
-        // other flags (schema/content.ts:270), so setting it alone is sufficient
-        // for the RESOLVER — `isFree` is deliberately left untouched, because it
-        // still drives display badges.
-        //
-        // THAT WAS NOT SUFFICIENT FOR THE WHOLE SYSTEM (Codex-al9ft). This
-        // comment used to add "and it can no longer grant access once
-        // `courseOnly` wins", which is true of the resolver and was FALSE of
-        // apps/web: `isPublicContent(isFree)` never read `courseOnly`, so a
-        // practice gated here came back PUBLIC there and had its full body
-        // rendered into the anonymous SSR payload. This write closed the stream
-        // door and left the body door open, and a production row
-        // (`embodiement-meditation`, isFree=true + courseOnly=true) was in
-        // exactly that state until #524. `isPublicContent` now reads the whole
-        // policy and fails closed, which is what makes leaving `isFree` alone
-        // safe — so do not restore the old claim: the safety lives in the
-        // CONSUMER, not in `courseOnly` winning.
-        //
-        // SURGICAL BY DESIGN: only a practice with no gate of its own, which is
-        // `closesWhenInPortal`'s to say (@codex/constants); the editor tells the
-        // creator beforehand by the same rule. It leaves out one that is closed
-        // already, so a re-save heals practices linked before this landed and
-        // writes no others. Locked, so a price set in the same moment is seen
-        // here or waits for this save. NO KEY UPDATE and never UPDATE: a link
-        // inserted above already shares a lock on its piece, and with UPDATE two
-        // portals taking the same piece would each wait for the other's.
-        if (desiredContentIds.length > 0) {
-          const linked = await tx
-            .select({ id: content.id, ...ACCESS_FLAG_COLUMNS })
-            .from(content)
-            .where(
-              and(
-                inArray(content.id, desiredContentIds),
-                eq(content.organizationId, organizationId),
-                isNull(content.deletedAt)
-              )
-            )
-            .orderBy(asc(content.id))
-            .for('no key update');
-          const closing = linked.filter(closesWhenInPortal).map((c) => c.id);
-          if (closing.length > 0) {
-            await tx
-              .update(content)
-              .set({ courseOnly: true })
-              .where(
-                and(
-                  inArray(content.id, closing),
-                  eq(content.organizationId, organizationId)
-                )
-              );
-          }
-        }
-
-        // 6. UNGATE the practices this save orphaned that have a way in of
-        // their own: a price, a plan, followers or the team (the symmetric half
-        // of 5). Without a portal, `courseOnly` would suppress that way in too.
-        //
-        // One with NO way in of its own stays `courseOnly`: closed (Codex-ttb4s).
-        // Step 5 leaves `isFree` as it was, true by default, so lifting the gate
-        // opened a practice people pay for to everyone, unasked. The editor says
-        // it is in no portal and asks who can watch; that choice lifts the gate.
-        // Put back in a portal, it opens there again as it did.
-        //
-        // Orphaned means no LIVE link left anywhere — not just in this course.
-        // The same content may be a practice in another stage here or in a
-        // different course, and those links must keep it gated.
-        //
-        // The liveness join is the crux: step 1 SOFT-deletes dropped stages, so
-        // their `stage_practices` rows survive pointing at a dead stage. A bare
-        // existence check on `stage_practices` therefore reports "still linked"
-        // for a stage the editor just removed, and the gate would never lift.
-        // Require the stage AND its course to be non-deleted.
-        if (preLinkedContentIds.length > 0) {
-          const stillLinked = await tx
-            .select({ contentId: stagePractices.contentId })
-            .from(stagePractices)
-            .innerJoin(
-              courseStages,
-              eq(courseStages.id, stagePractices.stageId)
-            )
-            .innerJoin(courses, eq(courses.id, courseStages.courseId))
-            .where(
-              and(
-                inArray(stagePractices.contentId, preLinkedContentIds),
-                isNull(courseStages.deletedAt),
-                practiceOnOffer(),
-                isNull(courses.deletedAt)
-              )
-            );
-          const stillLinkedIds = new Set(stillLinked.map((r) => r.contentId));
-          const orphanedIds = preLinkedContentIds.filter(
-            (id) => !stillLinkedIds.has(id)
-          );
-
-          if (orphanedIds.length > 0) {
-            await tx
-              .update(content)
-              .set({ courseOnly: false })
-              .where(
-                and(
-                  inArray(content.id, orphanedIds),
-                  eq(content.organizationId, organizationId),
-                  eq(content.courseOnly, true),
-                  // Raw `sql`, not `or()`: `and()` drops an undefined argument
-                  // silently, and losing this one opens the practice.
-                  sql`(${content.isPurchasable} OR COALESCE(${content.priceCents}, 0) > 0 OR ${content.isTierGated} OR ${content.isFollowerGated} OR ${content.isTeamOnly})`
-                )
-              );
-          }
-        }
+        // 5 and 6. Close the pieces it holds now, open those it let go of.
+        await gatePieces(tx, organizationId, {
+          holds: desiredContentIds,
+          held: preLinkedContentIds,
+        });
         return droppedStages;
       });
 

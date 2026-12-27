@@ -37,6 +37,7 @@ const COURSE = {
   coverEngraving: courses.coverEngraving,
   introVideoMediaId: courses.introVideoMediaId,
   saleEndedAt: courses.saleEndedAt,
+  offSaleAt: courses.offSaleAt,
   updatedAt: courses.updatedAt,
 };
 

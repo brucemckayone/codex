@@ -3,7 +3,7 @@
  * typing. Every save names the number the last answer gave. When another tab,
  * or somebody else, has saved since, it is refused and told who and when.
  */
-import type { DatabaseClient } from '@codex/database';
+import { type DatabaseClient, portalLock } from '@codex/database';
 import {
   courseStages,
   courses,
@@ -73,29 +73,61 @@ async function newest(
   id: string,
   rev: number
 ): Promise<{ doc: PortalDoc | null } | null> {
+  const row = await holdDraft(tx, id);
+  if (row ? row.rev === rev : rev === 0) return row;
+  throw await changedSince(tx, row);
+}
+
+type HeldDraft = Pick<
+  typeof portalDrafts.$inferSelect,
+  'doc' | 'rev' | 'savedAt' | 'savedBy' | 'publishedRev'
+>;
+
+/** Its row, held until the transaction ends. */
+export async function holdDraft(tx: Tx, id: string): Promise<HeldDraft | null> {
   const [row] = await tx
     .select({
       doc: portalDrafts.doc,
       rev: portalDrafts.rev,
       savedAt: portalDrafts.savedAt,
       savedBy: portalDrafts.savedBy,
+      publishedRev: portalDrafts.publishedRev,
     })
     .from(portalDrafts)
     .where(eq(portalDrafts.courseId, id))
     .for('update');
-  if (row ? row.rev === rev : rev === 0) return row ?? null;
-  if (!row) throw changedElsewhere({ rev: 0, by: null, at: '' });
+  return row ?? null;
+}
+
+/** The refusal of a number that is not the newest: who, what and when. */
+export async function changedSince(
+  tx: Tx,
+  row: HeldDraft | null
+): Promise<PreconditionFailedError> {
+  if (!row)
+    return changedElsewhere({ rev: 0, did: 'discarded', by: null, at: '' });
   const [by] = row.savedBy
     ? await tx
         .select({ name: users.name })
         .from(users)
         .where(eq(users.id, row.savedBy))
     : [];
-  throw changedElsewhere({
+  return changedElsewhere({
     rev: row.rev,
+    did: didOf(row),
     by: by?.name ?? null,
     at: row.savedAt.toISOString(),
   });
+}
+
+/** What the last one did. A publish and a discard both leave no document. */
+function didOf(row: {
+  doc: PortalDoc | null;
+  rev: number;
+  publishedRev: number | null;
+}): PortalChangedElsewhere['did'] {
+  if (row.doc) return 'saved';
+  return row.publishedRev === row.rev - 1 ? 'published' : 'discarded';
 }
 
 const changedElsewhere = (newer: PortalChangedElsewhere) =>
@@ -198,15 +230,8 @@ async function stillItsPage(
     );
 }
 
-/**
- * Until the transaction ends. A lock with a name, for there may be no draft to
- * hold yet, and holding the course would meet a creator who leaves: that takes
- * the courses first, and then their pages.
- */
-const lockDraft = (tx: Tx, courseId: string) =>
-  tx.execute(
-    sql`SELECT pg_advisory_xact_lock(hashtext(${`portal-draft:${courseId}`}))`
-  );
+export const lockDraft = (tx: Tx, courseId: string) =>
+  tx.execute(portalLock(courseId));
 
 /**
  * For today's builder, round a write that can make another page the portal of

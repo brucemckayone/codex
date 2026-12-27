@@ -19,6 +19,7 @@ import type {
   PortalMembership,
 } from '@codex/shared-types';
 import { and, asc, eq, inArray, isNull } from 'drizzle-orm';
+import type { Tx } from '../portal-path';
 import { pictureOf } from './document';
 
 export interface StoredCourse {
@@ -28,7 +29,7 @@ export interface StoredCourse {
 
 /** The path and the price of each of these courses, as they are stored now. */
 export async function storedCourses(
-  db: DatabaseClient,
+  db: DatabaseClient | Tx,
   courseIds: readonly string[]
 ): Promise<Map<string, StoredCourse>> {
   const ids = [...new Set(courseIds)];
@@ -152,7 +153,7 @@ export async function storedCourses(
 
 /** The memberships of a space, the cheapest first, the hidden ones among them. */
 export async function membershipsOf(
-  db: DatabaseClient,
+  db: DatabaseClient | Tx,
   organizationId: string
 ): Promise<PortalMembership[]> {
   const rows = await db

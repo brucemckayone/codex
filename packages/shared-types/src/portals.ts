@@ -180,13 +180,16 @@ export type PortalPictureSizes = Record<string, [number, number]>;
 
 /**
  * What a portal still needs. `page:<field>` is something its page can't do
- * without; `gone:<id>` a piece or film it names that was deleted.
+ * without; `gone:<id>` a piece or film it names that was deleted, or that isn't
+ * this space's. `plan`: its monthly or yearly price is another than the one
+ * people pay now, and those can't be changed from the maker yet.
  */
 export type PortalNeed =
   | 'name'
   | 'practice'
   | 'way_in'
   | 'price'
+  | 'plan'
   | 'payouts'
   | `page:${string}`
   | `gone:${string}`;
@@ -283,6 +286,17 @@ export interface PortalInside {
   members: number;
 }
 
+/**
+ * Everybody who pays for this portal itself, by how often: whoever is told when
+ * that price changes. Not a part of {@link PortalInside}: somebody whose
+ * payment is late or paused pays and may not be able to go in, and somebody who
+ * bought it as well counts there as having bought it.
+ */
+export interface PortalPayers {
+  monthly: number;
+  yearly: number;
+}
+
 export interface PortalMembership {
   id: string;
   name: string;
@@ -307,6 +321,11 @@ export interface OpenPortal {
   onFront: boolean;
   /** What the next save has to send back; 0 when nothing was ever saved. */
   rev: number;
+  /**
+   * A mark of the portal as it is without its draft, for a publish to send
+   * back. Any change to that makes another one, wherever it was made.
+   */
+  liveRev: string;
   /** Null when nothing waits. */
   draft: PortalDoc | null;
   /** Null when it was never live. */
@@ -318,9 +337,15 @@ export interface OpenPortal {
   /** Each film either document names, by its media id. */
   films: Record<string, PortalFilmNamed>;
   inside: PortalInside;
+  payers: PortalPayers;
   /** The space's memberships, the cheapest first. */
   memberships: PortalMembership[];
   payoutsReady: boolean;
+  /**
+   * Whether a publish can set a monthly and a yearly price. Until it can, one
+   * that would change them is refused (`plan`). A one-off price always goes.
+   */
+  plansReady: boolean;
   /** Null when it could not be read: then nothing is said of what comes in. */
   fee: PortalFee | null;
   /** `oldPage` until its first publish from the maker. */
@@ -377,13 +402,19 @@ export interface OldPortalPage {
 /** 5. */
 export interface PortalDraftSaved {
   rev: number;
+  /**
+   * There when this save itself changed what {@link OpenPortal.liveRev} marks:
+   * the first one of a second page, which becomes a portal of its own.
+   */
+  liveRev?: string;
   /** ISO 8601. */
   savedAt: string;
 }
 
-/** 5, 6 and 7 when `rev` is not the newest: who changed it, and when. */
+/** 5, 6 and 7 when `rev` is not the newest: who changed it, how, and when. */
 export interface PortalChangedElsewhere {
   rev: number;
+  did: 'saved' | 'published' | 'discarded';
   /** Null when that account is gone. */
   by: string | null;
   at: string;
@@ -391,8 +422,57 @@ export interface PortalChangedElsewhere {
 
 /** 7. Live. */
 export interface PublishedPortal extends OpenPortal {
-  /** People told of a new monthly price, and the day it begins for them. */
-  notice: { people: number; from: string } | null;
+  notice: PortalNotice | null;
+}
+
+/**
+ * 7, as the worker answers it to the web's own server, which opens the portal
+ * after it: whoever publishes knows nothing of how one is shown.
+ */
+export interface PortalWentLive {
+  notice: PortalNotice | null;
+}
+
+/**
+ * The people a publish has to tell of a new monthly or yearly price, higher or
+ * lower. Each pays it from their first renewal that is 30 days or more after
+ * their own email, so `from` is the first day anybody can.
+ */
+export interface PortalNotice {
+  people: number;
+  /** ISO 8601. */
+  from: string;
+}
+
+/** 8. */
+export interface PortalSale {
+  state: PortalState;
+  pageUp: boolean;
+}
+
+/** 9. */
+export interface PortalOnFront {
+  onFront: boolean;
+}
+
+/** 12, refused: who would lose it. */
+export interface PortalInUse {
+  inside: PortalInside;
+  payers: PortalPayers;
+  /** Somebody is paying for it at this moment. */
+  checkout: boolean;
+}
+
+/**
+ * A portal published from the maker, as its visitors' page is given it: without
+ * its old words, a part that was left off, or an answer of a page that isn't
+ * used. `off` still says which parts are left off, for they are empty. Its path, its price and its films
+ * come with the page's own reads, which say what a visitor may know of them.
+ */
+export interface VisitorPortal {
+  doc: Omit<PortalDoc, 'oldWords' | 'stages' | 'price' | 'film'>;
+  /** Each picture's address, by its key. */
+  pictures: Record<string, string>;
 }
 
 /** 10. */

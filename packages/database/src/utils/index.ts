@@ -8,6 +8,8 @@
 
 // Which content is closed to new viewers (public lists and counts)
 export * from './closed-content';
+// What a portal offers, and what those inside keep of it
+export * from './course-payers';
 // Who an org's public creators list shows
 export * from './creator-listing';
 // Date-window helper
@@ -22,7 +24,7 @@ export * from './iso-date';
 export * from './media-item-columns';
 // Paginated query helper
 export * from './paginated-query';
-// What a portal offers, and what those inside keep of it
+export * from './portal-lock';
 export * from './portal-practices';
 // Query helper utilities
 export * from './query-helpers';

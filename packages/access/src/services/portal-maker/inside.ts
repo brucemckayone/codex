@@ -2,21 +2,23 @@
  * The people inside a portal: who can open it now, each counted once, and how
  * they came in. The same rights as the access decision reads.
  */
-import type { DatabaseClient } from '@codex/database';
+import { type DatabaseClient, paysForCourse } from '@codex/database';
 import {
   courseEnrollments,
+  courseSubscriptions,
   courses,
   courseTierAccess,
   entitlements,
   subscriptions,
 } from '@codex/database/schema';
-import type { PortalInside } from '@codex/shared-types';
+import type { PortalInside, PortalPayers } from '@codex/shared-types';
 import { and, eq, inArray, sql } from 'drizzle-orm';
 import {
   COURSE_GRANT_SOURCES,
   liveGrant,
   membershipOpens,
 } from '../content-access/entitlements-resolver';
+import type { Tx } from '../portal-path';
 
 export const NOBODY: PortalInside = {
   bought: 0,
@@ -38,7 +40,10 @@ const HOW = ['bought', 'given', 'monthly', 'members'] as const;
  * Drizzle names a computed column without its table, so these have names that no
  * table joined to them has.
  */
-export function peopleInside(db: DatabaseClient, courseIds: readonly string[]) {
+export function peopleInside(
+  db: DatabaseClient | Tx,
+  courseIds: readonly string[]
+) {
   const now = new Date();
   const ids = [...courseIds];
   const stored = db
@@ -90,7 +95,7 @@ export function peopleInside(db: DatabaseClient, courseIds: readonly string[]) {
 
 /** How many are inside each course, by how. One with nobody is left out. */
 export async function countInside(
-  db: DatabaseClient,
+  db: DatabaseClient | Tx,
   courseIds: readonly string[]
 ): Promise<Map<string, PortalInside>> {
   const counts = new Map<string, PortalInside>();
@@ -111,4 +116,22 @@ export async function countInside(
     counts.set(courseId, inside);
   }
   return counts;
+}
+
+/** Everybody a change of its monthly or yearly price has to be told to. */
+export async function countPayers(
+  db: DatabaseClient | Tx,
+  courseId: string
+): Promise<PortalPayers> {
+  const rows = await db
+    .select({
+      interval: courseSubscriptions.billingInterval,
+      n: sql<number>`count(*)::int`,
+    })
+    .from(courseSubscriptions)
+    .where(and(eq(courseSubscriptions.courseId, courseId), paysForCourse()))
+    .groupBy(courseSubscriptions.billingInterval);
+  const paying = (interval: string) =>
+    rows.find((row) => row.interval === interval)?.n ?? 0;
+  return { monthly: paying('month'), yearly: paying('year') };
 }
