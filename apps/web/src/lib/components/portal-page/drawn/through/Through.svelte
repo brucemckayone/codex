@@ -11,8 +11,9 @@
   from the title to the price, one room under another, and the way in is a
   form. `through.ts` then walks (`[data-walk]`): a wall is held while the way
   to the next room (`.walk`) goes by under it. With less motion asked for, one
-  room gives way to the next at once. A portal with no stages has no rooms to
-  walk through: its words stand on the first wall, and then in the light.
+  room gives way to the next at once. A portal with no stages yet has its one
+  doorway, and past it the light: it is what somebody sees who begins to make
+  one.
 -->
 <script lang="ts">
   import { coverLights } from '$lib/components/ui/PortalWorld/world-colours';
@@ -74,12 +75,13 @@
 
   let root: HTMLElement | undefined = $state();
   keepDrawn({
-    root: () => (n ? root : null),
+    root: () => root,
     start(on) {
       return startThrough(on, {
         world: weather,
         rooms: (lights) => roomsOf(brand, doc.stages, lights, weather === 'night'),
-        lights: () => (doc.cover ? coverLights(doc.cover.src) : null),
+        cover: () => doc.cover?.src ?? null,
+        lights: coverLights,
         pictures: () => doc.stages.map((stage) => stage.image),
         at: (part) => {
           here = part;
@@ -99,7 +101,7 @@
 
 <div
   bind:this={root}
-  class={['dp-through', !n && 'bare', n > LONG && 'lots']}
+  class={['dp-through', n > LONG && 'lots']}
   style:--ink={brand.paper}
   style:--wall={hex(first.wall[0])}
   style:--day-ink={brand.ink}

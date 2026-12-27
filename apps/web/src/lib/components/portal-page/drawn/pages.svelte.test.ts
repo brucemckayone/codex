@@ -54,7 +54,10 @@ afterEach(() => {
   page = null;
 });
 
-describe.each(PAGES)('%s', (_, Page) => {
+/** Its first doorway stands there before any stage is written. */
+const OPENS_EMPTY = 'through';
+
+describe.each(PAGES)('%s', (name, Page) => {
   function open(state: keyof typeof PORTALS) {
     const props: DrawnPageProps = $state({
       doc: portalDocumentOf(PORTALS[state]),
@@ -89,9 +92,9 @@ describe.each(PAGES)('%s', (_, Page) => {
     expect(picture.refresh).toHaveBeenCalledOnce();
   });
 
-  it('draws nothing for a portal with no stages, and starts when it has one', () => {
+  it('draws a portal with no stages only if it can, and starts once whenever it does', () => {
     const props = open('empty');
-    expect(picture.start).not.toHaveBeenCalled();
+    expect(picture.start).toHaveBeenCalledTimes(name === OPENS_EMPTY ? 1 : 0);
     props.doc = portalDocumentOf(PORTALS.full);
     flushSync();
     expect(picture.start).toHaveBeenCalledOnce();
@@ -101,8 +104,9 @@ describe.each(PAGES)('%s', (_, Page) => {
     const props = open('full');
     props.doc = portalDocumentOf(PORTALS.empty);
     flushSync();
-    expect(picture.destroy).toHaveBeenCalledOnce();
-    expect(picture.refresh).not.toHaveBeenCalled();
+    const stays = name === OPENS_EMPTY ? 1 : 0;
+    expect(picture.destroy).toHaveBeenCalledTimes(1 - stays);
+    expect(picture.refresh).toHaveBeenCalledTimes(stays);
   });
 
   it('keeps the way to pay somebody picked: marked, on the button and sent', () => {
