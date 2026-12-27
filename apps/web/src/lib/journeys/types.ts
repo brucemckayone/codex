@@ -290,7 +290,7 @@ export interface EnrolledCourseSummary {
    * (Codex-2hxff.60): the shelf dims the card and labels it, exactly when the
    * course's lessons show the dispute notice. The kind only. `null` otherwise.
    */
-  disputeHold: CourseDisputeHold | null;
+  disputeHold?: CourseDisputeHold | null;
   /**
    * May they go in now? False once the membership or the plan that let them in
    * has ended: the card stays, with their progress. An older worker omits it:

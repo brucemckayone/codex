@@ -1148,7 +1148,7 @@ describe('paused by a payment dispute (Codex-2hxff.60)', () => {
         });
       });
 
-      it('a lookup that throws: the refusal stands with no hold, and the failure is logged at error', async () => {
+      it('a lookup that throws: the refusal stands, the hold is left out as not known, and the failure is logged at error', async () => {
         const buyer = await newUser();
         const { courseId } = await courseOnlyLesson('entry-throws');
         await disputedCoursePurchase(buyer, courseId);
@@ -1164,12 +1164,11 @@ describe('paused by a payment dispute (Codex-2hxff.60)', () => {
         const error = vi.spyOn(ObservabilityClient.prototype, 'error');
 
         try {
-          expect(await service.getCourseEntry(buyer, courseId)).toEqual({
-            canEnter: false,
-            disputeHold: null,
-          });
+          const entry = await service.getCourseEntry(buyer, courseId);
+          expect(entry).toEqual({ canEnter: false });
+          expect(entry).not.toHaveProperty('disputeHold');
           expect(error).toHaveBeenCalledWith(
-            'Course entry: the dispute lookup failed; no hold shown',
+            'Course entry: the dispute lookup failed; the hold is not known',
             { userId: buyer, courseId, error: 'hold lookup failed (test)' }
           );
         } finally {

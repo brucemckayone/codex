@@ -1890,11 +1890,11 @@ export class CourseJourneyService extends BaseService {
           },
           enrollmentSource: row.source,
           progress: rollUpEnrollment(stages, completions, row.completedAt),
-          disputeHold: pauses?.get(row.courseId) ?? null,
           open: open.has(row.courseId),
-          // Not said when the holds could not be read: a card must never ask
-          // for money that a dispute may be holding.
+          // Left out when the holds could not be read, which is not "none": a
+          // card must never ask for money that a dispute may be holding.
           ...(pauses && {
+            disputeHold: pauses.get(row.courseId) ?? null,
             priceCents: row.priceCents,
             includedInTierIds: tierIds.get(row.courseId) ?? [],
           }),

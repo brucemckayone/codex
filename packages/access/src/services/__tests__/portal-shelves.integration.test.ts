@@ -203,7 +203,8 @@ describe('open or closed: what its own door says', () => {
     const { card, row } = await shelves(disputed, id);
     expect(card.open).toBe(false);
     expect(card).not.toHaveProperty('disputeHold');
-    expect(row).toMatchObject({ open: false, disputeHold: null });
+    expect(row.open).toBe(false);
+    expect(row).not.toHaveProperty('disputeHold');
     expect(row).not.toHaveProperty('priceCents');
     expect(row).not.toHaveProperty('includedInTierIds');
   });
