@@ -1239,6 +1239,8 @@ export interface JourneyPageRecord extends PageBuilderState {
    * never part of the editable {@link PageBuilderState}.
    */
   revision?: string;
+  /** Published from the portal maker, which alone changes it. For the builder. */
+  inMaker?: true;
 }
 
 /**
@@ -1364,6 +1366,8 @@ export interface EditorStageView {
  */
 export interface EditorCurriculum {
   courseId: string;
+  /** As {@link JourneyPageRecord.inMaker}. */
+  inMaker?: true;
   /**
    * Somebody new could join today: the portal has a price, a plan on sale, or
    * a membership that includes it. It says nothing of people already in it.

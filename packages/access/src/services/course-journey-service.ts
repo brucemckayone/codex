@@ -2625,8 +2625,16 @@ export class CourseJourneyService extends BaseService {
           offer: landingPages.offer,
           design: landingPages.design,
           seo: landingPages.seo,
+          inMaker: sql<boolean>`${courses.words} IS NOT NULL`,
         })
         .from(landingPages)
+        .leftJoin(
+          courses,
+          and(
+            eq(landingPages.subjectType, 'course'),
+            eq(courses.id, landingPages.subjectId)
+          )
+        )
         .where(
           and(
             eq(landingPages.id, pageId),
@@ -2638,6 +2646,7 @@ export class CourseJourneyService extends BaseService {
 
       if (!row) return null;
       return {
+        ...(row.inMaker && { inMaker: true as const }),
         id: row.id,
         organizationId: row.organizationId,
         publishedAt: row.publishedAt?.toISOString() ?? null,
@@ -4793,9 +4802,13 @@ export class CourseJourneyService extends BaseService {
     r2PublicUrlBase?: string
   ): Promise<EditorCurriculum> {
     try {
-      await this.assertCourseInOrg(organizationId, courseId);
+      const course = await this.assertCourseInOrg(organizationId, courseId);
       const stages = await this.loadEditorStages(courseId, r2PublicUrlBase);
-      return { courseId, stages };
+      return {
+        ...(course.inMaker && { inMaker: true as const }),
+        courseId,
+        stages,
+      };
     } catch (error) {
       this.handleError(error, 'getCourseCurriculumForEditor');
     }
@@ -5095,9 +5108,9 @@ export class CourseJourneyService extends BaseService {
   private async assertCourseInOrg(
     organizationId: string,
     courseId: string
-  ): Promise<void> {
+  ): Promise<{ inMaker: boolean }> {
     const [course] = await this.db
-      .select({ id: courses.id })
+      .select({ inMaker: sql<boolean>`${courses.words} IS NOT NULL` })
       .from(courses)
       .where(
         and(
@@ -5110,6 +5123,7 @@ export class CourseJourneyService extends BaseService {
     if (!course) {
       throw new NotFoundError('Course not found');
     }
+    return course;
   }
 
   /**
