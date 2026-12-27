@@ -61,7 +61,11 @@ const orphanedFileService = {
   recordForDraft,
   waitOutDraft: async () => undefined,
 } as unknown as OrphanedFileService;
-const maker = makerOn(db, { orphanedFileService });
+const changed = vi.fn();
+const maker = makerOn(db, {
+  orphanedFileService,
+  offers: { changed } as never,
+});
 const journey = new CourseJourneyService({
   db,
   environment: 'test',
@@ -77,6 +81,7 @@ beforeEach(async () => {
   live = world.portal('live');
   await canBePaid(db, world.person('creator'), world.orgId);
   recordForDraft.mockClear();
+  changed.mockClear();
 }, 60_000);
 afterEach(async () => {
   await db
@@ -459,6 +464,8 @@ describe('what is published', () => {
 
   it('is there for whatever still finds a portal by its old page', async () => {
     const [page] = (await rows()).page;
+    const publishedAt = new Date('2026-03-01T10:00:00Z');
+    await db.update(courses).set({ publishedAt }).where(eq(courses.id, live));
     await db
       .update(landingPages)
       .set({
@@ -485,6 +492,7 @@ describe('what is published', () => {
     expect((await rows()).course[0]).toMatchObject({
       oldPageId: page?.id,
       onFront: false,
+      publishedAt,
     });
   });
 
@@ -591,6 +599,36 @@ describe('what is published', () => {
     expect(JSON.stringify(recordForDraft.mock.calls)).not.toContain(
       'media-thumbnails'
     );
+  });
+
+  it('keeps a copy’s picture of a stage that only a draft had, once that is gone', async () => {
+    const drafted = world.id('new stage');
+    const picture = {
+      key: `course-stages/${drafted}/picture/9x6-0f0f0f0f`,
+      w: 9,
+      h: 6,
+    };
+    const { rev } = await save(
+      plain({ stages: [stageOf(drafted, [world.piece('paid')], { picture })] })
+    );
+    const copy = await maker.make(world.orgId, world.person('creator'), {
+      doc: plain({
+        stages: [
+          stageOf(crypto.randomUUID(), [world.piece('paid')], { picture }),
+        ],
+        price: { once: 4000, monthly: null, yearly: null, memberships: [] },
+      }),
+    });
+    await maker.discard(world.orgId, live, me, rev, PICTURES);
+    const went = await publish(copy.rev, copy.id);
+    expect(went.live?.stages[0]?.picture).toEqual(picture);
+  });
+
+  it('has what it is offered for looked at again', async () => {
+    const { rev } = await save(plain());
+    changed.mockClear();
+    await publish(rev);
+    expect(changed.mock.calls).toEqual([[[live]]]);
   });
 
   it('puts one that was off sale back on', async () => {
@@ -939,8 +977,89 @@ describe('what stands in the way', () => {
     }
   });
 
+  /** One nobody has seen: what it names is in no live portal of its own. */
+  const unseen = async (over: Partial<PortalDoc>) => {
+    const { id, rev } = await maker.make(world.orgId, world.person('creator'), {
+      doc: plain({
+        stages: [stageOf(crypto.randomUUID(), [world.piece('paid')])],
+        price: { once: 4000, monthly: null, yearly: null, memberships: [] },
+        ...over,
+      }),
+    });
+    const { liveRev } = await open(id);
+    return () => maker.publish(world.orgId, id, me, { rev, liveRev });
+  };
+
+  it.each<[string, () => string, (tx: TestTx, id: string) => Promise<unknown>]>(
+    [
+      [
+        'piece',
+        () => world.piece('paid'),
+        (tx, id) =>
+          tx
+            .update(content)
+            .set({ deletedAt: new Date() })
+            .where(eq(content.id, id)),
+      ],
+      [
+        'film',
+        () => world.id('media free'),
+        async (tx, id) => {
+          // As the library does it: it holds the film, then asks what uses it.
+          await tx
+            .select({ id: mediaItems.id })
+            .from(mediaItems)
+            .where(eq(mediaItems.id, id))
+            .for('update');
+          await tx
+            .update(mediaItems)
+            .set({ deletedAt: new Date() })
+            .where(eq(mediaItems.id, id));
+        },
+      ],
+    ]
+  )('a %s that is deleted at that moment', async (_, which, drop) => {
+    const press = await unseen({ film: world.id('media free') });
+    const came = await meanwhile(db, (tx) => drop(tx, which()), press);
+    expect(came).toMatchObject({
+      statusCode: 422,
+      context: { needs: expect.arrayContaining([`gone:${which()}`]) },
+    });
+  });
+
+  it('its only membership, when that is deleted at that moment', async () => {
+    const press = await unseen({
+      price: {
+        once: null,
+        monthly: null,
+        yearly: null,
+        memberships: [world.tierAll],
+      },
+    });
+    const came = await meanwhile(
+      db,
+      (tx) =>
+        tx
+          .update(subscriptionTiers)
+          .set({ deletedAt: new Date() })
+          .where(eq(subscriptionTiers.id, world.tierAll)),
+      press
+    );
+    expect(came).toMatchObject({
+      statusCode: 422,
+      context: { needs: ['way_in'] },
+    });
+  });
+
   it('anything of another space', async () => {
     const other = await anotherSpace();
+    const drafted = world.id('elsewhere drafted');
+    await db.insert(portalDrafts).values({
+      courseId: other.portal,
+      organizationId: world.id('elsewhere space'),
+      doc: docOf({ stages: [stageOf(drafted)] }),
+      rev: 1,
+    });
     try {
       const picture = (key: string) => ({ key, w: null, h: null });
       const theirs = `${other.portal}/media-thumbnails/one`;
@@ -990,6 +1109,16 @@ describe('what stands in the way', () => {
             stages: [
               stageOf(stage('one'), [world.piece('paid')], {
                 picture: picture(`course-stages/${other.stage}/picture/${at}`),
+              }),
+            ],
+          },
+          failure,
+        ],
+        [
+          {
+            stages: [
+              stageOf(stage('one'), [world.piece('paid')], {
+                picture: picture(`course-stages/${drafted}/picture/${at}`),
               }),
             ],
           },
@@ -1328,11 +1457,18 @@ describe('two people', () => {
         .where(eq(content.id, id))
         .for('no key update');
     // Somebody who holds the first and then wants the second, as everybody does.
+    let over = false;
     const came = await meanwhile(
       db,
       (tx) => hold(tx, low),
-      () => maker.publish(world.orgId, live, me, { rev, liveRev }),
-      (tx) => hold(tx, high)
+      () =>
+        maker.publish(world.orgId, live, me, { rev, liveRev }).finally(() => {
+          over = true;
+        }),
+      async (tx) => {
+        expect(over).toBe(false);
+        await hold(tx, high);
+      }
     );
     expect(came).toEqual({ notice: null });
   });

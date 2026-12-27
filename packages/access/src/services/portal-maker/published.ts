@@ -10,13 +10,13 @@ import type { Tx } from '../portal-path';
 import { emptyDocument, pictureOf } from './document';
 import { storedCourses } from './stored';
 
-const PUBLISHED = {
+/** What a course's own row says of it, for a read that has that row anyway. */
+export const PUBLISHED = {
   title: courses.title,
   words: courses.words,
   page: courses.page,
   pageChoices: courses.pageChoices,
   searchWords: courses.searchWords,
-  oldPageWords: courses.oldPageWords,
   coverImageKey: courses.coverImageKey,
   coverEngraving: courses.coverEngraving,
   heroImageKey: courses.heroImageKey,
@@ -24,17 +24,14 @@ const PUBLISHED = {
   introVideoMediaId: courses.introVideoMediaId,
 };
 
-/** Null when it never was. */
-export async function publishedOf(
-  db: DatabaseClient | Tx,
-  courseId: string
-): Promise<PortalDoc | null> {
-  const [row] = await db
-    .select(PUBLISHED)
-    .from(courses)
-    .where(eq(courses.id, courseId))
-    .limit(1);
-  if (!row?.words) return null;
+export type PublishedRow = Pick<
+  typeof courses.$inferSelect,
+  keyof typeof PUBLISHED
+>;
+
+/** Without its path, its price and its old words. Null when it never was. */
+export function documentOfRow(row: PublishedRow): PortalDoc | null {
+  if (!row.words) return null;
   const { guide, ...words } = row.words;
   const cover = pictureOf(row.coverImageKey);
   return {
@@ -47,6 +44,23 @@ export async function publishedOf(
     firstPicture: pictureOf(row.heroImageKey),
     film: row.introVideoMediaId,
     searchWords: row.searchWords ?? { title: '', line: '' },
+  };
+}
+
+/** Null when it never was. */
+export async function publishedOf(
+  db: DatabaseClient | Tx,
+  courseId: string
+): Promise<PortalDoc | null> {
+  const [row] = await db
+    .select({ ...PUBLISHED, oldPageWords: courses.oldPageWords })
+    .from(courses)
+    .where(eq(courses.id, courseId))
+    .limit(1);
+  const doc = row && documentOfRow(row);
+  if (!doc) return null;
+  return {
+    ...doc,
     oldWords: row.oldPageWords ?? [],
     ...(await storedCourses(db, [courseId])).get(courseId),
   };

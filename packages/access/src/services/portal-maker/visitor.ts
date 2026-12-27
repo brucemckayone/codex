@@ -26,21 +26,34 @@ import {
 import { eq, type SQL, sql } from 'drizzle-orm';
 import { emptyDocument } from './document';
 import { addressesOf } from './pictures';
-import { publishedOf } from './published';
+import { documentOfRow, type PublishedRow } from './published';
+import { plansAndMemberships } from './stored';
 
 /** The page of every space that wears no look of its own. */
 const TODAY = 'today';
 
-/** Null while its page is still today's builder's. */
+/**
+ * Null while its page is still today's builder's, and nothing is read to say so:
+ * the page has the course's row already.
+ */
 export async function visitorPortalOf(
   db: DatabaseClient,
   organizationId: string,
-  courseId: string,
+  course: PublishedRow & { id: string; priceCents: number | null },
   pictureBase: string | undefined
 ): Promise<VisitorPortal | null> {
-  const doc = await publishedOf(db, courseId);
+  const doc = documentOfRow(course);
   if (!doc) return null;
-  const seen = asSeen(doc, await drawsPages(db, organizationId));
+  const [ways, draws] = await Promise.all([
+    plansAndMemberships(db, [course.id]),
+    drawsPages(db, organizationId),
+  ]);
+  const price = {
+    ...doc.price,
+    ...ways.get(course.id),
+    once: course.priceCents || null,
+  };
+  const seen = asSeen({ ...doc, price }, draws);
   return {
     doc: seen,
     pictures: addressesOf([{ ...emptyDocument(''), ...seen }], pictureBase),
