@@ -12,6 +12,7 @@ import {
   unmount,
 } from '$tests/utils/component-test-utils.svelte';
 import Around from './around/Around.svelte';
+import Between from './between/Between.svelte';
 import { MARROW } from './brand';
 import Gathering from './gathering/Gathering.svelte';
 import Light from './light/Light.svelte';
@@ -32,6 +33,7 @@ vi.mock('./touch/touch', () => ({ startTouch: drawing }));
 vi.mock('./gathering/gathering', () => ({ startGathering: drawing }));
 vi.mock('./around/around', () => ({ startAround: drawing }));
 vi.mock('./light/light', () => ({ startLight: drawing }));
+vi.mock('./between/between', () => ({ startBetween: drawing }));
 vi.mock('./through/through', () => ({ startThrough: drawing }));
 
 const PAGES: [string, Component<DrawnPageProps>][] = [
@@ -39,6 +41,7 @@ const PAGES: [string, Component<DrawnPageProps>][] = [
   ['gathering', Gathering],
   ['around', Around],
   ['light', Light],
+  ['between', Between],
   ['through', Through],
 ];
 

@@ -32,6 +32,7 @@ const PAGES: Record<string, Component<DrawnPageProps>> = {
   gathering: (await import('./gathering/Gathering.svelte')).default,
   around: (await import('./around/Around.svelte')).default,
   light: (await import('./light/Light.svelte')).default,
+  between: (await import('./between/Between.svelte')).default,
   through: (await import('./through/Through.svelte')).default,
 };
 const STATES = Object.keys(PORTALS) as PortalState[];
@@ -93,6 +94,14 @@ describe.each(Object.keys(PAGES))('%s', (name) => {
           .map((el) => el.getAttribute('aria-labelledby') ?? ''),
       ];
       expect(wanted.filter((id) => !ids.includes(id))).toEqual([]);
+    });
+
+    it('has a space after every sentence', () => {
+      const run = shown
+        .all('p, a, button, summary, footer, h2')
+        .map((el) => shown.read(el))
+        .filter((says) => /[a-z][.,:?][A-Z][a-z]|\bAll thestages/.test(says));
+      expect(run).toEqual([]);
     });
 
     it('has no empty heading, link, button or row', () => {

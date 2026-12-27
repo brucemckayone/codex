@@ -11,6 +11,8 @@ export interface Painted {
   photographs: number;
   /** What was given something that is no number, by the name of what was called. */
   faults: string[];
+  /** What an empty place is on the graphics card: red, green, blue and how solid. */
+  empty?: unknown[];
 }
 type Args = readonly unknown[];
 
@@ -39,6 +41,7 @@ function context(canvas: HTMLCanvasElement, seen: Painted, answers: object) {
         `${name} ${nameOf(args[0])}(${numbers.filter((one) => typeof one !== 'object').slice(0, 6)})`
       );
     if (INK.test(name)) seen.strokes++;
+    if (name === 'clearColor') seen.empty = [...args];
     if (args.includes(PHOTOGRAPH)) seen.photographs++;
   };
   const own: Record<string, unknown> = { canvas, ...answers };

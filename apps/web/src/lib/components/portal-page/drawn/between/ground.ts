@@ -1,5 +1,6 @@
 /** Paints the slabs, and the stone in each gap, with WebGL (`shader.ts`). */
 import { withBitmap } from '../bitmap';
+import { coded } from '../colour';
 import { programOf, readyOf } from '../gl';
 import { type BetweenColours, hourOf } from './colours';
 import { FRAG, STONE_FRAG, STONE_VERT, VERT } from './shader';
@@ -65,6 +66,8 @@ export function makeGround(
     gl.vertexAttribPointer(place, 4, gl.FLOAT, false, 32, from);
   }
   gl.enable(gl.DEPTH_TEST);
+  // Two slabs can leave a hair between them. It is as pale as they are, not black.
+  gl.clearColor(...coded(colours.face), 1);
   const pictures = new Map<string, Held | null>();
 
   /** Writes a shape's points, and says how many. */
