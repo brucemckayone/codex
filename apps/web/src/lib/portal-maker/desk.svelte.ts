@@ -30,6 +30,9 @@ export type SendResult =
   | { ok: false; stale: PortalChangedElsewhere }
   | { ok: false; message?: string };
 
+/** What became of the revision: a new one, somebody else's, or it is as it was. */
+export type Alone = { rev: number } | { stale: PortalChangedElsewhere } | null;
+
 export interface KeptDraft<D> {
   rev: number;
   doc: D;
@@ -90,8 +93,19 @@ export interface Desk<D> {
   learn(fact: (doc: D) => void): void;
   undo(): void;
   redo(): void;
-  /** Send what waits, now. Before a publish, and on leaving. */
+  /** Send what waits, now. On leaving, and before a copy is made. */
   flush(): ReturnType<AutosaveController['flush']>;
+  /**
+   * Do something on the server with exactly what it has, such as a publish:
+   * what waits is sent first, and nothing is while it is at work. What is typed
+   * meanwhile stays here, and is sent after it, against the revision that
+   * `work` gives back. False when what waited could not be sent: then nothing
+   * was done.
+   *
+   * When `work` throws nobody knows what the server did. Nothing is sent until
+   * the next try has an answer, for it could be refused as somebody else's.
+   */
+  alone(work: (rev: number) => Promise<Alone>): Promise<boolean>;
   /** After "changed somewhere else": take the other version. This one is put aside. */
   takeTheirs(theirs: KeptDraft<D>): void;
   /** After "changed somewhere else": save this one over it. */
@@ -138,6 +152,8 @@ export function createDesk<D extends object>(options: DeskOptions<D>): Desk<D> {
   let made = $state(mine ? 1 : 0);
   let sent = $state(0);
   let box: { name: string; at: number } | null = null;
+  /** Something is done with what the server has, or nobody knows if it was. */
+  let held = false;
 
   const copy = (): D => $state.snapshot(desk.doc) as D;
   const counts = () => {
@@ -177,7 +193,7 @@ export function createDesk<D extends object>(options: DeskOptions<D>): Desk<D> {
     made += 1;
     keep?.write({ rev: desk.rev, doc: copy() });
     // A stale copy is still kept here, letter by letter. It is only not sent.
-    if (!desk.stale) saving.notifyChange();
+    if (!desk.stale && !held) saving.notifyChange();
   }
 
   function edit(change: (doc: D) => void, typing?: string): void {
@@ -245,10 +261,26 @@ export function createDesk<D extends object>(options: DeskOptions<D>): Desk<D> {
     learn,
     undo: () => step(past, future),
     redo: () => step(future, past),
-    flush: () =>
-      made === sent && !desk.stale
+    flush: () => {
+      if (held) return Promise.resolve({ ok: false });
+      return made === sent && !desk.stale
         ? Promise.resolve({ ok: true })
-        : saving.flush(),
+        : saving.flush();
+    },
+    async alone(work) {
+      if (!held && made !== sent && !(await saving.flush()).ok) return false;
+      if (desk.stale) return false;
+      held = true;
+      const answer = await work(desk.rev);
+      held = false;
+      if (answer && 'stale' in answer) desk.stale = answer.stale;
+      else if (answer) desk.rev = answer.rev;
+      if (made !== sent) {
+        keep?.write({ rev: desk.rev, doc: copy() });
+        if (!desk.stale) saving.notifyChange();
+      }
+      return true;
+    },
     letGo: () => putAside(null),
     takeTheirs(theirs) {
       if (made !== sent) putAside(copy());

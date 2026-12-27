@@ -1,0 +1,193 @@
+/**
+ * What is done to a portal as a whole: published, taken off sale and put back
+ * on, shown on the landing page, its changes thrown away, deleted.
+ *
+ * ONE AT A TIME, and each ends in one of four ways:
+ * - done;
+ * - refused, and then nothing was done, always;
+ * - somebody else was first, which the draft says (`desk.stale`);
+ * - no answer. Then nobody knows whether it was done, so that is what is said,
+ *   and it is offered again. That is safe: it is the same revision, and the
+ *   server knows it by that.
+ */
+import type {
+  OpenPortal,
+  PortalChangedElsewhere,
+  PortalDoc,
+  PortalNeed,
+  PortalState,
+  PublishedPortal,
+} from '@codex/shared-types';
+import type { Alone, Desk } from './desk.svelte';
+
+/** Nothing was done. */
+export type Refused =
+  | { ok: false; needs: PortalNeed[] }
+  | { ok: false; message?: string };
+type Late = { ok: false; stale: PortalChangedElsewhere };
+
+export interface PublishServer {
+  publish(
+    rev: number
+  ): Promise<{ ok: true; portal: PublishedPortal } | Refused | Late>;
+  /** Back to what visitors have. */
+  discard(
+    rev: number
+  ): Promise<{ ok: true; portal: OpenPortal } | Refused | Late>;
+  sell(
+    on: boolean
+  ): Promise<{ ok: true; state: PortalState; pageUp: boolean } | Refused>;
+  show(on: boolean): Promise<{ ok: true; onFront: boolean } | Refused>;
+  remove(): Promise<{ ok: true } | Refused>;
+}
+
+export type Act = 'publish' | 'off' | 'on' | 'discard' | 'front' | 'delete';
+
+export type Trouble = { act: Act } & (
+  | /** What was typed last could not be sent, so it was not begun. */
+  { why: 'unsent' }
+  /** Nobody knows whether it was done. */
+  | { why: 'unknown' }
+  | { why: 'needs'; needs: PortalNeed[] }
+  | { why: 'refused'; message: string }
+);
+
+export interface Published {
+  /** Nobody could see it before. */
+  first: boolean;
+  /** It was off sale, and is on sale with this. */
+  back: boolean;
+  changes: number;
+  notice: PublishedPortal['notice'];
+}
+
+export interface PublishOptions {
+  desk: Desk<PortalDoc>;
+  server: PublishServer;
+  state: () => PortalState;
+  /** How many changes wait. */
+  changes: () => number;
+  /** The portal as it is now, as far as an answer tells. */
+  learn(portal: Partial<OpenPortal>): void;
+}
+export type PublishWork = ReturnType<typeof createPublish>;
+
+export function createPublish(options: PublishOptions) {
+  const { desk, server, learn } = options;
+  let busy = $state<Act | null>(null);
+  let trouble = $state.raw<Trouble | null>(null);
+  let published = $state.raw<Published | null>(null);
+
+  async function doing(act: Act, work: () => Promise<boolean>) {
+    if (busy) return false;
+    busy = act;
+    trouble = null;
+    published = null;
+    try {
+      return await work();
+    } catch {
+      trouble = { act, why: 'unknown' };
+      return false;
+    } finally {
+      busy = null;
+    }
+  }
+  function refuse(act: Act, answer: Refused): false {
+    trouble =
+      'needs' in answer
+        ? { act, why: 'needs', needs: answer.needs }
+        : { act, why: 'refused', message: answer.message ?? '' };
+    return false;
+  }
+
+  /** With the draft held still. `done` is told what the server answered. */
+  async function onDraft<P extends OpenPortal>(
+    act: Act,
+    ask: (rev: number) => Promise<{ ok: true; portal: P } | Refused | Late>,
+    done: (portal: P) => void
+  ): Promise<boolean> {
+    let was = false;
+    const begun = await desk.alone(async (rev): Promise<Alone> => {
+      const answer = await ask(rev);
+      if (answer.ok === false) {
+        if ('stale' in answer) return { stale: answer.stale };
+        refuse(act, answer);
+        return null;
+      }
+      was = true;
+      done(answer.portal);
+      return { rev: answer.portal.rev };
+    });
+    // Somebody else's version is said where the draft says it.
+    if (!begun && !desk.stale) trouble = { act, why: 'unsent' };
+    return was;
+  }
+
+  return {
+    get busy() {
+      return busy;
+    },
+    get trouble() {
+      return trouble;
+    },
+    /** What was just published, until something else is done. */
+    get published() {
+      return published;
+    },
+    /** The next letter makes it yesterday's news. */
+    forget(): void {
+      published = null;
+      trouble = null;
+    },
+
+    publish: () =>
+      doing('publish', () => {
+        const [state, changes] = [options.state(), options.changes()];
+        return onDraft('publish', server.publish, (portal) => {
+          learn(portal);
+          published = {
+            first: state === 'draft',
+            back: state === 'off',
+            changes,
+            notice: portal.notice,
+          };
+        });
+      }),
+
+    /** What was written since the last publish. It is given back, for an undo. */
+    async discard(): Promise<PortalDoc | null> {
+      let mine: PortalDoc | null = null;
+      await doing('discard', () =>
+        onDraft('discard', server.discard, (portal) => {
+          mine = $state.snapshot(desk.doc) as PortalDoc;
+          learn(portal);
+          if (portal.live)
+            desk.takeTheirs({ rev: portal.rev, doc: portal.live });
+        })
+      );
+      return mine;
+    },
+
+    sell: (on: boolean) =>
+      doing(on ? 'on' : 'off', async () => {
+        const answer = await server.sell(on);
+        if (answer.ok === false) return refuse(on ? 'on' : 'off', answer);
+        learn({ state: answer.state, pageUp: answer.pageUp });
+        return true;
+      }),
+
+    show: (on: boolean) =>
+      doing('front', async () => {
+        const answer = await server.show(on);
+        if (answer.ok === false) return refuse('front', answer);
+        learn({ onFront: answer.onFront });
+        return true;
+      }),
+
+    remove: () =>
+      doing('delete', async () => {
+        const answer = await server.remove();
+        return answer.ok === false ? refuse('delete', answer) : true;
+      }),
+  };
+}

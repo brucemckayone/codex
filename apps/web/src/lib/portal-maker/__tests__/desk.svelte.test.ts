@@ -159,6 +159,84 @@ describe('a server that cannot be reached', () => {
   });
 });
 
+describe('something done with what the server has', () => {
+  it('is after what waited, and with nothing sent beside it', async () => {
+    const { desk, sent, kept } = setUp();
+    type(desk, 'Still');
+    let finish: (answer: { rev: number }) => void = () => {};
+    const seen: unknown[] = [];
+    const done = desk.alone((rev) => {
+      seen.push([rev, sent.map(({ doc }) => doc.title)]);
+      return new Promise((resolve) => {
+        finish = resolve;
+      });
+    });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(seen).toEqual([[5, ['Still']]]);
+    // They go on typing while it is at work.
+    type(desk, 'Still water');
+    await vi.advanceTimersByTimeAsync(WAIT * 5);
+    expect(sent).toHaveLength(1);
+    expect((await desk.flush()).ok).toBe(false);
+    finish({ rev: 9 });
+    expect(await done).toBe(true);
+    expect(kept()).toMatchObject({ rev: 9, doc: { title: 'Still water' } });
+    await vi.advanceTimersByTimeAsync(WAIT);
+    expect(sent.at(-1)).toMatchObject({
+      rev: 9,
+      doc: { title: 'Still water' },
+    });
+  });
+
+  it('is not done when what waited could not be sent', async () => {
+    const { desk, kept } = setUp({ answers: [{ ok: false }] });
+    type(desk, 'Still');
+    const work = vi.fn();
+    expect(await desk.alone(work)).toBe(false);
+    expect(work).not.toHaveBeenCalled();
+    expect(kept()?.doc.title).toBe('Still');
+  });
+
+  it('sends nothing on when nobody knows what became of it, until it is tried again', async () => {
+    const { desk, sent, kept } = setUp();
+    const lost = desk.alone(() => Promise.reject(new TypeError('gone')));
+    await expect(lost).rejects.toThrow('gone');
+    type(desk, 'Still');
+    await vi.advanceTimersByTimeAsync(WAIT * 5);
+    expect(sent).toHaveLength(0);
+    expect(kept()?.doc.title).toBe('Still');
+    // The same revision: it is the same thing once more, not another.
+    const revs: number[] = [];
+    await desk.alone(async (rev) => {
+      revs.push(rev);
+      return { rev: 5 };
+    });
+    expect(revs).toEqual([4]);
+    await vi.advanceTimersByTimeAsync(WAIT);
+    expect(sent).toMatchObject([{ rev: 5, doc: { title: 'Still' } }]);
+  });
+
+  it('that is refused as somebody else’s says so, and keeps every letter here', async () => {
+    const { desk, sent, kept } = setUp();
+    const stale = { rev: 8, by: 'Ana', at: '2026-12-27T03:00:00Z' };
+    await desk.alone(async () => ({ stale }));
+    expect(desk.stale).toEqual(stale);
+    type(desk, 'Still');
+    await vi.advanceTimersByTimeAsync(WAIT * 2);
+    expect(sent).toHaveLength(0);
+    expect(kept()?.doc.title).toBe('Still');
+    expect(await desk.alone(async () => null)).toBe(false);
+  });
+
+  it('that leaves the revision as it was goes on as before', async () => {
+    const { desk, sent } = setUp();
+    expect(await desk.alone(async () => null)).toBe(true);
+    type(desk, 'Still');
+    await vi.advanceTimersByTimeAsync(WAIT);
+    expect(sent).toMatchObject([{ rev: 4 }]);
+  });
+});
+
 describe('undo', () => {
   it('takes back a sentence, not a letter, and puts it back', () => {
     const { desk } = setUp();
