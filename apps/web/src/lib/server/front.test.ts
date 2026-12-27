@@ -270,6 +270,19 @@ describe('loadFront', () => {
     }
   });
 
+  it('says that a plan includes a portal only where one does and it has no price', async () => {
+    api({
+      listPublishedJourneys: async () => [
+        { pageId: 'planned', priceCents: null, includedInTierIds: ['t1'] },
+        { pageId: 'nobodys', priceCents: null, includedInTierIds: [] },
+        { pageId: 'priced', priceCents: 3000, includedInTierIds: ['t1'] },
+      ],
+    });
+    const load = await loadFront({ platform: undefined, org: ORG });
+    const said = load.portals.filter((p) => 'onPlan' in p);
+    expect(said.map((p) => [p.pageId, p.onPlan])).toEqual([['planned', true]]);
+  });
+
   it('sends a portal’s course only to a front page the look draws', async () => {
     api({
       listPublishedJourneys: async () => [{ pageId: 'p1', courseId: 'c1' }],

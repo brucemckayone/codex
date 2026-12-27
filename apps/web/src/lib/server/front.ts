@@ -21,6 +21,7 @@
  */
 
 import { coverEngravingWordFor, FOCUSES } from '@codex/validation';
+import { comesWithAPlan } from '$lib/for-you/comes-with-a-plan';
 import {
   countsOf,
   type FrontPortalRow,
@@ -74,6 +75,8 @@ function portalRowsOf(
     kicker: row.kicker,
     tagline: row.tagline,
     priceCents: row.priceCents,
+    // Which plans, no card of the Front asks: whether, where it has no price.
+    ...(row.priceCents == null && comesWithAPlan(row) ? { onPlan: true } : {}),
     stageCount: row.stageCount,
     ...(row.pageId === lead?.id && row.stageNames
       ? { stageNames: row.stageNames }

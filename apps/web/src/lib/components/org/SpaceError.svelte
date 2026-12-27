@@ -9,7 +9,10 @@
   import type { OrganizationData } from '$lib/types';
   import OrgErrorBoundary from './OrgErrorBoundary.svelte';
 
-  const look = $derived(page.data.look as Look | null | undefined);
+  const given = $derived(page.data.look as Look | null | undefined);
+  // A page that is the whole window by itself has no part for this, and may
+  // have brought the visitors' frame for it.
+  const look = $derived(given && 'lost' in given && given.lost ? given.lost : given);
   const Lost = $derived(look && 'Lost' in look ? look.Lost : null);
 
   // The page's own load failed, so today's page is given the least it needs.

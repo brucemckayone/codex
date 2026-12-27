@@ -4,7 +4,8 @@
  * (`$lib/pricing/offer`), and so is every standing (`plan-state`).
  */
 import { enoughToCount } from '$lib/front/enough';
-import { andList, priceWords } from '$lib/membership/plan';
+import { andList } from '$lib/membership/and-list';
+import { priceWords } from '$lib/membership/plan';
 import type { JourneyCardView } from '$lib/page-builder';
 import {
   type BillingInterval,

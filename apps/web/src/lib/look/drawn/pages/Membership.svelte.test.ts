@@ -255,13 +255,11 @@ afterEach(() => {
 });
 
 /**
- * A price beside what a plan opens is the other way to have it. It is asked of
- * nobody who has it already, and of nobody whose holdings are not known.
+ * A price beside what a plan opens is the other way to have it. It is said to
+ * somebody without the plan, of nothing they have already, and not while what
+ * they hold is not known. Never to a member: no page sells it to them.
  */
-describe.each([
-  ['to a member', () => current()],
-  ['to somebody with no plan', () => null],
-])('"or its price, to keep", %s', (_, plan) => {
+describe('"or its price, to keep"', () => {
   const SOLD_PORTAL = { ...PORTAL, priceCents: 2400 };
   const catalogue = {
     ...catalogueOf([aPiece('two', { ...WITH_PLAN, ...SOLD })]),
@@ -271,8 +269,12 @@ describe.each([
     ok: true,
     value: { ...STANDING.value, ...over },
   });
-  const asks = async (holds?: unknown, yours?: unknown) => {
-    await show(plan(), { sets: setsOf(catalogue, holds, yours) });
+  const asks = async (
+    holds?: unknown,
+    yours?: unknown,
+    plan = null as CurrentSubscription | null
+  ) => {
+    await show(plan, { sets: setsOf(catalogue, holds, yours) });
     return {
       piece: said().includes('£12.99'),
       portal: said().includes('£24'),
@@ -281,6 +283,17 @@ describe.each([
 
   it('is said of a piece and of a portal they do not have', async () => {
     expect(await asks()).toEqual({ piece: true, portal: true });
+  });
+
+  it('is not said to a member, of anything', async () => {
+    for (const plan of [current(), current({ cancelAtPeriodEnd: true })]) {
+      expect(await asks(undefined, undefined, plan)).toEqual({
+        piece: false,
+        portal: false,
+      });
+      if (component) unmount(component);
+      component = null;
+    }
   });
 
   it('is not said of what they bought', async () => {
@@ -316,7 +329,8 @@ describe.each([
       (now) => (name: string) =>
         name === 'activity' ? undefined : now(name as 'standing')
     )(sets.now);
-    await show(plan(), { sets });
+    // Nobody with a plan is told a price for what it opens, so: one without.
+    await show(null, { sets });
     expect(said()).toContain('£12.99');
     expect(said()).not.toContain('£24');
   });
@@ -434,6 +448,72 @@ describe('where a membership stands', () => {
     await press(/^Stay yearly$/);
     expect(subscription.keepCurrentPlan).toHaveBeenCalledTimes(1);
     expect(buttons(/^Move to a month$/)).toHaveLength(1);
+  });
+
+  it.each([
+    [[SOUL, DEEP]],
+    [[DEEP]],
+  ])('a move to a cheaper plan waits: says so, and can be called off (%#)', async (tiers) => {
+    subscription.keepCurrentPlan.mockResolvedValue({
+      success: true,
+      data: current({
+        tier: DEEP,
+        amountCents: 4000,
+      } as Partial<CurrentSubscription>),
+    });
+    await show(
+      current({
+        tier: DEEP,
+        amountCents: 1500,
+        heldAmountCents: 4000,
+        pendingTierChange: {
+          kind: 'plan',
+          tierId: SOUL.id,
+          tierName: 'Soul Path',
+          billingInterval: 'month',
+          amountCents: 1500,
+          effectiveAt: '2031-01-14T10:00:00.000Z',
+        } as CurrentSubscription['pendingTierChange'],
+      } as Partial<CurrentSubscription>),
+      { tiers }
+    );
+    expect(headings()).toContain('Change plan');
+    expect(headings()).not.toContain('Pay by the year');
+    expect(said()).toContain('Moving to Soul Path on 14 January 2031.');
+    expect(said()).not.toContain('It renews');
+    await press(/^Keep current plan$/);
+    expect(subscription.keepCurrentPlan).toHaveBeenCalledWith({
+      organizationId: 'org-1',
+    });
+    expect(said()).toContain('It renews on 14 January 2031.');
+    expect(said()).not.toContain('Moving to');
+  });
+
+  it.each([
+    [[SOUL], null],
+    [[SOUL, DEEP], null],
+    [[SOUL], 'year'],
+  ] as const)('a payment in dispute: said, nothing to change, and it can be stopped (%#)', async (tiers, choose) => {
+    await show(current({ disputedAt: '2030-12-20T10:00:00.000Z' }), {
+      tiers: [...tiers],
+      choose,
+    });
+    expect(said()).toContain('A payment for your plan is being looked into.');
+    expect(said()).not.toMatch(/It renews|for as long as you stay/);
+    expect(headings()).toEqual([
+      'Your membership',
+      'What it opens',
+      'Your card',
+      'Receipts',
+      'Stopping',
+    ]);
+    expect(buttons(/^(Move to|See the plans|Switch to|Keep)/)).toHaveLength(0);
+    expect(subscription.previewSubscriptionTierChange).not.toHaveBeenCalled();
+    expect(barTools()?.jumps.map(({ label }) => label)).toEqual([
+      'What it opens',
+      'Receipts',
+      'Stopping',
+    ]);
   });
 
   it('was not read: says so, never that they have none, and the rest stands', async () => {
@@ -674,8 +754,8 @@ describe('what it opens', () => {
         t.textContent?.trim()
       )
     ).toEqual(['Bone Deep', 'one', 'two']);
-    // The other way to have it, and never "with membership" to a member.
-    expect(root.querySelectorAll('.mb__all .cd__how')).toHaveLength(1);
+    // Neither another way to have it nor "with membership", to a member.
+    expect(root.querySelectorAll('.mb__all .cd__how')).toHaveLength(0);
     expect(said()).not.toContain('With membership');
   });
 

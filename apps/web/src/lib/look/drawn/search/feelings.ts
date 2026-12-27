@@ -27,6 +27,13 @@ const FEELINGS: Readonly<Record<string, string>> = {
 };
 
 /**
+ * Whether a topic here answers to a feeling. Only then is anybody asked for
+ * one: a space with other topics would lead them nowhere.
+ */
+export const answersFeelings = (slugs: readonly string[]): boolean =>
+  slugs.some((slug) => Object.hasOwn(FEELINGS, slug));
+
+/**
  * The topic a feeling leads to, among the space's own. A word begun is enough
  * ("anxi"), and so is one that goes on ("stressful"); two letters are not.
  */

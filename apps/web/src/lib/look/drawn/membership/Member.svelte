@@ -18,6 +18,7 @@
     type PlanOption,
     priceWords,
     statusLine,
+    stayWords,
   } from '$lib/membership/plan';
   import type { PlaceSets } from '$lib/org-copy/place-sets';
   import { formatPriceSaid, formatSentenceDate } from '$lib/utils/format';
@@ -25,7 +26,7 @@
   import Confirm from './Confirm.svelte';
   import { focusOn } from './focus';
   import Opens from './Opens.svelte';
-  import { otherWay, waitsForTheCard } from './pay-line';
+  import { otherWay, nothingToChange } from './pay-line';
   import Quiet from './Quiet.svelte';
   import Ticks from './Ticks.svelte';
 
@@ -74,7 +75,7 @@
   const until = $derived(plan.periodEnd ? formatSentenceDate(plan.periodEnd) : '');
   /** Under the title. A payment that is due is said below it, once for every plan. */
   const where = $derived(
-    plan.standing === 'ends' || (plan.standing === 'renews' && plan.toMonthly)
+    plan.disputed || plan.standing === 'ends' || (plan.standing === 'renews' && (plan.toMonthly || plan.toPlan))
       ? statusLine(plan, opened.membershipRetry, formatPriceSaid)
       : plan.standing === 'renews' && until
         ? `${price} ${m.drawn_place_renews({ date: until })}`
@@ -85,7 +86,7 @@
   /** One plan here, and theirs: the only change there is, is the other way to pay. */
   const other = $derived(otherWay(held.options));
   const payTitle = $derived(
-    !other ? m.membership_change_plan() : other.interval === 'year' ? m.drawn_mb_year() : m.drawn_mb_month()
+    !other || plan.toPlan ? m.membership_change_plan() : other.interval === 'year' ? m.drawn_mb_year() : m.drawn_mb_month()
   );
   const payLine = $derived.by(() => {
     if (!other) return changeRowLine(plan);
@@ -186,19 +187,19 @@
   {/if}
 </header>
 
-<Opens id={ids.opens} {sets} {org} tier={{ id: plan.tierId, name: plan.tierName }} />
+<Opens id={ids.opens} {sets} {org} tier={{ id: plan.tierId, name: plan.tierName }} closed={plan.disputed} />
 
 {@render portals()}
 
 <!-- svelte-ignore a11y_no_static_element_interactions -->
 <div class="mb__lines" {onkeydown}>
-  {#if !waitsForTheCard(plan, held.options)}
+  {#if !nothingToChange(plan, held.options)}
     <Quiet id={ids.pay} title={payTitle}>
       {#if held.foot?.action === 'stay'}
-        <!-- Already moving to the month: it is said, with the way to stay. -->
+        <!-- Already moving, to the month or to another plan: it is said, with the way to stay. -->
         <p>{statusLine(plan, null, formatPriceSaid)} {held.foot?.text}</p>
         <div class="mb__act">
-          <button type="button" class="mb__q ink-under" disabled={held.busy === 'stay'} onclick={stay}>{m.membership_stay_yearly()}</button>
+          <button type="button" class="mb__q ink-under" disabled={held.busy === 'stay'} onclick={stay}>{stayWords(plan)}</button>
         </div>
       {:else}
         <p>{payLine}</p>

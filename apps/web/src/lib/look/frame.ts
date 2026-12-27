@@ -3,6 +3,7 @@
  * (`./shown` says why). It stands behind one dynamic import, so a space without
  * the look downloads none of it, and carries the names of its files once.
  */
+import { browser } from '$app/environment';
 import { LOOK_PREVIEW } from './preview';
 import { type Depends, type Org, shownLook } from './shown';
 
@@ -53,6 +54,8 @@ export type LookOfVisit = Awaited<
 /** For a visitor on a page that is the whole window: the typeface alone. The page brings the rest. */
 export interface LookAlone {
   fonts: string;
+  /** The visitors' frame, for when that page fails, where it is at hand (`frameIsHere`). */
+  lost?: LookOfVisit;
   sheets?: undefined;
   landOf?: undefined;
   groundOf?: undefined;
@@ -77,9 +80,28 @@ function once<T>(read: () => Promise<T>): () => Promise<T> {
 /** These two keep their own, and ask at every move whether their stylesheets are still in the page (`./drawn/dressed`). */
 const inside = async () => (await import('./drawn/inside')).inside();
 const visit = async () => (await import('./drawn/visit')).visit();
-const alone = once(async () => ({
-  fonts: (await import('./drawn/fonts')).FONTS,
-}));
+const alone = once(
+  async (): Promise<LookAlone> => ({
+    fonts: (await import('./drawn/fonts')).FONTS,
+  })
+);
+
+/**
+ * Whether the visitors' frame costs nothing more. The server has it always. In
+ * the browser it is 36 kB, and a sales page that opens has no use for it; it is
+ * here when it is in the page: the server drew it round one that failed, or
+ * they come from a page that stands in it.
+ */
+const frameIsHere = () =>
+  !browser ||
+  document.querySelector('.org-layout[data-frame="visit"]') !== null;
+let whole: LookAlone | null = null;
+async function wholeWindow(): Promise<LookAlone> {
+  if (!frameIsHere()) return alone();
+  const [{ fonts }, lost] = await Promise.all([alone(), visit()]);
+  if (whole?.lost !== lost) whole = { fonts, lost };
+  return whole;
+}
 
 /**
  * What the org layout needs to draw the look here; null for today's.
@@ -100,5 +122,5 @@ export async function lookHere(
   if (isInside) return inside();
   const how = FOR_VISITORS[here];
   if (!how) return null;
-  return how === 'framed' ? visit() : alone();
+  return how === 'framed' ? visit() : wholeWindow();
 }

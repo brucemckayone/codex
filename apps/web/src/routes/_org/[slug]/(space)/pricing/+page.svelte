@@ -119,7 +119,7 @@
     read: () => data.currentSubscription,
     tiers: () => tiers,
     orgId: () => data.org.id,
-    returnUrl: () => page.url.href,
+    at: () => page.url,
   });
 
   // ── Checkout ───────────────────────────────────────────────────────

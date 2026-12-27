@@ -41,6 +41,8 @@ export function askStanding(
     if (!entry) return { is: 'unread' };
     // Let in since the offer was read.
     if (entry.canEnter) return { is: 'theirs' };
+    // The hold could not be looked up: they may have paid for it already.
+    if (entry.disputeHold === undefined) return { is: 'unread' };
     return entry.disputeHold
       ? { is: 'held', hold: entry.disputeHold }
       : { is: 'open' };

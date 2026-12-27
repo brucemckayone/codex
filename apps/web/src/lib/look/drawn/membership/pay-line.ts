@@ -15,10 +15,13 @@ export function otherWay(options: readonly PlanOption[]): PlanOption | null {
 }
 
 /**
- * Nothing to say of it: the one change would be the year, and a payment is
- * due. The card is put right first, and only then the year (as `footOf`).
+ * Nothing to say of it. A payment is in dispute, and the server refuses every
+ * change; or one is due and the one change would be the year: the card is put
+ * right first, and only then the year (as `footOf`).
  */
-export const waitsForTheCard = (
-  plan: Pick<MemberPlan, 'standing'>,
+export const nothingToChange = (
+  plan: Pick<MemberPlan, 'standing' | 'disputed'>,
   options: readonly PlanOption[]
-): boolean => plan.standing === 'due' && otherWay(options)?.interval === 'year';
+): boolean =>
+  plan.disputed ||
+  (plan.standing === 'due' && otherWay(options)?.interval === 'year');
