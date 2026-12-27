@@ -142,6 +142,9 @@ export const MANY = 6;
 const LEAD = 0.98;
 /** What is set as large as it goes is read no smaller than this. */
 const LEAST = 17;
+/** On a phone the stone lies on its side: half its height there, and where its middle is above the bar, in shares of the screen. */
+const LIES = 0.065;
+const ABOVE = 0.82;
 
 export function setOut(measured: Measured): SetOut {
   const { W, H, phone, places, size, ew, stages } = measured;
@@ -1151,7 +1154,9 @@ export function setOut(measured: Measured): SetOut {
       }
       for (const col of cols)
         stops.push({ part: 'price', wall: pi, sx, s: 0, ...col });
-      if (cy < 0.8 * H && cols.length > 1) free = [u + 0.8 * W - sx, 0.955];
+      // Under the last of it, if that ends above the stone: `cy` is where one more would begin.
+      if (cy - 0.04 * H < (0.955 - LIES - 0.02) * H && cols.length > 1)
+        free = [u + 0.8 * W - sx, 0.955];
       u += W * 0.95;
     } else {
       const cx = u + sz('ways')[0] + 0.045 * W;
@@ -1208,7 +1213,7 @@ export function setOut(measured: Measured): SetOut {
     // With no room for the stone at the price, it lies here, under the last links.
     if (!free) {
       at = tall + 0.06 * H;
-      alone = at + sz('end')[1] > 0.78 * H;
+      alone = at + sz('end')[1] > (ABOVE - LIES - 0.02) * H;
     }
     if (alone) {
       stop('faq', li, u, sx, own);
@@ -1220,7 +1225,10 @@ export function setOut(measured: Measured): SetOut {
       stop('faq', li, u, sx, [...own, 'end']);
     }
     const { hold } = gapOf(li);
-    if (!free && hold) hold.x = u - sx + 0.8 * W;
+    if (!free && hold) {
+      hold.x = u - sx + 0.8 * W;
+      hold.y = [ABOVE];
+    }
     walls[li].w = u + 1.2 * W;
   }
   questions();

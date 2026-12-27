@@ -243,6 +243,35 @@ it.each([
   }
 });
 
+/** Half as high as the stone is on a phone, where it lies on its side. */
+const LIES = 0.065;
+it.each(
+  Array.from({ length: 32 }, (_, i) => 8 + i * 2)
+)('lays the stone on a phone where nothing lies on it, with %d hundredths of the screen about what follows', (high) => {
+  for (const window of WINDOWS.filter(([, , phone]) => phone)) {
+    const [, H] = window;
+    const measured = measuredOf(window, { tall: { costs: high / 100 } });
+    const { stops, spots, walls } = setOut(measured);
+    const [y] = walls[walls.length - 1].gap?.hold?.y ?? [];
+    const lowest = (part: string) => {
+      const keys = stops.findLast((stop) => stop.part === part)?.keys ?? [];
+      return Math.max(
+        ...keys.map(
+          (key) => (spots.get(key)?.y ?? 0) + (measured.size.get(key)?.[1] ?? 0)
+        )
+      );
+    };
+    // Beside the price if there is room for it, for there it belongs.
+    const beside = lowest('price') < (0.955 - LIES - 0.02) * H;
+    if (beside) expect(y).toBe(0.955);
+    else {
+      expect(lowest('faq')).toBeLessThan((y - LIES) * H);
+      // The bar is there, a tenth of the screen: the stone lies above it.
+      expect(y + LIES).toBeLessThan(0.9);
+    }
+  }
+});
+
 it('says only the names in the overview when a phone has many of them', () => {
   expect(setOut(measuredOf(WINDOWS[3], { stages: 12 })).steps?.few).toBe(true);
   expect(setOut(measuredOf(WINDOWS[0], {})).steps?.few).toBe(false);
