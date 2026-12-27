@@ -136,6 +136,49 @@ describe('opening a portal', () => {
   });
 });
 
+describe('without a network', () => {
+  const online = async () => {
+    window.dispatchEvent(new Event('online'));
+    await settle();
+  };
+
+  it('what was typed waits, and goes by itself once there is one', async () => {
+    await open();
+    await settle();
+    remote.savePortalDraft.mockRejectedValueOnce(new TypeError('Failed'));
+    maker().desk.edit((doc) => {
+      doc.line = 'Four evenings';
+    });
+    expect((await maker().desk.flush()).ok).toBe(false);
+    expect(maker().desk.unsent).toBe(true);
+    await online();
+    expect(remote.savePortalDraft).toHaveBeenCalledTimes(2);
+    expect(remote.savePortalDraft.mock.lastCall?.[0].doc.line).toBe(
+      'Four evenings'
+    );
+    expect(maker().desk.unsent).toBe(false);
+    // Nothing waits, so nothing is sent.
+    await online();
+    expect(remote.savePortalDraft).toHaveBeenCalledTimes(2);
+  });
+
+  it('is not sent over what somebody else wrote meanwhile', async () => {
+    await open();
+    await settle();
+    remote.savePortalDraft.mockResolvedValueOnce({
+      ok: false,
+      stale: { rev: 9, by: 'Ana', at: '2026-12-27T03:00:00Z' },
+    });
+    maker().desk.edit((doc) => {
+      doc.line = 'Four evenings';
+    });
+    await maker().desk.flush();
+    expect(maker().desk.stale).not.toBeNull();
+    await online();
+    expect(remote.savePortalDraft).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe('leaving it', () => {
   it('sends what was typed a moment ago', async () => {
     await open();

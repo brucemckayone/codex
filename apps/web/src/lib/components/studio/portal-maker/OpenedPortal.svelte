@@ -85,6 +85,8 @@
   }
 </script>
 
+<!-- What couldn't be sent without a network goes as soon as there is one. -->
+<svelte:window ononline={() => void maker?.desk.flush()} />
 <svelte:head>
   <title>{maker?.desk.doc.title || m.portal_maker_list_title()} | {org.name}</title>
 </svelte:head>
