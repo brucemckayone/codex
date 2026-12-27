@@ -2,6 +2,7 @@
  * The people inside a portal: who can open it now, each counted once, and how
  * they came in. The same rights as the access decision reads.
  */
+import { PURCHASE_STATUS } from '@codex/constants';
 import { type DatabaseClient, paysForCourse } from '@codex/database';
 import {
   courseEnrollments,
@@ -9,6 +10,7 @@ import {
   courses,
   courseTierAccess,
   entitlements,
+  purchases,
   subscriptions,
 } from '@codex/database/schema';
 import type { PortalInside, PortalPayers } from '@codex/shared-types';
@@ -39,49 +41,79 @@ const HOW = ['bought', 'given', 'monthly', 'members'] as const;
  *
  * Drizzle names a computed column without its table, so these have names that no
  * table joined to them has.
+ *
+ * @param mayComeBack - Also whoever a dispute keeps out for now, and whoever
+ *   bought it, let in or not: decided for them, it gives the portal back.
  */
 export function peopleInside(
   db: DatabaseClient | Tx,
-  courseIds: readonly string[]
+  courseIds: readonly string[],
+  mayComeBack = false
 ) {
   const now = new Date();
   const ids = [...courseIds];
-  const stored = db
+  const stored = (disputed: boolean) =>
+    db
+      .select({
+        courseId: sql<string>`${entitlements.courseId}`.as('inside_course'),
+        userId: sql<string>`${entitlements.userId}`.as('inside_person'),
+        how: sql<number>`CASE ${entitlements.source} WHEN 'course_purchase' THEN 0 WHEN 'grant' THEN 1 ELSE 2 END`.as(
+          'how'
+        ),
+      })
+      .from(entitlements)
+      .where(
+        and(
+          inArray(entitlements.courseId, ids),
+          inArray(entitlements.source, COURSE_GRANT_SOURCES),
+          liveGrant(now, disputed)
+        )
+      );
+  const members = (disputed: boolean) =>
+    db
+      .select({
+        courseId: sql<string>`${courseTierAccess.courseId}`.as('inside_course'),
+        userId: sql<string>`${subscriptions.userId}`.as('inside_person'),
+        how: sql<number>`3`.as('how'),
+      })
+      .from(courseTierAccess)
+      .innerJoin(
+        subscriptions,
+        eq(subscriptions.tierId, courseTierAccess.tierId)
+      )
+      .innerJoin(courses, eq(courses.id, courseTierAccess.courseId))
+      .innerJoin(
+        courseEnrollments,
+        and(
+          eq(courseEnrollments.courseId, courseTierAccess.courseId),
+          eq(courseEnrollments.userId, subscriptions.userId)
+        )
+      )
+      .where(
+        and(
+          inArray(courseTierAccess.courseId, ids),
+          ...membershipOpens(now, disputed)
+        )
+      );
+  const bought = db
     .select({
-      courseId: sql<string>`${entitlements.courseId}`.as('inside_course'),
-      userId: sql<string>`${entitlements.userId}`.as('inside_person'),
-      how: sql<number>`CASE ${entitlements.source} WHEN 'course_purchase' THEN 0 WHEN 'grant' THEN 1 ELSE 2 END`.as(
-        'how'
-      ),
+      courseId: sql<string>`${purchases.courseId}`.as('inside_course'),
+      userId: sql<string>`${purchases.customerId}`.as('inside_person'),
+      how: sql<number>`0`.as('how'),
     })
-    .from(entitlements)
+    .from(purchases)
     .where(
       and(
-        inArray(entitlements.courseId, ids),
-        inArray(entitlements.source, COURSE_GRANT_SOURCES),
-        liveGrant(now)
+        inArray(purchases.courseId, ids),
+        eq(purchases.status, PURCHASE_STATUS.COMPLETED)
       )
     );
-  const members = db
-    .select({
-      courseId: sql<string>`${courseTierAccess.courseId}`.as('inside_course'),
-      userId: sql<string>`${subscriptions.userId}`.as('inside_person'),
-      how: sql<number>`3`.as('how'),
-    })
-    .from(courseTierAccess)
-    .innerJoin(subscriptions, eq(subscriptions.tierId, courseTierAccess.tierId))
-    .innerJoin(courses, eq(courses.id, courseTierAccess.courseId))
-    .innerJoin(
-      courseEnrollments,
-      and(
-        eq(courseEnrollments.courseId, courseTierAccess.courseId),
-        eq(courseEnrollments.userId, subscriptions.userId)
-      )
-    )
-    .where(
-      and(inArray(courseTierAccess.courseId, ids), ...membershipOpens(now))
-    );
-  const ways = stored.unionAll(members).as('ways');
+  const inside = stored(false).unionAll(members(false));
+  const ways = (
+    mayComeBack
+      ? inside.unionAll(stored(true)).unionAll(members(true)).unionAll(bought)
+      : inside
+  ).as('ways');
   return db
     .select({
       courseId: ways.courseId,
@@ -96,11 +128,12 @@ export function peopleInside(
 /** How many are inside each course, by how. One with nobody is left out. */
 export async function countInside(
   db: DatabaseClient | Tx,
-  courseIds: readonly string[]
+  courseIds: readonly string[],
+  mayComeBack = false
 ): Promise<Map<string, PortalInside>> {
   const counts = new Map<string, PortalInside>();
   if (courseIds.length === 0) return counts;
-  const people = peopleInside(db, courseIds);
+  const people = peopleInside(db, courseIds, mayComeBack);
   const rows = await db
     .select({
       courseId: people.courseId,

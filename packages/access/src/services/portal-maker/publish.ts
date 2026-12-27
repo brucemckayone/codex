@@ -6,7 +6,7 @@
  * for those who were in before keep it; so is a membership. What today's
  * builder kept of the old page (its sections) is left as it was.
  */
-import { practiceOnOffer, stageOnOffer } from '@codex/database';
+import { stageOnOffer } from '@codex/database';
 import {
   courseStages,
   courses,
@@ -20,9 +20,9 @@ import { ConflictError } from '@codex/service-errors';
 import type { PageOffer, PageSeo, PortalDoc } from '@codex/shared-types';
 import { and, eq, isNull, notInArray, sql } from 'drizzle-orm';
 import { keepPublicAddresses } from '../portal-addresses';
-import { gatePieces } from '../portal-gates';
+import { gatePieces, piecesHeldBy } from '../portal-gates';
 import type { Tx } from '../portal-path';
-import { piecesOf } from './document';
+import { emptyDocument, piecesOf } from './document';
 import type { FoundPortal } from './find';
 import { letGo } from './pictures';
 import type { Ready } from './ready';
@@ -84,11 +84,7 @@ async function writePath(
   now: Date
 ): Promise<void> {
   const onOffer = and(eq(courseStages.courseId, courseId), stageOnOffer());
-  const held = await tx
-    .select({ content: stagePractices.contentId })
-    .from(stagePractices)
-    .innerJoin(courseStages, eq(courseStages.id, stagePractices.stageId))
-    .where(and(onOffer, practiceOnOffer()));
+  const held = await piecesHeldBy(tx, courseId);
 
   const ids = doc.stages.map((stage) => stage.id);
   await tx
@@ -187,7 +183,7 @@ async function writePath(
       });
   await gatePieces(tx, organizationId, {
     holds: [...new Set(piecesOf(doc))],
-    held: [...new Set(held.map(({ content }) => content))],
+    held,
   });
 }
 
@@ -202,9 +198,12 @@ async function writeCourse(
 ): Promise<void> {
   const { guide, today = {} } = { guide: doc.guide, today: doc.choices.today };
   const { picture, ...said } = guide;
+  // As lists read them, which know nothing of what is left off.
+  const led = doc.off.includes('guide') ? emptyDocument('').guide : guide;
   // Left off its page, it is served to nobody.
   const reel = today.reelOn === false ? null : today.reel;
-  const story = typeof today.story === 'string' ? today.story : '';
+  const story =
+    led === guide && typeof today.story === 'string' ? today.story : '';
   await tx
     .update(courses)
     .set({
@@ -216,9 +215,9 @@ async function writeCourse(
       // As cards and lists read them.
       lede: orNull(doc.line),
       guide: sql`COALESCE(${courses.guide}, '{}'::jsonb) || ${JSON.stringify({
-        name: guide.name.trim(),
+        name: led.name.trim(),
         bio: story,
-        quote: guide.words,
+        quote: led.words,
       })}::jsonb`,
       priceCents: doc.price.once,
       coverImageKey: doc.cover?.key ?? null,
@@ -226,9 +225,8 @@ async function writeCourse(
       guidePictureKey: picture?.key ?? null,
       introVideoMediaId: doc.film,
       previewVideoMediaId: typeof reel === 'string' && reel ? reel : null,
-      // The picture of its own first screen, and the clip that plays where there
-      // is no film: cleared by name, and else left as they are.
-      ...(doc.firstPicture ? {} : { heroImageKey: null }),
+      heroImageKey: doc.firstPicture?.key ?? null,
+      // The clip that plays where there is no film.
       ...(doc.film ? {} : { heroMediaId: null }),
       page: doc.page,
       pageChoices: doc.choices,

@@ -343,7 +343,9 @@ export class PortalMakerService extends BaseService {
       const went: { done?: WentLive } = {};
       try {
         const wants = await this.transaction(async (tx) => {
-          const portal = await this.hold(tx, organizationId, portalId);
+          const portal = await this.hold(tx, organizationId, portalId, {
+            course: true,
+          });
           const { id } = portal;
           const ready = await readyToPublish(
             tx,
@@ -415,7 +417,9 @@ export class PortalMakerService extends BaseService {
   ): Promise<PortalSale> {
     try {
       const { id, sale } = await this.transaction(async (tx) => {
-        const portal = await this.hold(tx, organizationId, portalId);
+        const portal = await this.hold(tx, organizationId, portalId, {
+          course: true,
+        });
         const sale = await setSale(tx, organizationId, portal, on);
         return { id: portal.id, sale };
       });
@@ -434,7 +438,9 @@ export class PortalMakerService extends BaseService {
   ): Promise<PortalOnFront> {
     try {
       await this.transaction(async (tx) => {
-        const portal = await this.hold(tx, organizationId, portalId);
+        const portal = await this.hold(tx, organizationId, portalId, {
+          course: true,
+        });
         await setOnFront(tx, portal, on);
       });
       return { onFront: on };
@@ -447,7 +453,9 @@ export class PortalMakerService extends BaseService {
   async remove(organizationId: string, portalId: string): Promise<void> {
     try {
       const { id, dropped } = await this.transaction(async (tx) => {
-        const portal = await this.hold(tx, organizationId, portalId);
+        const portal = await this.hold(tx, organizationId, portalId, {
+          course: true,
+        });
         const dropped = await removePortal(tx, organizationId, portal);
         return { id: portal.id, dropped };
       });
@@ -470,7 +478,9 @@ export class PortalMakerService extends BaseService {
   ): Promise<{ slug: string }> {
     try {
       return await this.transaction(async (tx) => {
-        const portal = await this.hold(tx, organizationId, portalId);
+        const portal = await this.hold(tx, organizationId, portalId, {
+          course: true,
+        });
         const { page } = portal;
         if (page.slug === slug) return { slug };
         await ownCourse(tx, organizationId, portal, userId);
@@ -641,13 +651,14 @@ export class PortalMakerService extends BaseService {
     return portal;
   }
 
-  /** To write it: as it is once nobody else is writing it. */
+  /** To write it: as it is once nobody else is writing it. `course`: that too. */
   private async hold(
     tx: Tx,
     organizationId: string,
-    portalId: string
+    portalId: string,
+    also?: { course: boolean }
   ): Promise<FoundPortal> {
-    const portal = await holdPortal(tx, organizationId, portalId);
+    const portal = await holdPortal(tx, organizationId, portalId, also);
     if (!portal) throw new NotFoundError('Portal not found');
     return portal;
   }

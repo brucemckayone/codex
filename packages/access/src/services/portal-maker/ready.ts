@@ -6,7 +6,6 @@
  * rows are held first, so that what is found stays so until the end.
  */
 import {
-  content,
   courseStages,
   courses,
   landingPages,
@@ -24,10 +23,11 @@ import {
 import type { PortalDoc, PortalNeed } from '@codex/shared-types';
 import { and, asc, eq, inArray, sql } from 'drizzle-orm';
 import { creatorCanBePaid } from '../course-payouts';
+import { holdPieces, piecesHeldBy } from '../portal-gates';
 import type { Tx } from '../portal-path';
 import { filmsOf, piecesOf } from './document';
 import { changedSince, holdDraft, lockDraft, stagesAreItsOwn } from './drafts';
-import { creatorOf, type FoundPortal } from './find';
+import { creatorOf, type FoundPortal, otherPageOf } from './find';
 import { needsOf } from './needs';
 import { picturesOf } from './pictures';
 import { nameFilms, namePieces } from './pieces';
@@ -71,7 +71,12 @@ export async function readyToPublish(
     throw new ConflictError(
       'Whoever made this portal has left this space, and what people pay for it by the month is ending. So it can’t be put on sale again from here.'
     );
-  await holdNamed(tx, organizationId, doc);
+  const other = await otherPageOf(tx, portal, 'public');
+  if (other)
+    throw new ConflictError(
+      `“${other.title}” is public as well, and sells the same portal. Take that one down first.`
+    );
+  await holdNamed(tx, organizationId, portal.id, doc);
 
   const standing = await standingOf(tx, portal, doc);
   if (standing.liveRev !== liveRev)
@@ -98,6 +103,7 @@ export const needsFirst = (needs: PortalNeed[]) =>
 async function holdNamed(
   tx: Tx,
   organizationId: string,
+  portalId: string,
   doc: PortalDoc
 ): Promise<void> {
   const { memberships } = doc.price;
@@ -113,19 +119,11 @@ async function holdNamed(
       )
       .orderBy(asc(subscriptionTiers.id))
       .for('share');
-  const pieces = piecesOf(doc);
-  if (pieces.length > 0)
-    await tx
-      .select({ id: content.id })
-      .from(content)
-      .where(
-        and(
-          inArray(content.id, pieces),
-          eq(content.organizationId, organizationId)
-        )
-      )
-      .orderBy(asc(content.id))
-      .for('no key update');
+  // Those it lets go of as well: they are opened again.
+  await holdPieces(tx, organizationId, [
+    ...piecesOf(doc),
+    ...(await piecesHeldBy(tx, portalId)),
+  ]);
   const films = filmsOf(doc);
   if (films.length > 0)
     await tx

@@ -52,6 +52,7 @@ import {
   meanwhile,
   PICTURES,
   stageOf,
+  type TestTx,
 } from '../helpers/portal-maker';
 
 const db = setupTestDatabase();
@@ -510,6 +511,43 @@ describe('what is published', () => {
       .where(eq(stripeConnectAccounts.userId, me));
     await db.delete(landingPages).where(eq(landingPages.subjectId, id));
     await db.delete(courses).where(eq(courses.id, id));
+  });
+
+  it('names nobody who was left off in a list either', async () => {
+    const led = async () => {
+      const all = await journey.listPublishedCourses(world.orgId, PICTURES);
+      return all.find(({ id }) => id === live)?.guideName;
+    };
+    const guide = { ...docOf().guide, name: 'Mo', words: 'Come in.' };
+    await put(plain({ guide }));
+    expect(await led()).toBe('Mo');
+    await put(plain({ guide, off: ['guide'] }));
+    expect(await led()).toBeFalsy();
+    expect((await open()).live?.guide).toEqual(guide);
+  });
+
+  it('keeps the first picture of a copy, which is the first one’s', async () => {
+    const heroImageKey = `courses/${live}/hero/1600x900-0e0e0e0e`;
+    await db.update(courses).set({ heroImageKey }).where(eq(courses.id, live));
+    const { id: page } = await journey.duplicateJourneyPage(
+      world.orgId,
+      world.person('creator'),
+      world.id('page live')
+    );
+    const firstPicture = { key: heroImageKey, w: 1600, h: 900 };
+    const { rev } = await save(
+      plain({
+        firstPicture,
+        title: 'A copy',
+        stages: [stageOf(crypto.randomUUID(), [world.piece('paid')])],
+        price: { once: 4000, monthly: null, yearly: null, memberships: [] },
+      }),
+      0,
+      page
+    );
+    const copy = await open(page);
+    await publish(rev, copy.id);
+    expect((await open(copy.id)).live?.firstPicture).toEqual(firstPicture);
   });
 
   it('puts one that was off sale back on', async () => {
@@ -976,6 +1014,34 @@ describe('what stands in the way', () => {
     });
   });
 
+  it('another public page of the same portal', async () => {
+    const { rev } = await save(plain());
+    const id = world.id('another public page');
+    await db.insert(landingPages).values({
+      id,
+      organizationId: world.orgId,
+      creatorId: me,
+      pageType: 'course',
+      subjectType: 'course',
+      subjectId: live,
+      slug: 'another-public-page',
+      title: 'Another page',
+      status: 'published',
+      publishedAt: new Date(),
+      createdAt: new Date(Date.now() + 60_000),
+    });
+    // Neither could be taken off sale after it.
+    await expect(publish(rev)).rejects.toMatchObject({
+      statusCode: 409,
+      message: expect.stringContaining('Another page'),
+    });
+    await db
+      .update(landingPages)
+      .set({ status: 'draft' })
+      .where(eq(landingPages.id, id));
+    expect((await publish(rev)).from).toBe('maker');
+  });
+
   it('nothing to publish', async () => {
     await expect(publish(0)).rejects.toMatchObject({ statusCode: 409 });
   });
@@ -1136,6 +1202,58 @@ describe('two people', () => {
     const mark = (await open(never)).liveRev;
     await save(docOf({ title: 'Named here' }), 0, never);
     expect((await open(never)).liveRev).toBe(mark);
+  });
+
+  it('taken off sale since it was opened is told before it is put back on', async () => {
+    for (const first of [true, false]) {
+      const { rev } = await save(plain(), (await open()).rev);
+      const { liveRev } = await open();
+      const sold = await maker.sale(world.orgId, live, false);
+      expect(sold.liveRev).not.toBe(liveRev);
+      await expect(
+        maker.publish(world.orgId, live, me, { rev, liveRev })
+      ).rejects.toMatchObject({
+        statusCode: 412,
+        context: { liveRev: sold.liveRev },
+      });
+      expect((await open()).state).toBe('off');
+      // Whoever took it off, or was told, goes on from there.
+      await maker.publish(world.orgId, live, me, {
+        rev,
+        liveRev: sold.liveRev,
+      });
+      expect(await open(), `first: ${first}`).toMatchObject({
+        state: 'live',
+        from: 'maker',
+      });
+    }
+  });
+
+  it('holds its pieces in one order, also those it lets go of', async () => {
+    const [low = '', high = ''] = [
+      world.piece('paid'),
+      world.piece('only'),
+    ].sort();
+    await put(plain({ stages: [stageOf(stage('one'), [low, high])] }));
+    const { rev } = await save(
+      plain({ stages: [stageOf(stage('one'), [high])] }),
+      (await open()).rev
+    );
+    const { liveRev } = await open();
+    const hold = (tx: TestTx, id: string) =>
+      tx
+        .select({ id: content.id })
+        .from(content)
+        .where(eq(content.id, id))
+        .for('no key update');
+    // Somebody who holds the first and then wants the second, as everybody does.
+    const came = await meanwhile(
+      db,
+      (tx) => hold(tx, low),
+      () => maker.publish(world.orgId, live, me, { rev, liveRev }),
+      (tx) => hold(tx, high)
+    );
+    expect(came).toEqual({ notice: null });
   });
 
   it('a second page gets its mark with the save that makes it a portal', async () => {

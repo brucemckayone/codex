@@ -197,17 +197,18 @@ export const publishPortal = command(
     const open = async () =>
       openPortalOf(await portals.open(id, portal), draws);
     let changed = false;
-    const answer = await keptOr(
-      async () => {
-        const { notice } = await portals.publish(id, portal, asked);
-        return { portal: { ...(await open()), notice } };
-      },
+    const went = await keptOr(
+      () => portals.publish(id, portal, asked),
       (cause) => {
         changed = changedForVisitors(cause);
         return late(cause) ?? lacks(cause);
       }
     );
-    return changed ? { ok: false, reopened: await open() } : answer;
+    if (changed) return { ok: false, reopened: await open() };
+    if (!went.ok) return went;
+    // It is live. Whatever is wrong with opening it now is thrown, for a refusal
+    // would say that nothing was published.
+    return { ok: true, portal: { ...(await open()), notice: went.notice } };
   }
 );
 
