@@ -239,9 +239,13 @@ it('takes its drawing away when the portal has no stages any more', () => {
   const props = open(PORTALS.many);
   rest();
   expect(paths().length).toBeGreaterThan(0);
+  expect(document.querySelectorAll('#start .over').length).toBeGreaterThan(1);
   props.doc = portalDocumentOf(PORTALS.empty);
   flushSync();
   expect(root()?.hasAttribute('data-placed')).toBe(false);
+  expect(
+    document.querySelectorAll('.over, [id^="gathering-over"]')
+  ).toHaveLength(0);
   expect(paths()).toEqual([]);
   expect(asked).toHaveLength(0);
 });

@@ -15,6 +15,7 @@ import { type Dawn, makeDawn } from './dawn';
 import { clamp, ease, ink, mix, type Point } from './lines';
 import { type Loose, looseLines } from './loose';
 import { type Block, makeNaming, type Names, STAYS } from './naming';
+import { makeOver } from './over';
 import { makePainter } from './paint';
 import { parchment } from './parchment';
 import { type Part, place, type Sheet, type StageHere } from './place';
@@ -123,6 +124,7 @@ function gathering(
     signal,
     boxOf,
   });
+  const over = makeOver(need('.held defs'));
   const naming = makeNaming({
     held,
     heard: need('.heard'),
@@ -319,7 +321,12 @@ function gathering(
       stops: stopsNow(),
       pics: guidePic(sheet, boxes.guide, guide, stages.length < 2),
     };
+    over.forget();
     blocks = blocksOf(start, boxOf);
+    over.read(
+      [...start.querySelectorAll<HTMLElement>('.lede p, .once, .facts')],
+      boxOf
+    );
     fieldNames = names;
     fieldMinutes = minutes;
     loose = null;
@@ -351,6 +358,8 @@ function gathering(
       )
       .reverse();
     loose = { t, lines, shapes };
+    // You are the first of them, and the only one as dark as the words.
+    over.cut(t > 0 ? (lines[0] ?? null) : null, shapes.at(-1)?.d ?? '');
     naming.set({ sheet, lines, names: fieldNames, blocks });
     return shapes;
   }
@@ -594,6 +603,7 @@ function gathering(
     release() {
       leaving?.cancel();
       naming.hush();
+      over.forget();
       painter.release();
       delete root.dataset.placed;
       page = null;
