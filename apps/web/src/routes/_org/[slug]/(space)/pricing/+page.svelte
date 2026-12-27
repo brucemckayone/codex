@@ -1,5 +1,6 @@
 <script lang="ts">
   import Awaits, { PENDING } from '$lib/components/ui/Skeleton/Awaits.svelte';
+  import { enoughToCount } from '$lib/front/enough';
   import { whenSeen } from '$lib/motion/when-seen';
   import Skeleton from '$lib/components/ui/Skeleton/Skeleton.svelte';
   import { page } from '$app/state';
@@ -986,35 +987,25 @@
           <Awaits value={data.stats}>
             {#snippet children(stats)}
             <!-- The load `.catch(() => null)`s this read, so a failed stats call
-                 is INDISTINGUISHABLE from an org with nothing to count. The
-                 guard therefore has to sit on the CONTAINER, not only on the
+                 is INDISTINGUISHABLE from an org with nothing to count, and one
+                 with too little to count says none of the three either. The
+                 guard has to sit on the CONTAINER, not only on the
                  three children: `.preview__stats` carries a top AND a bottom
                  border plus `--space-6` of block padding, so an empty one paints
                  two horizontal rules bracketing 50px of nothing — and, being
                  `role="list"` with an `aria-label`, announces itself to AT as a
                  named list with no items. -->
-            {@const hasStats = !!(
-              stats?.content?.total ||
-              (stats?.creators ?? 0) > 0 ||
-              (stats?.totalDurationSeconds ?? 0) > 0
-            )}
             <footer class="preview__footer">
-              {#if hasStats}
+              {#if stats && enoughToCount(stats.content?.total)}
                 <div
                   class="preview__stats"
                   role="list"
                   aria-label={m.pricing_catalogue_stats_label()}
                 >
-                  {#if stats?.content?.total}
-                    <div class="preview__stat" role="listitem">
-                      <span class="preview__stat-number">{stats.content.total}</span>
-                      <span class="preview__stat-label">
-                        {stats.content.total === 1
-                          ? m.pricing_catalogue_stat_titles_one()
-                          : m.pricing_catalogue_stat_titles_other()}
-                      </span>
-                    </div>
-                  {/if}
+                  <div class="preview__stat" role="listitem">
+                    <span class="preview__stat-number">{stats.content.total}</span>
+                    <span class="preview__stat-label">{m.pricing_catalogue_stat_titles_other()}</span>
+                  </div>
                   {#if (stats?.creators ?? 0) > 0}
                     <div class="preview__stat" role="listitem">
                       <span class="preview__stat-number">{stats.creators}</span>
