@@ -25,7 +25,7 @@ const shown = () =>
 beforeEach(() => {
   document.body.innerHTML = `
     <svg><defs></defs></svg>
-    <p class="line">For the weight you carry</p>
+    <p class="line"><span data-word="line">For the weight you carry</span></p>
     <p class="how" id="how">Each line is a practice. <button type="button" class="touch" id="b">Touch one.</button></p>`;
   over = makeOver(document.querySelector('defs') as Element);
   over.read(words(), boxOf);
@@ -69,6 +69,8 @@ it('is for the eye only: the words are heard once, and pressed once', () => {
   expect(document.querySelectorAll('button')).toHaveLength(1);
   expect(document.querySelectorAll('#b, #how')).toHaveLength(2);
   expect(copies()[1].querySelector('.touch')?.tagName).toBe('SPAN');
+  // The maker finds a word by its mark, and types into the one that is read.
+  expect(document.querySelectorAll('[data-word]')).toHaveLength(1);
 });
 
 it('has one copy of each when the words are read again, and none when it is over', () => {

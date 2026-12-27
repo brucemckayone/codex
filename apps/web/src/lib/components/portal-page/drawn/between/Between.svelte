@@ -33,6 +33,7 @@
   import { SvelteSet } from 'svelte/reactivity';
   import Cover from '../Cover.svelte';
   import { keepDrawn } from '../keep-drawn.svelte';
+  import Leads from '../Leads.svelte';
   import { priceWidth } from '../letters';
   import { type DrawnPageProps, OFFER_PARAM } from '../props';
   import { wayIn } from '../way-in.svelte';
@@ -106,7 +107,7 @@
 
 {#snippet guideSays(words: string, name: string | null)}
   <blockquote class="on words" data-k="words" data-long={longOf(words, 130, 200)}>
-    <p>{words}</p>
+    <p data-word="guide.words">{words}</p>
     {#if name}<footer>{name}, who leads it</footer>{/if}
   </blockquote>
 {/snippet}
@@ -122,10 +123,10 @@
     tabindex="-1"
   >
     {#if image}<div class="on shot" data-k="s{i}.shot" aria-hidden="true"></div>{/if}
-    <h2 id="n{i + 1}" class={['on', gloss ? 'title' : 'big']} data-k="s{i}.name"><span class="say">{name}</span></h2>
-    {#if gloss}<p class="on big" data-k="s{i}.gloss">{gloss}</p>{/if}
+    <h2 id="n{i + 1}" class={['on', gloss ? 'title' : 'big']} data-k="s{i}.name"><span class="say" data-word="stages.{i}.name">{name}</span></h2>
+    {#if gloss}<p class="on big" data-k="s{i}.gloss" data-word="stages.{i}.gloss">{gloss}</p>{/if}
     <div class="on about" data-k="s{i}.about" data-rest={brief ? '' : undefined} tabindex="-1">
-      {#if about}<p>{about}</p>{/if}
+      {#if about}<p data-word="stages.{i}.about">{about}</p>{/if}
       <p class="sum num">
         {#if n > 1}Stage {word(i + 1)} of {word(n)}.{' '}{/if}{holds(stage)}.
       </p>
@@ -182,7 +183,7 @@
       {:else}<a class="on in" data-k="in" href={links.signIn}>Sign in</a>{/if}
     </nav>
     <h1 id="title"><span class="full t">{doc.title}</span><span class="cells" aria-hidden="true"></span></h1>
-    {#if doc.line}<p class="on line" data-k="line">{doc.line}</p>{/if}
+    {#if doc.line}<p class="on line" data-k="line" data-word="line">{doc.line}</p>{/if}
     <div class="on offer" data-k="offer">
       {@render go('label')}
       {#if act?.second}<p class="once num">{act.second}</p>{/if}
@@ -203,8 +204,8 @@
 
   {#if doc.forYou}
     <section id="why" data-part="why" aria-label="Who it is for" tabindex="-1">
-      <p class="on for" data-k="for">{doc.forYou.say}</p>
-      {#if doc.forYou.more}<p class="on more-of" data-k="more">{doc.forYou.more}</p>{/if}
+      <p class="on for" data-k="for" data-word="forYou">{doc.forYou.say}</p>
+      {#if doc.forYou.more}<p class="on more-of" data-k="more" data-word="forYou">{doc.forYou.more}</p>{/if}
     </section>
   {/if}
 
@@ -235,7 +236,7 @@
       <div class="on after" data-k="after" data-long={longOf(doc.after.join(''), 170, 230)}>
         <h2>Afterwards</h2>
         <ul>
-          {#each doc.after as line, i (i)}<li>{line}</li>{/each}
+          {#each doc.after as line, i (i)}<li data-word="after.{i}">{line}</li>{/each}
         </ul>
       </div>
     </section>
@@ -254,8 +255,8 @@
           <img class="portrait" src={guideImage} alt={doc.guide.name} crossorigin="anonymous" />
         {/if}
         <div class="on lead" data-k="lead" data-long={longOf(doc.guide.name + (doc.guide.role ?? ''), 48, 90)}>
-          <h2>{doc.guide.name}</h2>
-          <p class="by">{doc.guide.role ? `${doc.guide.role}. ` : ''}Leads you through.</p>
+          <h2 data-word="guide.name">{doc.guide.name}</h2>
+          <p class="by"><Leads role={doc.guide.role} /></p>
         </div>
         {#if lowest < 0 && doc.guide.words}{@render guideSays(doc.guide.words, null)}{/if}
       {/if}
@@ -266,8 +267,8 @@
           data-part={i ? undefined : 'voices'}
           data-long={longOf(voice.text, 120, 300)}
         >
-          <p>{voice.text}</p>
-          {#if voice.by}<footer>{voice.by}</footer>{/if}
+          <p data-word="voices.{i}.text">{voice.text}</p>
+          {#if voice.by}<footer data-word="voices.{i}.by">{voice.by}</footer>{/if}
         </blockquote>
       {/each}
     </section>
@@ -332,6 +333,12 @@
         </ol>
       </div>
     {/if}
+    {#if doc.needs}
+      <div class="on needs" data-k="needs">
+        <h3>What you need</h3>
+        <p data-word="needs">{doc.needs}</p>
+      </div>
+    {/if}
     {#if way && doubt}
       <div class="on sure" data-k="sure">
         <h3>If you’re not sure</h3>
@@ -351,8 +358,8 @@
         {#if !k}<h2>Questions</h2>{/if}
         {#each column as i (i)}
           <details name="faq" open={!i} style:--rift={riftOf(i + 1)}>
-            <summary><span>{doc.faq[i].q}</span></summary>
-            <p>{doc.faq[i].a}</p>
+            <summary><span data-word="faq.{i}.question">{doc.faq[i].q}</span></summary>
+            <p data-word="faq.{i}.answer">{doc.faq[i].a}</p>
           </details>
         {/each}
       </div>

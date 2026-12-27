@@ -213,7 +213,7 @@ function light(
     const look = () => {
       const each = rows.map((row) => band(all('.do, .count', row)));
       const own = each[deep];
-      const above = [band([one('h2', plan)]), ...each.slice(0, deep)];
+      const above = [band([one('.tell', plan)]), ...each.slice(0, deep)];
       const under = each.slice(deep + 1);
       return {
         ...own,
@@ -423,19 +423,21 @@ function light(
         '.deep a, .soon .in_, :is(.first, .mid) :is(.about, .prs > li, .more)'
       ).map(place),
       // The overview's words are dark ones: measured by their letters, not by their box, which can be wider.
-      sunny: all('.plan h2, .plan li:not(.deep) :is(.do, .count)').map((el) => {
-        const rects = letters(el);
-        const l = Math.min(...rects.map((r) => r.l));
-        const t = Math.min(...rects.map((r) => r.t));
-        return {
-          el,
-          x: l,
-          y: t,
-          w: Math.max(...rects.map((r) => r.r)) - l,
-          h: Math.max(...rects.map((r) => r.b)) - t,
-          was: '',
-        };
-      }),
+      sunny: all('.tell > *, .plan li:not(.deep) :is(.do, .count)').map(
+        (el) => {
+          const rects = letters(el);
+          const l = Math.min(...rects.map((r) => r.l));
+          const t = Math.min(...rects.map((r) => r.t));
+          return {
+            el,
+            x: l,
+            y: t,
+            w: Math.max(...rects.map((r) => r.r)) - l,
+            h: Math.max(...rects.map((r) => r.b)) - t,
+            was: '',
+          };
+        }
+      ),
       parts: all('[data-part]').map(
         (el) => [top(el), el.dataset.part ?? ''] as const
       ),

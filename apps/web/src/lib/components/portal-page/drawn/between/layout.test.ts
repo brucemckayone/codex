@@ -84,6 +84,8 @@ function measuredOf(
       ['words', [wide(0.32, 0.89), 260]],
       ['after', [wide(0.71, 0.89), 300]],
       ['faq.0', [wide(0.43, 0.83), 380]],
+      ['needs', [wide(0.26, 0.89), 110]],
+      ['sure', [wide(0.26, 0.89), 70]],
     ] as const)
       size.set(key, own);
   for (const [key, high] of Object.entries(tall))

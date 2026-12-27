@@ -37,6 +37,7 @@
   import { hex } from '../colour';
   import Cover from '../Cover.svelte';
   import { keepDrawn } from '../keep-drawn.svelte';
+  import Leads from '../Leads.svelte';
   import { priceWidth, widestWord } from '../letters';
   import { type DrawnPageProps, OFFER_PARAM } from '../props';
   import { wayIn } from '../way-in.svelte';
@@ -143,7 +144,7 @@
           >
             {doc.title}
           </h1>
-          {#if doc.line}<p class="line">{doc.line}</p>{/if}
+          {#if doc.line}<p class="line" data-word="line">{doc.line}</p>{/if}
           {#if total || doc.guide}
             <p class="facts num">
               {#if total}<span>{total}</span>{/if}
@@ -167,18 +168,24 @@
             </p>
           {/if}
         </div>
-        {#if doc.forYou || doc.after.length}
+        {#if doc.forYou || doc.after.length || doc.needs}
           <div class="why">
             {#if doc.forYou}
-              <p class="for">{doc.forYou.say}</p>
-              {#if doc.forYou.more}<p class="more-of">{doc.forYou.more}</p>{/if}
+              <p class="for" data-word="forYou">{doc.forYou.say}</p>
+              {#if doc.forYou.more}<p class="more-of" data-word="forYou">{doc.forYou.more}</p>{/if}
             {/if}
             {#if doc.after.length}
               <div class="after">
                 <h2>Afterwards</h2>
                 <ul>
-                  {#each doc.after as line, i (i)}<li>{line}</li>{/each}
+                  {#each doc.after as line, i (i)}<li data-word="after.{i}">{line}</li>{/each}
                 </ul>
+              </div>
+            {/if}
+            {#if doc.needs}
+              <div class="needs">
+                <h2>What you need</h2>
+                <p data-word="needs">{doc.needs}</p>
               </div>
             {/if}
           </div>
@@ -208,10 +215,10 @@
           >
             {#if n > 1}<span class="n" aria-hidden="true">{stage.num}</span><span class="vh"
                 >Stage {i + 1} of {n}:
-              </span>{/if}{stage.name}
+              </span>{/if}<span data-word="stages.{i}.name">{stage.name}</span>
           </h2>
-          {#if stage.gloss}<p class="gloss">{stage.gloss}</p>{/if}
-          {#if stage.about}<p class="about">{stage.about}</p>{/if}
+          {#if stage.gloss}<p class="gloss" data-word="stages.{i}.gloss">{stage.gloss}</p>{/if}
+          {#if stage.about}<p class="about" data-word="stages.{i}.about">{stage.about}</p>{/if}
           <p class="count num">{holds(stage)}</p>
           {#if stage.practices.length}
             <ol class="prs">
@@ -253,11 +260,11 @@
         {/if}
         <div>
           {#if doc.guide.words}
-            <blockquote class={quoteSize(doc.guide.words)}>{doc.guide.words}</blockquote>
+            <blockquote class={quoteSize(doc.guide.words)} data-word="guide.words">{doc.guide.words}</blockquote>
           {/if}
           <p class="by">
-            <b>{doc.guide.name}</b>
-            <span>{doc.guide.role ? `${doc.guide.role}. ` : ''}Leads you through.</span>
+            <b data-word="guide.name">{doc.guide.name}</b>
+            <span><Leads role={doc.guide.role} /></span>
           </p>
         </div>
       </section>
@@ -267,8 +274,8 @@
       <section id="voices" class="voices" data-part="voices" aria-label="What people said" tabindex="-1">
         {#each doc.voices as voice, i (i)}
           <figure>
-            <blockquote>{voice.text}</blockquote>
-            {#if voice.by}<figcaption>{voice.by}</figcaption>{/if}
+            <blockquote data-word="voices.{i}.text">{voice.text}</blockquote>
+            {#if voice.by}<figcaption data-word="voices.{i}.by">{voice.by}</figcaption>{/if}
           </figure>
         {/each}
       </section>
@@ -344,8 +351,8 @@
         <h2 id="ft">Questions</h2>
         {#each doc.faq as asked, i (i)}
           <details open={!i}>
-            <summary><span>{asked.q}</span></summary>
-            <p>{asked.a}</p>
+            <summary><span data-word="faq.{i}.question">{asked.q}</span></summary>
+            <p data-word="faq.{i}.answer">{asked.a}</p>
           </details>
         {/each}
       </section>

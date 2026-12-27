@@ -121,6 +121,7 @@ export const PORTALS = {
         'Nothing is asked of you yet except to arrive. You learn the breath the rest of the path stands on.',
     })),
     offer: EVERY_WAY,
+    needs: 'A quiet room, and an hour nobody will ask you for.',
     sections: [
       section('hero', {
         eyebrow: 'For the time after',
@@ -216,6 +217,7 @@ export const PORTALS = {
       practices: practices(i === 0 ? 8 : 2, () => ({ title: LONG_NAME })),
     })),
     offer: EVERY_WAY,
+    needs: LONG_LINE,
     sections: [
       section('problem', { heading: LONG_NAME, body: LONG_LINE.repeat(3) }),
       section('transformation', {

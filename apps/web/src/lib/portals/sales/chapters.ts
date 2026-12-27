@@ -537,6 +537,8 @@ export interface SalesInput {
   hold?: CourseDisputeHold | null;
   /** The page's cover carries its own lettering (`design.lettered`, Codex-4mxee.10.2). */
   lettered?: boolean;
+  /** What to have ready before the first practice. Only the portal's own document holds it: no section of a page does. */
+  needs?: string | null;
 }
 
 export interface SalesPage {

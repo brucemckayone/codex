@@ -508,6 +508,7 @@
   }
   .costs,
   .then,
+  .needs,
   .sure {
     font-size: max(1rem, clamp(1.0625rem, 1.3vw, 1.5rem) * var(--fit, 1));
     line-height: 1.6;
@@ -515,12 +516,16 @@
   .costs p + p {
     margin-top: 0.8em;
   }
+  .needs {
+    font-size: max(1rem, clamp(1.0625rem, 1.4vw, 1.6rem) * var(--fit, 1));
+    line-height: 1.5;
+  }
   .then ol {
     padding-left: 1.4em;
     list-style: decimal;
   }
   .then li,
-  .sure p {
+  :is(.needs, .sure) p {
     margin-top: 0.5em;
   }
 
@@ -640,6 +645,7 @@
     .ways,
     .costs,
     .then,
+    .needs,
     .sure,
     .cover,
     .end {
@@ -651,6 +657,7 @@
     .ways,
     .costs,
     .then,
+    .needs,
     .sure,
     .faq,
     .voice,
@@ -819,6 +826,7 @@
       height: auto;
     }
     .then,
+    .needs,
     .sure {
       width: min(26vw, 28rem);
     }
@@ -989,6 +997,7 @@
     .ways,
     .costs,
     .then,
+    .needs,
     .sure,
     .faq {
       font-size: 1rem;
@@ -1039,6 +1048,7 @@
       .ways,
       .costs,
       .then,
+      .needs,
       .sure {
         width: 89vw;
       }

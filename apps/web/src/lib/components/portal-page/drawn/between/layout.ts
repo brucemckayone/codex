@@ -1132,7 +1132,13 @@ export function setOut(measured: Measured): SetOut {
       const first = ['whole', 'ways', ...(near ? ['cover'] : [])];
       const cols = [{ u, keys: first }];
       let cy = y + sz('ways')[1] + 0.03 * H;
-      for (const p of ['costs', 'then', 'sure', ...(near ? [] : ['cover'])]) {
+      for (const p of [
+        'costs',
+        'needs',
+        'then',
+        'sure',
+        ...(near ? [] : ['cover']),
+      ]) {
         if (!has(p)) continue;
         if (cy + sz(p)[1] > H - 0.05 * H) {
           u += W;
@@ -1177,7 +1183,7 @@ export function setOut(measured: Measured): SetOut {
     let u = between / 2 + 0.1 * W;
     const sx = phone ? 0.1 * W : 0.13 * W;
     const y = phone ? 0.1 * H : 0.15 * H;
-    const more = phone ? [] : ['then', 'sure'].filter(has);
+    const more = phone ? [] : ['then', 'sure', 'needs'].filter(has);
     const asks = [...size.keys()].filter((key) => /^faq\.\d+$/.test(key));
     const endY = H - (phone ? foot : 0.09 * H) - sz('end')[1];
     const [first] = asks;

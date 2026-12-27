@@ -124,6 +124,8 @@ export interface PortalDocument {
   forYou: Said | null;
   /** What will be different, a line each. */
   after: string[];
+  /** What to have ready: a quiet room, a candle. */
+  needs: string | null;
   guide: {
     name: string;
     role: string | null;
@@ -402,6 +404,7 @@ export function portalDocumentOf(input: SalesInput): PortalDocument {
     title: text(course.title) ?? 'Untitled',
     ...openingOf(input),
     after: (change.after ?? []).flatMap((line) => text(line) ?? []),
+    needs: text(input.needs),
     guide: guideOf(input),
     film: filmOf(input),
     stages,

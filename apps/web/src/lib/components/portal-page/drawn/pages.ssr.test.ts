@@ -156,6 +156,86 @@ describe.each(Object.keys(PAGES))('%s', (name) => {
     });
   });
 
+  /**
+   * Where a creator's own words stand, for the maker: somebody presses them and
+   * types. It counts letters, so a marked element says that text and nothing
+   * else, and what is written twice is marked where it is read. A text that
+   * stands in several pieces has one mark on each, in order.
+   */
+  describe('marks each of the creator’s words where it stands', () => {
+    const letters = (words: string) => words.replace(/\s+/g, '');
+    it.each(STATES)('%s', (state) => {
+      const doc = portalDocumentOf(PORTALS[state]);
+      const { guide, forYou } = doc;
+      const words: [string, string | null | undefined][] = [
+        ['line', doc.line],
+        ['forYou', forYou?.say],
+        ['forYou', forYou?.more],
+        ...doc.after.map((line, i): [string, string] => [`after.${i}`, line]),
+        ['needs', doc.needs],
+        ['guide.name', guide?.name],
+        ['guide.role', guide?.role],
+        ['guide.words', guide?.words],
+        ...doc.voices.flatMap(({ text, by }, i): [string, string][] => [
+          [`voices.${i}.text`, text],
+          [`voices.${i}.by`, by],
+        ]),
+        ...doc.faq.flatMap(({ q, a }, i): [string, string][] => [
+          [`faq.${i}.question`, q],
+          [`faq.${i}.answer`, a],
+        ]),
+        ...doc.stages.flatMap((stage, i): [string, string | null][] => [
+          [`stages.${i}.name`, stage.name],
+          [`stages.${i}.gloss`, stage.gloss],
+          [`stages.${i}.about`, stage.about],
+        ]),
+      ];
+      const written = new Map<string, string>();
+      for (const [key, says] of words)
+        if (says) written.set(key, (written.get(key) ?? '') + letters(says));
+      const marked = page(PORTALS[state]).all('[data-word]');
+      const read = new Map<string, string>();
+      for (const el of marked) {
+        const key = el.getAttribute('data-word') ?? '';
+        read.set(key, (read.get(key) ?? '') + letters(el.textContent ?? ''));
+      }
+      expect(Object.fromEntries(read)).toEqual(Object.fromEntries(written));
+      expect(marked.filter((el) => el.closest('[aria-hidden="true"]'))).toEqual(
+        []
+      );
+    });
+  });
+
+  describe('what to have ready', () => {
+    const SAYS = /What you need|have ready|What do I need\?/i;
+    const needs = 'A quiet room, and a candle.';
+
+    it.each([
+      'full',
+      'closed',
+      'unread',
+      'paused',
+      'empty',
+    ] as const)('is said once, and what it is, whether or not there is a way in: %s', (state) => {
+      const says = page({ ...PORTALS[state], needs }).text();
+      expect(says.split(needs)).toHaveLength(2);
+      expect(says.match(new RegExp(SAYS, 'gi'))).toHaveLength(1);
+    });
+
+    it.each([
+      'closed',
+      'dear',
+      'empty',
+    ] as const)('leaves nothing behind when nobody wrote it: %s', (state) => {
+      const without = page(PORTALS[state]);
+      expect(without.text()).not.toMatch(SAYS);
+      const blank = page({ ...PORTALS[state], needs: '  ' });
+      expect(blank.document.body.innerHTML).toBe(
+        without.document.body.innerHTML
+      );
+    });
+  });
+
   describe('the price and the way in', () => {
     const ways = (input: SalesInput) => {
       const { document, all, read } = page(input);

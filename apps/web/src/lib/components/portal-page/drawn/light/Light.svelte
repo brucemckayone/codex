@@ -32,6 +32,7 @@
   import { hex } from '../colour';
   import Cover from '../Cover.svelte';
   import { keepDrawn } from '../keep-drawn.svelte';
+  import Leads from '../Leads.svelte';
   import { priceWidth, wordsOf } from '../letters';
   import Lines from '../Lines.svelte';
   import { type DrawnPageProps, OFFER_PARAM } from '../props';
@@ -101,9 +102,9 @@
   });
 </script>
 
-{#snippet large(text: string, room: Rooms, kind = '', own = true)}
+{#snippet large(word: string, text: string, room: Rooms, kind = '', own = true)}
   <p class={['big lit', kind]} data-own={own ? '' : undefined}>
-    <Lines set={linesOf(text, track, room)} last />
+    <Lines set={linesOf(text, track, room)} last {word} />
   </p>
 {/snippet}
 
@@ -111,14 +112,15 @@
 {#snippet said({ i, name, gloss }: DocStage, room: Rooms, kind = '')}
   {#if gloss}
     <h2 class="nm" id="n{i + 1}">
-      {#if n > 1}<span class="vh">Stage {i + 1} of {n}: </span>{/if}{name}
+      {#if n > 1}<span class="vh">Stage {i + 1} of {n}: </span>{/if}<span data-word="stages.{i}.name">{name}</span>
     </h2>
-    {@render large(gloss, room, kind)}
+    {@render large(`stages.${i}.gloss`, gloss, room, kind)}
   {:else}
     <h2 class={['big lit', kind]} id="n{i + 1}" data-own>
       {#if n > 1}<span class="vh">Stage {i + 1} of {n}: </span>{/if}<Lines
         set={linesOf(name, track, room)}
         last
+        word="stages.{i}.name"
       />
     </h2>
   {/if}
@@ -155,8 +157,8 @@
   {/if}
 {/snippet}
 
-{#snippet about(text: string | null)}
-  {#if text}<p class="about">{text}</p>{/if}
+{#snippet about(i: number, text: string | null)}
+  {#if text}<p class="about" data-word="stages.{i}.about">{text}</p>{/if}
 {/snippet}
 
 {#snippet pic(src: string | null)}
@@ -180,7 +182,7 @@
         <div class="in_">{@render said(stage, ROOMS.low)}</div>
       </div>
       <div class="in">
-        {@render about(stage.about)}
+        {@render about(stage.i, stage.about)}
         {@render practices(stage, true)}
       </div>
     {:else if kind === 'dawn'}
@@ -190,31 +192,35 @@
           {@render pic(stage.image)}
           <div class="beat" data-beat="0">{@render said(stage, ROOMS.dawn)}</div>
           {#if turn.dark}
-            <div class="beat dark" data-beat="1">{@render large(turn.dark, ROOMS.dark, '', false)}</div>
+            <div class="beat dark" data-beat="1">{@render large(`stages.${stage.i}.about`, turn.dark, ROOMS.dark, '', false)}</div>
           {/if}
         </div>
-        <div class="sky">{#if turn.sky}{@render large(turn.sky, ROOMS.sky, 'ink')}{/if}</div>
+        <div class="sky">{#if turn.sky}{@render large(`stages.${stage.i}.about`, turn.sky, ROOMS.sky, 'ink')}{/if}</div>
       </div>
       <div class="in">
-        {@render about(turn.rest)}
+        {@render about(stage.i, turn.rest)}
         {@render practices(stage)}
       </div>
     {:else if kind === 'first'}
       {@render pic(stage.image)}
       <div class="near">{@render said(stage, ROOMS.first, 'ink')}</div>
       <div class="in">
-        {@render about(stage.about)}
+        {@render about(stage.i, stage.about)}
         {@render practices(stage)}
       </div>
     {:else}
       {@render pic(stage.image)}
       <div class="in">
         {@render said(stage, midRoom(t))}
-        {@render about(stage.about)}
+        {@render about(stage.i, stage.about)}
       </div>
       {@render practices(stage)}
     {/if}
   </section>
+{/snippet}
+
+{#snippet needed()}
+  {#if doc.needs}<p class="needs">Have ready: <span data-word="needs">{doc.needs}</span></p>{/if}
 {/snippet}
 
 {#snippet go()}
@@ -254,7 +260,7 @@
     </nav>
     <div class="head">
       <h1 id="title" class="big lit ink" data-own><Lines set={linesOf(doc.title, track, ROOMS.open)} last /></h1>
-      {#if doc.line}<p class="line">{doc.line}</p>{/if}
+      {#if doc.line}<p class="line" data-word="line">{doc.line}</p>{/if}
       {#if doc.guide}<p class="led">Led by {doc.guide.name}</p>{/if}
     </div>
     <div class="act">
@@ -273,17 +279,23 @@
     </div>
   </section>
 
-  {#if doc.forYou}
+  {#if doc.forYou || (doc.needs && !n)}
     <section id="why" class="why" data-part="why" aria-label="Who it is for" tabindex="-1">
-      {@render large(doc.forYou.say, ROOMS.why, 'ink')}
-      {#if doc.forYou.more}<p class="more-of">{doc.forYou.more}</p>{/if}
+      {#if doc.forYou}
+        {@render large('forYou', doc.forYou.say, ROOMS.why, 'ink')}
+        {#if doc.forYou.more}<p class="more-of" data-word="forYou">{doc.forYou.more}</p>{/if}
+      {/if}
+      {#if !n}{@render needed()}{/if}
     </section>
   {/if}
 
   {#if n}
     <!-- The whole way at once: the day, the dark, the morning. The deepest stage stands in the dark, and the light's two edges pass between the rows. -->
     <section id="whole" class="plan" data-part="whole" aria-labelledby="wt" tabindex="-1">
-      <h2 id="wt" class="num">{total}.</h2>
+      <div class="tell">
+        <h2 id="wt" class="num">{total}.</h2>
+        {@render needed()}
+      </div>
       <ol style:--rows={n}>
         {#each doc.stages as stage, i (i)}
           {@const says = wordsOf(stage.gloss ?? stage.name)}
@@ -322,7 +334,7 @@
   {#if doc.after.length}
     <section id="after" class="came" data-part="after" aria-label="What will be different" tabindex="-1">
       {#each doc.after as line, i (i)}
-        <p class="big lit all" data-own={i ? undefined : 'all'}><Lines set={linesOf(line, track, i ? ROOMS.next : ROOMS.came)} /></p>
+        <p class="big lit all" data-own={i ? undefined : 'all'}><Lines set={linesOf(line, track, i ? ROOMS.next : ROOMS.came)} word="after.{i}" /></p>
       {/each}
     </section>
   {/if}
@@ -424,8 +436,8 @@
       >
         {#each doc.voices as voice, i (i)}
           <figure>
-            <blockquote>{voice.text}</blockquote>
-            {#if voice.by}<figcaption>{voice.by}</figcaption>{/if}
+            <blockquote data-word="voices.{i}.text">{voice.text}</blockquote>
+            {#if voice.by}<figcaption data-word="voices.{i}.by">{voice.by}</figcaption>{/if}
           </figure>
         {/each}
       </section>
@@ -437,8 +449,8 @@
         <div>
           {#each doc.faq as asked, i (i)}
             <details open={!i}>
-              <summary><span>{asked.q}</span></summary>
-              <p>{asked.a}</p>
+              <summary><span data-word="faq.{i}.question">{asked.q}</span></summary>
+              <p data-word="faq.{i}.answer">{asked.a}</p>
             </details>
           {/each}
         </div>
@@ -488,10 +500,10 @@
         <img class="pic" src={guideImage} alt={doc.guide.name} data-src={guideImage} crossorigin="anonymous" />
       {/if}
       <div class="in">
-        {#if doc.guide.words}<blockquote>{@render large(doc.guide.words, ROOMS.guide)}</blockquote>{/if}
+        {#if doc.guide.words}<blockquote>{@render large('guide.words', doc.guide.words, ROOMS.guide)}</blockquote>{/if}
         <p class="by">
-          <b>{doc.guide.name}</b>
-          <span>{doc.guide.role ? `${doc.guide.role}. ` : ''}Leads you through.</span>
+          <b data-word="guide.name">{doc.guide.name}</b>
+          <span><Leads role={doc.guide.role} /></span>
         </p>
       </div>
     </section>

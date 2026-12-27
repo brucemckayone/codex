@@ -14,6 +14,7 @@
   @prop {'h1' | 'h2' | 'p'} [tag] - The element that is read out
   @prop {boolean} [sentence] - A sentence, not a name: it breaks where it breathes
   @prop {boolean} [alone] - A short name may stand on one row
+  @prop {string} [word] - Which of the creator's own words these are, for the maker
 -->
 <script lang="ts">
   import { hangs, letterWidth } from '../letters';
@@ -25,10 +26,11 @@
     tag?: 'h1' | 'h2' | 'p';
     sentence?: boolean;
     alone?: boolean;
+    word?: string;
     track: number;
   }
 
-  const { id, text, tag = 'h2', sentence = false, alone = false, track }: Props = $props();
+  const { id, text, tag = 'h2', sentence = false, alone = false, word, track }: Props = $props();
 
   const rows = $derived(sentence ? sentenceRows(text) : nameRows(text, alone));
   const fit = $derived(fitOf(rows, (words) => letterWidth(words, track)));
@@ -49,6 +51,6 @@
   style:--em-p={fit.phone.toFixed(3)}
   style:--r={rows.length}
 >
-  <svelte:element this={tag} class="o" {id}>{@render inRows()}</svelte:element>
+  <svelte:element this={tag} class="o" {id} data-word={word}>{@render inRows()}</svelte:element>
   <div class="i" aria-hidden="true">{@render inRows()}</div>
 </div>

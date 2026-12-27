@@ -17,12 +17,12 @@ interface Copy {
 
 const SVG = 'http://www.w3.org/2000/svg';
 
-/** For the eye only: nothing in it can be pressed, or is called what the real one is. */
+/** For the eye only: nothing in it can be pressed, or is called or marked what the real one is. */
 function forTheEye(node: Node): Node {
   const copy = node.cloneNode(true);
   if (!(copy instanceof HTMLElement)) return copy;
   for (const el of [copy, ...copy.querySelectorAll<HTMLElement>('*')])
-    el.removeAttribute('id');
+    for (const name of ['id', 'data-word']) el.removeAttribute(name);
   if (!copy.matches('button, a')) return copy;
   const words = document.createElement('span');
   words.className = copy.className;

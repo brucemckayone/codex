@@ -34,6 +34,7 @@
   import Cover from '../Cover.svelte';
   import { keepDrawn } from '../keep-drawn.svelte';
   import { letterWidth } from '../letters';
+  import Leads from '../Leads.svelte';
   import { type DrawnPageProps, OFFER_PARAM } from '../props';
   import BigWords from './BigWords.svelte';
   import { hex } from '../colour';
@@ -127,17 +128,18 @@
     <div class="head">
       {#if stage.gloss}
         <h2 class="name" id="n{n}">
-          {#if wall === 'beside'}<TwoInk text={stage.name} />{:else}{stage.name}{/if}
+          {#if wall === 'beside'}<TwoInk text={stage.name} word="stages.{stage.i}.name" />
+          {:else}<span data-word="stages.{stage.i}.name">{stage.name}</span>{/if}
         </h2>
-        <BigWords id="g{n}" tag="p" sentence text={stage.gloss} {track} />
+        <BigWords id="g{n}" tag="p" sentence text={stage.gloss} word="stages.{stage.i}.gloss" {track} />
       {:else}
-        <BigWords id="n{n}" alone text={stage.name} {track} />
+        <BigWords id="n{n}" alone text={stage.name} word="stages.{stage.i}.name" {track} />
       {/if}
       {#if wall === 'shut'}
         <button class="press rest" type="button" data-rest data-hand>Rest your hand here</button>
       {/if}
       <div class="about">
-        {#if stage.about}<p>{stage.about}</p>{/if}
+        {#if stage.about}<p data-word="stages.{stage.i}.about">{stage.about}</p>{/if}
         <p class="sum num">
           {#if doc.stages.length > 1}The {ordinal(stage.i)} of {plural(doc.stages.length, 'stage')}.{/if}
           {holds(stage)}.
@@ -152,6 +154,10 @@
       </details>
     {/if}
   </section>
+{/snippet}
+
+{#snippet needed()}
+  {#if doc.needs}<p class="needs"><b>Have ready.</b> <span data-word="needs">{doc.needs}</span></p>{/if}
 {/snippet}
 
 {#snippet lifting()}<i class="open" data-open="lifting"></i>{/snippet}
@@ -180,7 +186,7 @@
     </nav>
     <BigWords id="title" tag="h1" text={doc.title} {track} />
     <div class="under">
-      {#if doc.line}<p class="line"><TwoInk text={doc.line} /></p>{:else}<span></span>{/if}
+      {#if doc.line}<p class="line"><TwoInk text={doc.line} word="line" /></p>{:else}<span></span>{/if}
       <div class="door">
         {#if act}<a class="press go" href="#ways">{act.label}</a>
         {:else if stands}<p><TwoInk text={stands.head} /></p>{/if}
@@ -203,10 +209,13 @@
     </div>
   </section>
 
-  {#if doc.forYou}
+  {#if doc.forYou || (doc.needs && !doc.stages.length)}
     <section id="why" class="why" data-part="why" aria-label="Who it is for" tabindex="-1">
-      <p class="for" class:much={doc.forYou.say.length > 130}>{doc.forYou.say}</p>
-      {#if doc.forYou.more}<p class="more-of">{doc.forYou.more}</p>{/if}
+      {#if doc.forYou}
+        <p class="for" class:much={doc.forYou.say.length > 130} data-word="forYou">{doc.forYou.say}</p>
+        {#if doc.forYou.more}<p class="more-of" data-word="forYou">{doc.forYou.more}</p>{/if}
+      {/if}
+      {#if !doc.stages.length}{@render needed()}{/if}
     </section>
   {/if}
 
@@ -224,7 +233,10 @@
           </li>
         {/each}
       </ol>
-      <div class="foot"><p class="pace">{PACE}</p></div>
+      <div class="foot">
+        <p class="pace">{PACE}</p>
+        {@render needed()}
+      </div>
     </section>
   {/if}
 
@@ -243,10 +255,10 @@
           <!-- What is painted behind the wall, for a screen reader, and for everybody until it is painted. -->
           <img class="portrait" src={guideImage} alt={doc.guide.name} crossorigin="anonymous" />
         {/if}
-        {#if doc.guide.words}<blockquote><p>{doc.guide.words}</p></blockquote>{:else}<span></span>{/if}
+        {#if doc.guide.words}<blockquote><p data-word="guide.words">{doc.guide.words}</p></blockquote>{:else}<span></span>{/if}
         <div class="by">
-          <h2 id="gn">{doc.guide.name}</h2>
-          <p>{doc.guide.role ? `${doc.guide.role}. ` : ''}Leads you through.</p>
+          <h2 id="gn" data-word="guide.name">{doc.guide.name}</h2>
+          <p><Leads role={doc.guide.role} /></p>
         </div>
       </section>
     {/if}
@@ -256,7 +268,7 @@
     <section id="after" class="after" data-part="after" aria-label="What will be different" tabindex="-1">
       {#if late === 'after'}{@render lifting()}{/if}
       <ul class:much={doc.after.join('').length > 170}>
-        {#each doc.after as line, i (i)}<li>{line}</li>{/each}
+        {#each doc.after as line, i (i)}<li data-word="after.{i}">{line}</li>{/each}
       </ul>
     </section>
   {/if}
@@ -349,8 +361,8 @@
     <section id="voices" class="voices" data-part="voices" aria-label="What people said" tabindex="-1">
       {#each doc.voices as voice, i (i)}
         <figure>
-          <blockquote>{voice.text}</blockquote>
-          {#if voice.by}<figcaption>{voice.by}</figcaption>{/if}
+          <blockquote data-word="voices.{i}.text">{voice.text}</blockquote>
+          {#if voice.by}<figcaption data-word="voices.{i}.by">{voice.by}</figcaption>{/if}
         </figure>
       {/each}
     </section>
@@ -361,8 +373,8 @@
       <h2 id="ft">Questions</h2>
       {#each doc.faq as asked, i (i)}
         <div>
-          <h3>{asked.q}</h3>
-          <p>{asked.a}</p>
+          <h3 data-word="faq.{i}.question">{asked.q}</h3>
+          <p data-word="faq.{i}.answer">{asked.a}</p>
         </div>
       {/each}
     </section>

@@ -418,6 +418,12 @@
     color: var(--soft);
     max-width: min(100%, 37vw);
   }
+  .foot p + p {
+    margin-top: 0.4em;
+  }
+  .needs b {
+    font-weight: 600;
+  }
   /* The stages. */
   .name {
     font-size: clamp(1.25rem, 1.95vw, 1.8125rem);
