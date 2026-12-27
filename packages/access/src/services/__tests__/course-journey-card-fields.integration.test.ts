@@ -30,6 +30,7 @@ import {
   contentCategories,
   courseEnrollments,
   courseStages,
+  courseSubscriptionPlans,
   courses,
   courseTierAccess,
   landingPages,
@@ -300,6 +301,30 @@ describe('CourseJourneyService portal card fields (Codex-4mxee.3.4)', () => {
   });
 
   describe('the public card', () => {
+    it('says what its own plan costs, by the month, while that is on sale', async () => {
+      const price = async () =>
+        (await svc.listPublishedJourneys(orgId)).find(
+          (it) => it.courseId === courseId
+        )?.planPrice;
+      expect(await price()).toBeNull();
+      const its = eq(courseSubscriptionPlans.courseId, courseId);
+      await db
+        .insert(courseSubscriptionPlans)
+        .values({ courseId, priceMonthly: 1500, priceAnnual: 15000 });
+      expect(await price()).toEqual({ pence: 1500, every: 'month' });
+      await db
+        .update(courseSubscriptionPlans)
+        .set({ isActive: false })
+        .where(its);
+      expect(await price()).toBeNull();
+      await db
+        .update(courseSubscriptionPlans)
+        .set({ isActive: true, deletedAt: new Date() })
+        .where(its);
+      expect(await price()).toBeNull();
+      await db.delete(courseSubscriptionPlans).where(its);
+    });
+
     it('names the live tiers that include it, by tier order', async () => {
       const cards = await svc.listPublishedJourneys(orgId);
       const card = cards.find((c) => c.pageId === pageId);

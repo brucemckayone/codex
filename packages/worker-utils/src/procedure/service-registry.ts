@@ -75,6 +75,7 @@ import {
   CoursePlanBillingService,
   CourseSubscriptionService,
   MembershipBillingService,
+  PortalPlanPrices,
   PRICE_NOTICE_TIMEOUT_MS,
   SubscriptionService,
   TierService,
@@ -1387,10 +1388,17 @@ export async function createServiceRegistry(
               least: fees.minPlatformFeeCents,
             };
           },
-          // Nobody sets a monthly or a yearly price from the maker yet: that
-          // writes at the payment provider. A publish that would is refused.
-          plans: null,
-          plansReady: false,
+          // Made at Stripe, so only where its key is: ecom-api, whose route
+          // publishes. Without one a publish that would set one is refused.
+          plans: env.STRIPE_SECRET_KEY
+            ? new PortalPlanPrices({
+                db: getSharedDb(),
+                stripe: getLazyStripeClient(),
+                environment: getEnvironment(),
+              })
+            : null,
+          // Said where the maker is opened, and content-api never has the key.
+          plansReady: true,
           offers: courseOffers(),
         });
       }

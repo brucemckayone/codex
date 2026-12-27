@@ -1,9 +1,8 @@
 /**
- * PUT /studio/courses/:courseId/tier-access (Codex-4mxee.3.4): a portal card
- * names the memberships that include it (`includedInTierIds`), and
- * content-api caches the org's cards under its portals version. So this
- * write, the studio's portal-access write, bumps that version, as
- * content-api's portal writes do.
+ * What the studio writes that a portal card names: the memberships that include
+ * it (`includedInTierIds`, Codex-4mxee.3.4) and what its own plan costs
+ * (`planPrice`). content-api caches the org's cards under its portals version,
+ * so each of these writes bumps it, as content-api's portal writes do.
  *
  * Through the REAL `procedure()` resolver, as
  * course-plan-price-changes-routes.test.ts: a middleware injects the session
@@ -33,7 +32,17 @@ vi.mock('@codex/access', async (importOriginal) => {
   };
 });
 
-// Import AFTER the mock so the real service registry resolves the mocked class.
+const planSpies = { upsertPlan: vi.fn(), deactivatePlan: vi.fn() };
+vi.mock('@codex/subscription', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@codex/subscription')>();
+  return {
+    ...actual,
+    CourseSubscriptionService: vi.fn(() => planSpies),
+  };
+});
+
+// Import AFTER the mocks so the real service registry resolves the mocked
+// classes.
 import courseMonetisation from '../course-monetisation';
 
 const OWNER = {
@@ -54,7 +63,7 @@ function cacheKv() {
   return kv;
 }
 
-async function put(path: string, body: unknown) {
+async function send(method: 'PUT' | 'DELETE', path: string, body?: unknown) {
   const app = new Hono<{ Variables: Record<string, unknown> }>();
   app.use('*', async (c, next) => {
     c.set('user', OWNER);
@@ -65,9 +74,9 @@ async function put(path: string, body: unknown) {
   const ec = createExecutionContext();
   const res = await app.fetch(
     new Request(`http://ecom-api.test${path}`, {
-      method: 'PUT',
+      method,
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(body),
+      ...(body ? { body: JSON.stringify(body) } : {}),
     }),
     env,
     ec
@@ -75,6 +84,8 @@ async function put(path: string, body: unknown) {
   await waitOnExecutionContext(ec);
   return res;
 }
+
+const put = (path: string, body: unknown) => send('PUT', path, body);
 
 const PATH = `/studio/courses/${COURSE}/tier-access?organizationId=${ORG}`;
 
@@ -115,6 +126,33 @@ describe('PUT /studio/courses/:courseId/tier-access', () => {
     const res = await put(PATH, { tierIds: [] });
 
     expect(res.status).toBe(500);
+    expect(await cacheKv().get(PORTALS_VERSION_KEY)).not.toBeNull();
+  });
+});
+
+describe('a portal’s own monthly and yearly price', () => {
+  const PLAN = `/studio/courses/${COURSE}/subscription-plan?organizationId=${ORG}`;
+  const writes = [
+    [
+      'set',
+      planSpies.upsertPlan,
+      () => put(PLAN, { priceMonthly: 1500, priceAnnual: 15000 }),
+    ],
+    ['taken away', planSpies.deactivatePlan, () => send('DELETE', PLAN)],
+  ] as const;
+
+  it.each(writes)('%s: the cards are read again', async (_, write, asked) => {
+    write.mockResolvedValue({ id: 'plan' });
+    expect((await asked()).status).toBe(200);
+    expect(write).toHaveBeenCalledOnce();
+    expect(await cacheKv().get(PORTALS_VERSION_KEY)).not.toBeNull();
+  });
+
+  it.each(
+    writes
+  )('%s, and it fails: read again all the same', async (_, write, asked) => {
+    write.mockRejectedValueOnce(new Error('read-back failed'));
+    expect((await asked()).status).toBe(500);
     expect(await cacheKv().get(PORTALS_VERSION_KEY)).not.toBeNull();
   });
 });

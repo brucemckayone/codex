@@ -63,11 +63,30 @@ import {
 import {
   bumpOrgJourneysVersion,
   PaginatedResult,
+  type ProcedureContext,
   procedure,
 } from '@codex/worker-utils';
 import { Hono } from 'hono';
 
 const courseMonetisation = new Hono<HonoEnv>();
+
+/**
+ * A portal card names the tiers that include it (`includedInTierIds`,
+ * Codex-4mxee.3.4) and what its own plan costs (`planPrice`), and content-api
+ * caches the org's cards under its portals version. So each write here bumps it,
+ * as content-api's portal writes do. On settle, not on success: a write can
+ * commit and still report failure (Codex-kk9nv.16). The bump never throws, so it
+ * cannot replace the write's own error.
+ */
+const bumpCards = ({
+  env,
+  executionCtx,
+  organizationId,
+  obs,
+}: Pick<
+  ProcedureContext<{ auth: 'required'; requireOrgManagement: true }>,
+  'env' | 'executionCtx' | 'organizationId' | 'obs'
+>) => bumpOrgJourneysVersion(env, executionCtx, organizationId, obs);
 
 /**
  * PUT /studio/courses/:courseId/subscription-plan?organizationId=
@@ -105,12 +124,14 @@ courseMonetisation.put(
     handler: async (ctx) => {
       // A re-price records who is due in the save's transaction, with the
       // owner who saved it (Codex-2hxff.86); ecom-api's hourly step moves them.
-      return ctx.services.courseSubscription.upsertPlan(
-        ctx.organizationId,
-        ctx.input.params.courseId,
-        ctx.input.body,
-        ctx.user.id
-      );
+      return ctx.services.courseSubscription
+        .upsertPlan(
+          ctx.organizationId,
+          ctx.input.params.courseId,
+          ctx.input.body,
+          ctx.user.id
+        )
+        .finally(() => bumpCards(ctx));
     },
   })
 );
@@ -180,10 +201,9 @@ courseMonetisation.delete(
       query: courseMonetisationOrgQuerySchema,
     },
     handler: async (ctx): Promise<null> => {
-      await ctx.services.courseSubscription.deactivatePlan(
-        ctx.organizationId,
-        ctx.input.params.courseId
-      );
+      await ctx.services.courseSubscription
+        .deactivatePlan(ctx.organizationId, ctx.input.params.courseId)
+        .finally(() => bumpCards(ctx));
       return null;
     },
   })
@@ -215,26 +235,13 @@ courseMonetisation.put(
       body: setCourseTierAccessSchema,
     },
     handler: async (ctx): Promise<null> => {
-      // A portal card names the tiers that include it (`includedInTierIds`,
-      // Codex-4mxee.3.4), and content-api caches the org's cards under its
-      // portals version, so this write bumps it, as content-api's portal
-      // writes do. On settle, not on success: a write can commit and still
-      // report failure (Codex-kk9nv.16). The bump never throws, so it cannot
-      // replace the write's own error.
       await ctx.services.courseAccess
         .setTierAccess(
           ctx.organizationId,
           ctx.input.params.courseId,
           ctx.input.body.tierIds
         )
-        .finally(() =>
-          bumpOrgJourneysVersion(
-            ctx.env,
-            ctx.executionCtx,
-            ctx.organizationId,
-            ctx.obs
-          )
-        );
+        .finally(() => bumpCards(ctx));
       return null;
     },
   })
