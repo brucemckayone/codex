@@ -171,8 +171,12 @@ import {
 } from './portal-addresses';
 import { settleFinishedPortals, unfinishPortals } from './portal-finished';
 import { ACCESS_FLAG_COLUMNS, gatePieces } from './portal-gates';
-import { draftStaysWithItsPage } from './portal-maker/drafts';
-import { visitorPortalOf } from './portal-maker/visitor';
+import {
+  builderUploads,
+  builderWrites,
+  draftStaysWithItsPage,
+} from './portal-maker/drafts';
+import { guideIsOff, visitorPortalOf } from './portal-maker/visitor';
 import { onThePath, pageAnswers, portalsOffering } from './portal-path';
 import {
   type PortalPictureTarget,
@@ -1292,6 +1296,7 @@ export class CourseJourneyService extends BaseService {
           // The portrait ref lives INSIDE the `guide` jsonb bag, not in a column
           // of its own — `updateJourneySellMedia` read-then-merges it there.
           guide: courses.guide,
+          guideIsOff: guideIsOff(),
         })
         .from(courses)
         .where(
@@ -1304,6 +1309,12 @@ export class CourseJourneyService extends BaseService {
         .limit(1);
 
       if (!courseRow) return null;
+      if (courseRow.guideIsOff) {
+        courseRow.guide = null;
+        courseRow.guidePictureKey = null;
+        courseRow.guideVideoMediaId = null;
+        courseRow.signatureImageKey = null;
+      }
 
       const guidePortraitMediaId = courseRow.guide?.portraitMediaId ?? null;
 
@@ -2778,7 +2789,10 @@ export class CourseJourneyService extends BaseService {
   ): Promise<void> {
     try {
       const [existing] = await this.db
-        .select({ id: landingPages.id })
+        .select({
+          subjectType: landingPages.subjectType,
+          subjectId: landingPages.subjectId,
+        })
         .from(landingPages)
         .where(
           and(
@@ -2792,6 +2806,8 @@ export class CourseJourneyService extends BaseService {
       if (!existing) {
         throw new NotFoundError('Journey page not found');
       }
+      if (existing.subjectType === 'course' && existing.subjectId)
+        await builderUploads(this.db, organizationId, existing.subjectId);
     } catch (error) {
       this.handleError(error, 'assertJourneyPageInOrg');
     }
@@ -2911,6 +2927,9 @@ export class CourseJourneyService extends BaseService {
         if (!existing) {
           throw new NotFoundError('Journey page not found');
         }
+        const subjectCourseId =
+          existing.subjectType === 'course' ? existing.subjectId : null;
+        await builderWrites(tx, organizationId, subjectCourseId);
         if (
           record.revision !== undefined &&
           (await pageRevision(existing)) !== record.revision
@@ -2933,9 +2952,6 @@ export class CourseJourneyService extends BaseService {
                 design: existing.design ?? null,
                 archivedAt: new Date().toISOString(),
               };
-
-        const subjectCourseId =
-          existing.subjectType === 'course' ? existing.subjectId : null;
 
         // A slug change must respect the org-unique slug-space → 409, not a raw
         // constraint error. That space spans BOTH tables (`createJourney`
@@ -3492,7 +3508,8 @@ export class CourseJourneyService extends BaseService {
               isNull(landingPages.deletedAt)
             )
           )
-          .limit(1);
+          .limit(1)
+          .for('update');
 
         if (!existing) {
           throw new NotFoundError('Journey page not found');
@@ -3500,6 +3517,11 @@ export class CourseJourneyService extends BaseService {
 
         const isCoursePage =
           existing.subjectType === 'course' && existing.subjectId !== null;
+        await builderWrites(
+          tx,
+          organizationId,
+          isCoursePage ? existing.subjectId : null
+        );
 
         // A plain landing page has no course to sell, so a one-off purchase has
         // nowhere authoritative to live. Fail loudly rather than persist a toggle
@@ -3626,25 +3648,28 @@ export class CourseJourneyService extends BaseService {
     featured: boolean
   ): Promise<void> {
     try {
-      const updated = await this.db
-        .update(landingPages)
-        .set({ featured })
-        .where(
-          and(
-            eq(landingPages.id, pageId),
-            eq(landingPages.organizationId, organizationId),
-            isNull(landingPages.deletedAt)
+      await this.txDb.transaction(async (tx) => {
+        const [updated] = await tx
+          .update(landingPages)
+          .set({ featured })
+          .where(
+            and(
+              eq(landingPages.id, pageId),
+              eq(landingPages.organizationId, organizationId),
+              isNull(landingPages.deletedAt)
+            )
           )
-        )
-        // Bare `.returning()` — `BaseService.db`'s HTTP-client type does not
-        // expose the projected overload (only the tx client does), exactly as
-        // `setCourseCoverImageKey` documents. The ROW COUNT is what this guard
-        // needs, and a bare returning still carries it.
-        .returning();
-
-      if (updated.length === 0) {
-        throw new NotFoundError('Journey page not found');
-      }
+          .returning({
+            subjectType: landingPages.subjectType,
+            subjectId: landingPages.subjectId,
+          });
+        if (!updated) throw new NotFoundError('Journey page not found');
+        await builderWrites(
+          tx,
+          organizationId,
+          updated.subjectType === 'course' ? updated.subjectId : null
+        );
+      });
     } catch (error) {
       this.handleError(error, 'setJourneyFeatured');
     }
@@ -3740,6 +3765,11 @@ export class CourseJourneyService extends BaseService {
         if (!source) {
           throw new NotFoundError('Journey page not found');
         }
+        await builderWrites(
+          tx,
+          organizationId,
+          source.subjectType === 'course' ? source.subjectId : null
+        );
 
         // `varchar(500)`, and the save schema caps `title` at 500 too — so the
         // suffix is applied and then bounded, rather than allowed to make a
@@ -3851,6 +3881,10 @@ export class CourseJourneyService extends BaseService {
           throw new NotFoundError('Journey page not found');
         }
 
+        const courseId =
+          existing.subjectType === 'course' ? existing.subjectId : null;
+        await builderWrites(tx, organizationId, courseId);
+
         if (existing.status === CONTENT_STATUS.PUBLISHED) {
           throw new ConflictError(
             'Unpublish this portal before deleting it — while it is published its course stays live everywhere else'
@@ -3867,13 +3901,8 @@ export class CourseJourneyService extends BaseService {
                 eq(landingPages.organizationId, organizationId)
               )
             );
-        await (existing.subjectType === 'course' && existing.subjectId
-          ? draftStaysWithItsPage(
-              tx,
-              organizationId,
-              existing.subjectId,
-              remove
-            )
+        await (courseId
+          ? draftStaysWithItsPage(tx, organizationId, courseId, remove)
           : remove());
       });
     } catch (error) {
@@ -4065,6 +4094,7 @@ export class CourseJourneyService extends BaseService {
       );
 
       return await this.txDb.transaction(async (tx) => {
+        await builderWrites(tx, organizationId, courseId);
         const [existing] = await tx
           .select({
             guide: courses.guide,
@@ -4348,12 +4378,13 @@ export class CourseJourneyService extends BaseService {
     }
   }
 
-  /** The course's cover and its drawings' word, with the row held for a write. */
+  /** The course's cover and its drawings' word, held for the builder's write. */
   private async lockCourseCover(
     tx: Parameters<Parameters<typeof this.txDb.transaction>[0]>[0],
     organizationId: string,
     courseId: string
   ): Promise<{ coverImageKey: string | null; coverEngraving: string | null }> {
+    await builderWrites(tx, organizationId, courseId);
     const [row] = await tx
       .select({
         coverImageKey: courses.coverImageKey,
@@ -4403,26 +4434,22 @@ export class CourseJourneyService extends BaseService {
         pageId
       );
 
-      const updated = await this.db
-        .update(courses)
-        .set({ heroImageKey })
-        .where(
-          and(
-            eq(courses.id, courseId),
-            eq(courses.organizationId, organizationId),
-            isNull(courses.deletedAt)
+      return await this.txDb.transaction(async (tx) => {
+        await builderWrites(tx, organizationId, courseId);
+        const [row] = await tx
+          .update(courses)
+          .set({ heroImageKey })
+          .where(
+            and(
+              eq(courses.id, courseId),
+              eq(courses.organizationId, organizationId),
+              isNull(courses.deletedAt)
+            )
           )
-        )
-        // Bare `.returning()` — `BaseService.db`'s HTTP-client type does not
-        // expose the projected overload (only the tx client does), exactly as
-        // `setCourseCoverImageKey` documents.
-        .returning();
-
-      const [row] = updated;
-      if (!row) {
-        throw new NotFoundError('Journey course not found');
-      }
-      return { courseId, heroImageKey: row.heroImageKey };
+          .returning({ heroImageKey: courses.heroImageKey });
+        if (!row) throw new NotFoundError('Journey course not found');
+        return { courseId, heroImageKey: row.heroImageKey };
+      });
     } catch (error) {
       this.handleError(error, 'setCourseHeroImageKey');
     }
@@ -4459,26 +4486,22 @@ export class CourseJourneyService extends BaseService {
         pageId
       );
 
-      const updated = await this.db
-        .update(courses)
-        .set({ signatureImageKey })
-        .where(
-          and(
-            eq(courses.id, courseId),
-            eq(courses.organizationId, organizationId),
-            isNull(courses.deletedAt)
+      return await this.txDb.transaction(async (tx) => {
+        await builderWrites(tx, organizationId, courseId);
+        const [row] = await tx
+          .update(courses)
+          .set({ signatureImageKey })
+          .where(
+            and(
+              eq(courses.id, courseId),
+              eq(courses.organizationId, organizationId),
+              isNull(courses.deletedAt)
+            )
           )
-        )
-        // Bare `.returning()` — `BaseService.db`'s HTTP-client type does not
-        // expose the projected overload (only the tx client does), exactly as
-        // `setCourseCoverImageKey` documents.
-        .returning();
-
-      const [row] = updated;
-      if (!row) {
-        throw new NotFoundError('Journey course not found');
-      }
-      return { courseId, signatureImageKey: row.signatureImageKey };
+          .returning({ signatureImageKey: courses.signatureImageKey });
+        if (!row) throw new NotFoundError('Journey course not found');
+        return { courseId, signatureImageKey: row.signatureImageKey };
+      });
     } catch (error) {
       this.handleError(error, 'setCourseSignatureImageKey');
     }
@@ -4622,6 +4645,7 @@ export class CourseJourneyService extends BaseService {
         organizationId,
         pageId
       );
+      await builderUploads(this.db, organizationId, courseId);
       return await readPortalPicture(this.db, {
         organizationId,
         courseId,
@@ -4651,9 +4675,14 @@ export class CourseJourneyService extends BaseService {
         organizationId,
         pageId
       );
-      return await this.txDb.transaction((tx) =>
-        writePortalPicture(tx, { organizationId, courseId, target }, key)
-      );
+      return await this.txDb.transaction(async (tx) => {
+        await builderWrites(tx, organizationId, courseId);
+        return writePortalPicture(
+          tx,
+          { organizationId, courseId, target },
+          key
+        );
+      });
     } catch (error) {
       this.handleError(error, 'setPortalPicture');
     }
@@ -4722,6 +4751,7 @@ export class CourseJourneyService extends BaseService {
         organizationId,
         pageId
       );
+      await builderUploads(this.db, organizationId, courseId);
       const [row] = await this.db
         .select({
           coverImageKey: courses.coverImageKey,
@@ -4840,6 +4870,7 @@ export class CourseJourneyService extends BaseService {
       }
 
       const dropped = await this.txDb.transaction(async (tx) => {
+        await builderWrites(tx, organizationId, courseId);
         const existing = await tx
           .select({ id: courseStages.id, mediaId: courseStages.mediaId })
           .from(courseStages)

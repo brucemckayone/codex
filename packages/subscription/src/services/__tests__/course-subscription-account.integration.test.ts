@@ -29,6 +29,7 @@ import {
   createTestMoneyDeps,
   createUniqueSlug,
   type Database,
+  meanwhile,
   seedTestUsers,
   setupTestDatabase,
   takeFirst,
@@ -821,6 +822,67 @@ describe('course subscriptions on the account page (Codex-2hxff.52)', () => {
       expect(result?.email).toBeUndefined();
       expect(result?.userId).toBe(me);
     });
+
+    it('ended while its creator has it off sale: told, and led to the space, not to a page that sells nothing', async () => {
+      const me = await subscriber();
+      const target = await course('Resting Course');
+      const sub = stripeSub(me, target);
+      await created(sub);
+      await db
+        .update(schema.courses)
+        .set({ status: 'draft', saleEndedAt: new Date() })
+        .where(eq(schema.courses.id, target.course.id));
+
+      const result = await service.handleCourseSubscriptionDeleted({
+        ...sub,
+        status: 'canceled',
+      } as Stripe.Subscription);
+
+      expect(result?.email).toMatchObject({
+        templateName: 'subscription-cancelled',
+        data: { planName: 'Resting Course' },
+      });
+      const { resubscribeUrl } = result?.email?.data as {
+        resubscribeUrl: string;
+      };
+      expect(resubscribeUrl).toContain(orgSlug);
+      expect(resubscribeUrl).not.toContain('/journeys/');
+    });
+  });
+
+  // ─── A checkout and a delete at once ────────────────────────────────────
+
+  it('nobody is sent to pay for a portal that was deleted while the checkout began', async () => {
+    const me = await subscriber();
+    const target = await course('Deleted Just Then');
+    const urls = {
+      successUrl: 'https://shop.test/yes',
+      cancelUrl: 'https://shop.test/no',
+    };
+    const checkout = () =>
+      service.createCheckoutSession(me, {
+        courseId: target.course.id,
+        billingInterval: 'month',
+        ...urls,
+      });
+    const came = await meanwhile(
+      db,
+      // As a delete does it: the row held, nobody at the checkout, then gone.
+      (tx) =>
+        tx
+          .select({ id: schema.courses.id })
+          .from(schema.courses)
+          .where(eq(schema.courses.id, target.course.id))
+          .for('update'),
+      checkout,
+      (tx) =>
+        tx
+          .update(schema.courses)
+          .set({ deletedAt: new Date(), status: 'draft' })
+          .where(eq(schema.courses.id, target.course.id))
+    );
+    expect(came).toBeInstanceOf(NotFoundError);
+    expect(stripe.checkout.sessions.create).not.toHaveBeenCalled();
   });
 
   // ─── invoice.payment_failed (C4, Q5) ────────────────────────────────────

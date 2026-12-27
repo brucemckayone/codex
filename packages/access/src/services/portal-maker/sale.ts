@@ -2,6 +2,7 @@
  * A portal off sale and back on, shown on the space's landing page or not, and
  * deleted. Each at once: none of these is a draft.
  */
+import { practiceOnOffer, stageOnOffer } from '@codex/database';
 import {
   checkoutSessions,
   courseStages,
@@ -222,12 +223,7 @@ export async function removePortal(
     .from(stagePractices)
     .innerJoin(courseStages, eq(courseStages.id, stagePractices.stageId))
     .where(
-      and(
-        eq(courseStages.courseId, id),
-        isNull(courseStages.deletedAt),
-        isNull(courseStages.retiredAt),
-        isNull(stagePractices.retiredAt)
-      )
+      and(eq(courseStages.courseId, id), stageOnOffer(), practiceOnOffer())
     );
   await dropPage();
   await tx

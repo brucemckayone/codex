@@ -123,6 +123,12 @@ import {
 } from '../errors';
 import { cancelCourseSubscriptionAtPeriodEnd } from './course-billing-wait';
 import {
+  builderSetsPrices,
+  builderWritesPrices,
+  stillThere,
+  undoPlanPrices,
+} from './course-plan-prices';
+import {
   courseOwnedBy,
   courseSubscriptionNotFound,
   courseToggleKey,
@@ -339,6 +345,7 @@ export class CourseSubscriptionService extends BaseService {
     const keyedAt = Date.now();
     try {
       const course = await this.getCourseInOrgOrThrow(organizationId, courseId);
+      await builderSetsPrices(this.db, organizationId, courseId);
 
       // A course sub pays out to the org/creator, so the org Connect account
       // must be ready before a plan can be sold (mirrors TierService).
@@ -431,17 +438,20 @@ export class CourseSubscriptionService extends BaseService {
 
       let plan: typeof courseSubscriptionPlans.$inferSelect;
       try {
-        const [inserted] = await this.db
-          .insert(courseSubscriptionPlans)
-          .values({
-            courseId,
-            priceMonthly: input.priceMonthly,
-            priceAnnual: input.priceAnnual,
-            stripeProductId: product.id,
-            stripePriceMonthlyId: monthlyPrice.id,
-            stripePriceAnnualId: annualPrice.id,
-          })
-          .returning();
+        const [inserted] = await this.db.transaction(async (tx) => {
+          await builderWritesPrices(tx, organizationId, courseId);
+          return tx
+            .insert(courseSubscriptionPlans)
+            .values({
+              courseId,
+              priceMonthly: input.priceMonthly,
+              priceAnnual: input.priceAnnual,
+              stripeProductId: product.id,
+              stripePriceMonthlyId: monthlyPrice.id,
+              stripePriceAnnualId: annualPrice.id,
+            })
+            .returning();
+        });
         if (!inserted) {
           throw new InternalServiceError('Failed to insert course plan', {
             courseId,
@@ -720,6 +730,7 @@ export class CourseSubscriptionService extends BaseService {
     assertYearlyNotBelowMonthly(input);
     try {
       const course = await this.getCourseInOrgOrThrow(organizationId, courseId);
+      await builderSetsPrices(this.db, organizationId, courseId);
 
       const existing = await this.findPlanRow(courseId);
       if (!existing) {
@@ -847,6 +858,7 @@ export class CourseSubscriptionService extends BaseService {
         // One transaction: the plan's new Prices and who is due to be told
         // about them (data design §2.3), so a failure loses nobody.
         const updated = await this.db.transaction(async (tx) => {
+          await builderWritesPrices(tx, organizationId, courseId);
           const [row] = await tx
             .update(courseSubscriptionPlans)
             .set({
@@ -902,65 +914,15 @@ export class CourseSubscriptionService extends BaseService {
               dbError instanceof Error ? dbError.message : String(dbError),
           }
         );
-        await this.rollbackPriceChanges(
-          createdPriceIds,
-          archivedPriceIds,
-          courseId
+        await undoPlanPrices(
+          { stripe: this.stripe, obs: this.obs },
+          { courseId, created: createdPriceIds, archived: archivedPriceIds }
         );
         throw dbError;
       }
     } catch (error) {
       this.handleError(error, 'savePlanPrices');
     }
-  }
-
-  /**
-   * Best-effort undo of a Stripe price swap after the DB write failed: archive
-   * what we created, un-archive what we archived.
-   *
-   * Deliberately swallows its own failures — it runs on an error path where the
-   * caller is about to rethrow the real cause, and a cleanup failure must not
-   * mask it. Each failure is logged individually so a genuinely diverged plan is
-   * still discoverable, and one bad call does not abort the rest of the undo.
-   */
-  private async rollbackPriceChanges(
-    createdPriceIds: string[],
-    archivedPriceIds: string[],
-    courseId: string
-  ): Promise<void> {
-    await Promise.all([
-      ...createdPriceIds.map((id) =>
-        this.stripe.prices
-          .update(id, {
-            active: false,
-            metadata: platformWriteMetadata(),
-          })
-          .catch((err) =>
-            this.obs.error(
-              'Failed to archive new course price during rollback',
-              {
-                courseId,
-                stripePriceId: id,
-                error: err instanceof Error ? err.message : String(err),
-              }
-            )
-          )
-      ),
-      ...archivedPriceIds.map((id) =>
-        this.stripe.prices
-          .update(id, { active: true, metadata: platformWriteMetadata() })
-          .catch((err) =>
-            this.obs.error(
-              'Failed to restore archived course price during rollback',
-              {
-                courseId,
-                stripePriceId: id,
-                error: err instanceof Error ? err.message : String(err),
-              }
-            )
-          )
-      ),
-    ]);
   }
 
   /**
@@ -1009,10 +971,13 @@ export class CourseSubscriptionService extends BaseService {
         return;
       }
 
-      await this.db
-        .update(courseSubscriptionPlans)
-        .set({ isActive: false, updatedAt: new Date() })
-        .where(eq(courseSubscriptionPlans.id, existing.id));
+      await this.db.transaction(async (tx) => {
+        await builderWritesPrices(tx, organizationId, courseId);
+        await tx
+          .update(courseSubscriptionPlans)
+          .set({ isActive: false, updatedAt: new Date() })
+          .where(eq(courseSubscriptionPlans.id, existing.id));
+      });
 
       // Stripe cleanup is best-effort AFTER the authoritative DB flip: the offer
       // is already withdrawn, and an archive failure must not resurrect it. A row
@@ -1518,6 +1483,7 @@ export class CourseSubscriptionService extends BaseService {
         stripePriceId,
         amountCents: monthly ? plan.priceMonthly : plan.priceAnnual,
       });
+      await stillThere(this.db, input.courseId);
       if (reserved.url && reserved.stripeSessionId) {
         return {
           sessionUrl: reserved.url,
@@ -2779,7 +2745,7 @@ export class CourseSubscriptionService extends BaseService {
    * course is off sale: the off-sale sweep already sent
    * `course-no-longer-offered`, so nobody is told twice. Resubscribe goes to
    * the course's own page, where its plan is sold, or the organisation's
-   * home when the course is gone.
+   * home when the course is gone or its creator took it off sale.
    */
   private async buildCourseCancelledEmail(
     row: CourseSubscription,
@@ -2809,7 +2775,10 @@ export class CourseSubscriptionService extends BaseService {
         accessEndDate: stripeSub.cancel_at
           ? new Date(stripeSub.cancel_at * 1000).toLocaleDateString('en-GB')
           : 'Immediately',
-        resubscribeUrl: this.coursePageUrl(context),
+        resubscribeUrl: this.coursePageUrl({
+          ...context,
+          courseGone: context.courseGone || context.saleEnded,
+        }),
       },
     };
   }
@@ -2826,6 +2795,7 @@ export class CourseSubscriptionService extends BaseService {
     courseSlug: string;
     courseGone: boolean;
     offSale: boolean;
+    saleEnded: boolean;
     orgSlug: string | null;
   } | null> {
     const [found] = await this.db
@@ -2835,6 +2805,7 @@ export class CourseSubscriptionService extends BaseService {
         courseTitle: courses.title,
         courseSlug: courses.slug,
         offSaleAt: courses.offSaleAt,
+        saleEndedAt: courses.saleEndedAt,
         deletedAt: courses.deletedAt,
         orgSlug: organizations.slug,
       })
@@ -2853,6 +2824,7 @@ export class CourseSubscriptionService extends BaseService {
       courseSlug: found.courseSlug,
       courseGone: found.deletedAt !== null,
       offSale: found.offSaleAt !== null,
+      saleEnded: found.saleEndedAt !== null,
       orgSlug: found.orgSlug,
     };
   }

@@ -40,6 +40,7 @@ import type {
 import { and, asc, eq, inArray, isNull, notInArray } from 'drizzle-orm';
 import { hasCourseEntitlement } from './content-access/entitlements-resolver';
 import { assertCourseCreatorCanBePaid } from './course-payouts';
+import { builderWrites } from './portal-maker/drafts';
 
 export interface CourseAccessServiceConfig extends ServiceConfig {
   /**
@@ -107,6 +108,8 @@ export class CourseAccessService extends BaseService {
       const uniqueTierIds = [...new Set(tierIds)];
 
       await this.txDb.transaction(async (tx) => {
+        // Before the tiers, as a publish from the maker does.
+        await builderWrites(tx, organizationId, courseId);
         // N1: only live tiers in the course's org are found (and locked).
         const validTiers =
           uniqueTierIds.length > 0

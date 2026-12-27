@@ -10,6 +10,8 @@ export const ERROR_CODES = {
   MEDIA_IN_USE: 'MEDIA_IN_USE',
   /** A publish that failed, once it is certain that it changed nothing. */
   PORTAL_NOT_PUBLISHED: 'PORTAL_NOT_PUBLISHED',
+  /** A write from today's builder to a portal the portal maker has taken over. */
+  PORTAL_IN_MAKER: 'PORTAL_IN_MAKER',
   MEDIA_USAGE_CHANGED: 'MEDIA_USAGE_CHANGED',
   MEDIA_DELETED: 'MEDIA_DELETED',
   // A publish, or a save to live content, refused because its thumbnail is a

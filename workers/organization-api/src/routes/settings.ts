@@ -19,7 +19,7 @@
  * - PUT    /api/organizations/:id/settings/features     - Update feature settings
  */
 
-import { VersionedCache, type WaitUntilFn } from '@codex/cache';
+import { CacheType, VersionedCache, type WaitUntilFn } from '@codex/cache';
 import { createDbClient } from '@codex/database';
 
 import type { ObservabilityClient } from '@codex/observability';
@@ -77,7 +77,8 @@ async function invalidateBrandAndCache(
     executionCtx: { waitUntil: WaitUntilFn };
   },
   orgId: string,
-  obs?: ObservabilityClient
+  obs?: ObservabilityClient,
+  saved?: { look: boolean }
 ): Promise<void> {
   try {
     if (!ctx.env.CACHE_KV) return;
@@ -94,6 +95,12 @@ async function invalidateBrandAndCache(
       obs,
     });
     await invalidateOrgSlugCache({ db, cache, orgId, logger: obs });
+    // The space's look decides which page draws a portal, and what visitors
+    // are given of one is made for that page (`visitorPortalOf`, two hours).
+    // Never throws: a failure is logged by the cache.
+    if (saved?.look) {
+      await cache.invalidate(CacheType.COLLECTION_ORG_JOURNEYS(orgId));
+    }
 
     // 2. Fire-and-forget: bump orgId-keyed version for client staleness polling.
     ctx.executionCtx.waitUntil(
@@ -212,7 +219,9 @@ app.put(
     handler: async (ctx): Promise<BrandingSettingsResponse> => {
       const result = await ctx.services.settings.updateBranding(ctx.input.body);
 
-      await invalidateBrandAndCache(ctx, ctx.input.params.id, ctx.obs);
+      await invalidateBrandAndCache(ctx, ctx.input.params.id, ctx.obs, {
+        look: ctx.input.body.look !== undefined,
+      });
 
       return result;
     },

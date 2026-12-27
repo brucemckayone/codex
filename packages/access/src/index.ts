@@ -144,6 +144,7 @@ export {
   type PicturePlace,
   PortalMakerService,
 } from './services/portal-maker/portal-maker-service';
+export { asSeen } from './services/portal-maker/visitor';
 export type { PortalPictureTarget } from './services/portal-pictures';
 // The intro film's resolver (Codex-376dl), which the minter mints from.
 export {

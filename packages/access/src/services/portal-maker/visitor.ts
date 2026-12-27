@@ -6,7 +6,11 @@
  * maker.
  */
 import type { DatabaseClient } from '@codex/database';
-import { brandingSettings, organizations } from '@codex/database/schema';
+import {
+  brandingSettings,
+  courses,
+  organizations,
+} from '@codex/database/schema';
 import type {
   PortalChoice,
   PortalDoc,
@@ -19,7 +23,7 @@ import {
   LOOK_KEY,
   mayChooseLook,
 } from '@codex/validation/pure';
-import { eq } from 'drizzle-orm';
+import { eq, type SQL, sql } from 'drizzle-orm';
 import { emptyDocument } from './document';
 import { addressesOf } from './pictures';
 import { publishedOf } from './published';
@@ -42,6 +46,14 @@ export async function visitorPortalOf(
     pictures: addressesOf([{ ...emptyDocument(''), ...seen }], pictureBase),
   };
 }
+
+/**
+ * Whoever leads it was left off its page. For the reads that answer their
+ * picture, signature or film, which stay on the course. Never so while its page
+ * is today's builder's.
+ */
+export const guideIsOff = (): SQL<boolean> =>
+  sql<boolean>`COALESCE((${courses.words} -> 'off') @> '["guide"]'::jsonb, false)`;
 
 /** Whether this space's pages are drawn ones: the web's `lookOf`, from the row. */
 async function drawsPages(

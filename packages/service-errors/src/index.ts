@@ -15,6 +15,7 @@ export {
   InternalServiceError,
   isServiceError,
   NotFoundError,
+  PortalInMakerError,
   PreconditionFailedError,
   RateLimitExceededError,
   ServiceError,
