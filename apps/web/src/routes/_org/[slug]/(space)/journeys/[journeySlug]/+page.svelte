@@ -216,7 +216,8 @@
   // older worker deployment omitting `priceCents` would have published as a price.
   const offerPaths = $derived(
     deriveOfferPathsForPage(
-      data.offer,
+      // Off sale nothing is in stock, whatever offer was kept.
+      data.coursePage.offSale ? null : data.offer,
       course,
       data.coursePage.page.sections ?? []
     )
