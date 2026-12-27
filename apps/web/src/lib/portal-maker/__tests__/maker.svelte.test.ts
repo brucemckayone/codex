@@ -334,6 +334,23 @@ describe('publishing', () => {
     expect(publish).toHaveBeenLastCalledWith(5, 'l2+');
   });
 
+  it('sends an empty mark back as it came: a portal nobody ever filled has one', async () => {
+    const { portal, server, publish } = begin({
+      live: { ...LIVE, page: 'touch' },
+    });
+    server.save.mockResolvedValueOnce({
+      ok: true,
+      rev: 4,
+      savedAt: '',
+      liveRev: '',
+    } as never);
+    portal.desk.edit((doc) => {
+      doc.line = 'Ten nights';
+    });
+    await portal.whole.publish();
+    expect(publish).toHaveBeenLastCalledWith(4, '');
+  });
+
   it('knows before the press that a monthly price can’t be changed yet', () => {
     const price = { ...LIVE.price, monthly: 1200, yearly: 12000 };
     const { portal } = begin({

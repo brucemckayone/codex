@@ -184,7 +184,8 @@ export function createMaker(
         changes: changesOf(known.live, doc, page).length,
       });
       if (answer.ok === false) return answer;
-      if (answer.liveRev) learn({ liveRev: answer.liveRev });
+      // '' is a mark as well: of a portal nobody ever filled.
+      if (answer.liveRev !== undefined) learn({ liveRev: answer.liveRev });
       return { ok: true, rev: answer.rev };
     },
   });
