@@ -261,6 +261,42 @@ describe('a refusal', () => {
     });
   });
 
+  it('by the worker’s schema says what is wrong, and not only that it is', async () => {
+    const message = 'Use small letters, numbers and single hyphens';
+    answers([
+      400,
+      refusal('Invalid request data', [{ path: 'slug', message }]),
+    ]);
+    expect(await maker.changePortalAddress({ id, slug: 'Salt!' })).toEqual({
+      ok: false,
+      message,
+    });
+  });
+
+  it.each([
+    [
+      'text',
+      { forYou: 'a'.repeat(16_385) },
+      'One of the texts here is longer than can be saved',
+    ],
+    [
+      'document',
+      { ours: Array.from({ length: 20 }, () => 'a'.repeat(16_000)) },
+      'This portal holds more words than can be saved',
+    ],
+  ])('of a %s that is too long says so, and is not sent', async (_, over, message) => {
+    answers([200, {}]);
+    expect(
+      await maker.savePortalDraft({
+        id,
+        rev: 3,
+        doc: { ...doc, ...over },
+        changes: 1,
+      })
+    ).toEqual({ ok: false, message });
+    expect(sent).toEqual([]);
+  });
+
   it('of a save that came too late says who was first', async () => {
     const stale = { rev: 5, by: 'Somebody', at: '2026-12-26T10:00:00.000Z' };
     answers([412, refusal('This portal was changed somewhere else', stale)]);

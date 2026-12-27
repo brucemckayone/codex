@@ -254,6 +254,106 @@ describe('a part the creator had hidden', () => {
   });
 });
 
+describe('words with no box of their own', () => {
+  const both = [
+    ['today’s page', today],
+    ['a drawn one', drawn],
+  ] as const;
+
+  it.each(both)('are the names of the ways to pay, from %s', (_, read) => {
+    const doc = read(
+      page([
+        section('pricing', {
+          note: 'Begin whenever you like',
+          ctaLabel: 'Join',
+          offers: [
+            {
+              id: 'purchase',
+              name: 'Walk it with me',
+              blurb: 'All of it',
+              bullets: ['A letter', 'A map'],
+              best: true,
+            },
+            { id: 'subscription-monthly', best: false },
+          ],
+          included: [
+            { fact: 'stages' },
+            { fact: 'length', text: 'Ten slow nights' },
+            { text: 'Printable workbook' },
+          ],
+        }),
+      ])
+    );
+    expect(doc.oldWords).toEqual(
+      [
+        'Begin whenever you like',
+        'Walk it with me\nAll of it\nA letter\nA map',
+        'Ten slow nights',
+        'Printable workbook',
+      ].map((text) => ({ part: 'pricing', title: false, text }))
+    );
+  });
+
+  it.each(both)('are those of an unfinished item, from %s', (_, read) => {
+    const doc = read(
+      page([
+        section('faq', {
+          items: [
+            { question: 'When?', answer: 'At night.' },
+            { question: 'Where?', answer: ' ' },
+            { answer: 'As long as you like.' },
+            { question: '', answer: '' },
+          ],
+        }),
+        section('testimonials', { items: [{ quote: '', name: 'Ana' }] }),
+        section('benefits', {
+          items: [
+            { detail: 'By night 3' },
+            { title: 'slept', figure: '98%' },
+            // Not a number, so no page shows it.
+            { title: 'of rest', figure: 'plenty' },
+          ],
+        }),
+        section('stats', { items: [{ value: '40' }] }),
+      ])
+    );
+    expect(doc.faq).toEqual([{ question: 'When?', answer: 'At night.' }]);
+    expect(doc.voices).toEqual([]);
+    expect(doc.oldWords.map(({ part, text }) => [part, text])).toEqual([
+      ['faq', 'Where?'],
+      ['faq', 'As long as you like.'],
+      ['testimonials', 'Ana'],
+      ['benefits', 'By night 3'],
+      // The words are in their box, and the number says nothing alone.
+      ['benefits', '98% slept'],
+      ['benefits', 'plenty of rest'],
+      ['stats', '40'],
+    ]);
+  });
+
+  it.each(both)('are the course’s, where %s says others', (_, read) => {
+    const course = {
+      lede: 'The course says this.',
+      kicker: 'Its label',
+      guide: { name: 'A', bio: 'Long ago', quote: 'Come', picture: null },
+    };
+    const own = [
+      section('hero', { eyebrow: 'For the tired', body: 'Ten nights.' }),
+      section('problem', { heading: 'You wake' }),
+      section('instructor', { name: 'A', quote: 'Stay', body: 'By the sea' }),
+    ];
+    const doc = read(page(own, course));
+    expect(doc.oldWords.map(({ part, text }) => [part, text])).toEqual([
+      ['hero', 'Its label'],
+      ['hero', 'The course says this.'],
+      ['instructor', 'Come'],
+      ['instructor', 'Long ago'],
+    ]);
+    // Where the page has none they are in the boxes, and only there.
+    expect(read(page([], course)).oldWords).toEqual([]);
+  });
+});
+
 describe('a drawn page', () => {
   const short = 'For the tired';
   const long = 'Ten nights by the river, and what they leave.';
@@ -290,6 +390,25 @@ describe('a drawn page', () => {
       off: ['why'],
       oldWords: [],
     });
+  });
+
+  it('never brings back signs its creator had hidden', () => {
+    const signs = section('problem', { points: ['You count.'] }, false);
+    const change = section('transformation', { after: ['You sleep.'] });
+    for (const sections of [[signs, change], [signs]]) {
+      const old = page(sections);
+      expect(drawn(old).choices.today?.signs).toBeUndefined();
+      expect(drawn(old)).toMatchObject({
+        off: [],
+        oldWords: [{ part: 'problem', text: 'You count.' }],
+      });
+      // Today's page has a switch for them.
+      expect(today(old)).toMatchObject({
+        off: ['why'],
+        choices: { today: { signs: ['You count.'] } },
+        oldWords: [],
+      });
+    }
   });
 
   it('says the beginning of the guide’s story where they have no line', () => {
@@ -381,17 +500,17 @@ describe('its pictures and films', () => {
 
 // ── Nothing is lost, and all of it can be saved ─────────────────────────────
 
+/** No visitor sees these. The note beside the price they do, at the checkout. */
 const NOT_KEPT = new Set([
   'ctaLabel',
   'note',
   'secondaryLabel',
   'watchLabel',
   'contactLabel',
-  'offers',
 ]);
 let word = 0;
 /** Every text a section can hold, each a word of its own, as long as may be. */
-function filled(fields: readonly BlockField[], long: boolean) {
+function filled(type: string, fields: readonly BlockField[], long: boolean) {
   const words: string[] = [];
   const say = (max = 60, keep = true) => {
     word += 1;
@@ -401,18 +520,22 @@ function filled(fields: readonly BlockField[], long: boolean) {
   };
   const props: Record<string, unknown> = {};
   for (const field of fields) {
-    const keep = !NOT_KEPT.has(field.key);
+    const keep =
+      !NOT_KEPT.has(field.key) || (type === 'pricing' && field.key === 'note');
     const many = field.maxItems ?? 6;
     if (field.control === 'text' || field.control === 'textarea')
       props[field.key] = say(field.maxLength, keep);
     else if (field.control === 'list')
       props[field.key] = Array.from({ length: many }, () => say(60, keep));
-    else if (field.control === 'items' && field.key !== 'offers')
+    else if (field.control === 'items')
       props[field.key] = Array.from({ length: many }, () =>
         Object.fromEntries(
           (field.itemFields ?? []).flatMap((item): [string, unknown][] => {
             // An item can want a picture, or a number, to be one at all.
             if (item.control === 'image') return [[item.key, { key: 'k' }]];
+            if (item.control === 'offer') return [[item.key, 'purchase']];
+            if (item.control === 'list')
+              return [[item.key, [say(60, keep), say(60, keep)]]];
             if (item.key === 'figure' || item.key === 'value')
               return [[item.key, '12']];
             return item.control === 'text' || item.control === 'textarea'
@@ -422,6 +545,9 @@ function filled(fields: readonly BlockField[], long: boolean) {
         )
       );
   }
+  // "What's included": the studio has a control of its own for it.
+  if (type === 'pricing')
+    props.included = [{ text: say(80) }, { fact: 'stages', text: say(80) }];
   return { props, words };
 }
 
@@ -433,7 +559,7 @@ describe.each([
   const everything = () => {
     const all = Object.values(DEFINITIONS).flatMap(({ type, fields }) =>
       // And a second of each kind, which no page has ever shown.
-      [filled(fields, long), filled(fields, long)].map((made) => ({
+      [filled(type, fields, long), filled(type, fields, long)].map((made) => ({
         ...made,
         section: section(type, made.props, shown),
       }))
@@ -529,12 +655,14 @@ describe('a portal opened', () => {
   it('is copied as it is being written, with no price and new stages', () => {
     const doc: PortalDoc = {
       ...today(page([])),
+      firstPicture: { key: 'f', w: 3, h: 2 },
       oldWords: [{ part: 'text', title: false, text: 'Old' }],
     };
     const copy = copyOf(openPortalOf(stored({ draft: doc }), false));
     expect(copy).toMatchObject({
       title: 'Bone deep (copy)',
       price: { once: null, memberships: [] },
+      firstPicture: null,
       oldWords: [],
       stages: [{ name: 'Going under', practices: doc.stages[0]?.practices }],
     });

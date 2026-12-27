@@ -9,8 +9,9 @@
  * Every word is in one of two places. What the maker has a box for is there,
  * with its part left off where the creator had hidden it. All else of theirs is
  * in `oldWords`: titles of their own, parts no page shows, a second section of
- * a kind. Left behind are the words on buttons, which no page has shown since
- * the sales page changed, and our own starter sentences where no box holds them.
+ * a kind, half a question, their names for the ways to pay. Left behind are the
+ * words on buttons and the notes beside them, which no page has shown since the
+ * sales page changed, and our own starter sentences where no box holds them.
  */
 import type {
   JourneyTestimonialView,
@@ -29,7 +30,10 @@ import { faqDefinition } from '$lib/page-builder/kit/blocks/faq/definition';
 import { heroDefinition } from '$lib/page-builder/kit/blocks/hero/definition';
 import { instructorDefinition } from '$lib/page-builder/kit/blocks/instructor/definition';
 import { previewDefinition } from '$lib/page-builder/kit/blocks/preview/definition';
-import { pricingDefinition } from '$lib/page-builder/kit/blocks/pricing/definition';
+import {
+  type PricingProps,
+  pricingDefinition,
+} from '$lib/page-builder/kit/blocks/pricing/definition';
 import { problemDefinition } from '$lib/page-builder/kit/blocks/problem/definition';
 import { testimonialsDefinition } from '$lib/page-builder/kit/blocks/testimonials/definition';
 import { voices as voicesOf } from '$lib/page-builder/kit/blocks/testimonials/voices';
@@ -50,7 +54,10 @@ import { ROOM, said } from '$lib/portals/sales/document';
 /** A single line up to this long is said large by the maker (`saidOf`). */
 const LARGE = 140;
 
-/** On buttons and beside them: no page shows them, and the maker has none. */
+/**
+ * On buttons and beside them: no page shows them, and the maker has none. But
+ * the note beside the price is kept: the checkout says it for an older page.
+ */
 const ON_BUTTONS: ReadonlySet<string> = new Set([
   'ctaLabel',
   'note',
@@ -59,8 +66,9 @@ const ON_BUTTONS: ReadonlySet<string> = new Set([
   'watchLabel',
   'contactLabel',
   'contactHref',
-  'offers',
 ]);
+const isOnButtons = (type: string, key: string) =>
+  ON_BUTTONS.has(key) && !(type === 'pricing' && key === 'note');
 const TITLES: ReadonlySet<string> = new Set(['eyebrow', 'heading']);
 
 const isShown = (section: KitSection) => section.enabled !== false;
@@ -197,7 +205,9 @@ export function documentOfOldPage(
     }
   }
 
-  choose('signs', problem.all.points ?? []);
+  // Hidden, and nothing here says so: today's page would show them again.
+  if (!problem.shown && !off.has('why')) giveUp(problem, 'points');
+  else choose('signs', problem.all.points ?? []);
   choose('before', change.all.before ?? []);
   choose('nowTitle', text(change.all.beforeLabel));
   choose('afterTitle', text(change.all.afterLabel));
@@ -320,6 +330,18 @@ export function documentOfOldPage(
   doc.oldWords = sections.flatMap((section) =>
     oldWordsOf(section, placed.get(section) ?? [], old.title)
   );
+  // What the course says for itself, where its page says something else.
+  const known = new Set(doc.oldWords.map(({ text }) => text));
+  known.add(old.title.trim());
+  for (const [part, words] of [
+    ['hero', kicker],
+    ['hero', lede],
+    ['instructor', text(old.guide.name)],
+    ['instructor', text(old.guide.quote)],
+    ['instructor', text(old.guide.bio)],
+  ] as const)
+    if (words && !inBoxes.has(words) && !known.has(words))
+      doc.oldWords.push({ part, title: false, text: words });
   return { doc, parts: draws ? null : partsOf(old, sections) };
 }
 
@@ -343,9 +365,13 @@ const isWords = ({ control }: BlockField) =>
 function wordsInItem(field: BlockField, item: unknown): string[] {
   if (typeof item === 'string') return [item.trim()].filter(Boolean);
   if (typeof item !== 'object' || item === null) return [];
-  return (field.itemFields ?? []).filter(isWords).flatMap(({ key }) => {
-    const value = (item as Record<string, unknown>)[key];
-    return typeof value === 'string' && value.trim() ? [value.trim()] : [];
+  return (field.itemFields ?? []).flatMap((inner) => {
+    const value = (item as Record<string, unknown>)[inner.key];
+    if (inner.control === 'list' && Array.isArray(value))
+      return value.flatMap((line) => wordsInItem(inner, line));
+    return isWords(inner) && typeof value === 'string' && value.trim()
+      ? [value.trim()]
+      : [];
   });
 }
 
@@ -397,9 +423,12 @@ function oldWordsOf(
   title: string
 ): PortalOldWords[] {
   const definition = DEFINITIONS[section.type] as BlockDefinition<object>;
-  const own = definition.coerce(
-    withoutStarterWords(definition, section.props ?? {}, { courseTitle: title })
-  ) as Record<string, unknown>;
+  const own = withoutStarterWords(definition, section.props ?? {}, {
+    courseTitle: title,
+  }) as Record<string, unknown>;
+  const read = (props: Record<string, unknown>) =>
+    definition.coerce(props) as Record<string, unknown>;
+  const onPage = read(own);
   const words: PortalOldWords[] = [];
   const keep = (key: string, value: string) => {
     if (value && value !== title.trim())
@@ -407,13 +436,39 @@ function oldWordsOf(
   };
   for (const field of definition.fields) {
     const { key } = field;
-    if (ON_BUTTONS.has(key) || placed.includes(key)) continue;
-    const value = own[key];
-    if (isWords(field) && typeof value === 'string') keep(key, value.trim());
-    else if (Array.isArray(value))
-      for (const item of value) keep(key, wordsInItem(field, item).join('\n'));
+    if (isOnButtons(section.type, key)) continue;
+    const hasBox = placed.includes(key);
+    const value = onPage[key];
+    if (isWords(field)) {
+      if (!hasBox && typeof value === 'string') keep(key, value);
+      continue;
+    }
+    // An item with one half missing is on no page, and so in no box: a question
+    // nobody has answered yet. What there is of it is kept.
+    let room = Array.isArray(value) ? value.length : 0;
+    const items: unknown = own[key];
+    for (const item of Array.isArray(items) ? items : []) {
+      const isRead = room > 0 && read({ [key]: [item] })[key] !== undefined;
+      if (isRead) room -= 1;
+      if (!hasBox || !isRead) keep(key, wordsInItem(field, item).join('\n'));
+      else keep(key, figureOf(item));
+    }
   }
+  // Not one of its fields, for the studio edits it with a control of its own.
+  for (const row of (onPage as PricingProps).included ?? [])
+    keep('included', row.text ?? '');
   return words;
+}
+
+/**
+ * What stands before one of the things a portal gives ("98%" before "slept
+ * better") has no box, and says nothing alone.
+ */
+function figureOf(item: unknown): string {
+  const { figure, title } = item as Record<string, unknown>;
+  return typeof figure === 'string' && figure.trim()
+    ? `${figure.trim()} ${typeof title === 'string' ? title.trim() : ''}`.trim()
+    : '';
 }
 
 // ── What visitors see ───────────────────────────────────────────────────────
@@ -493,6 +548,8 @@ export function copyOf(portal: OpenPortal): PortalDoc | null {
       id: crypto.randomUUID(),
     })),
     price: { once: null, monthly: null, yearly: null, memberships: [] },
+    // Nor a first picture beside its cover: only an old page has one.
+    firstPicture: null,
     oldWords: [],
   };
 }

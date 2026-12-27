@@ -26,7 +26,9 @@ const LIST_MAX = 60;
 /** The whole of it. Real ones are 3 to 6 KB. */
 const DOC_MAX = 262_144;
 
-const textSchema = z.string().max(TEXT_MAX);
+const textSchema = z
+  .string()
+  .max(TEXT_MAX, 'One of the texts here is longer than can be saved');
 /** A page's id or a field's, from the list of pages. */
 const nameSchema = z.string().min(1).max(60);
 

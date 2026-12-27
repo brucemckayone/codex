@@ -20,7 +20,7 @@ export interface DraftPicture {
 export function draftPictureFiles(
   pictures: readonly DraftPicture[]
 ): RecordOrphanInput[] {
-  return pictures.flatMap(({ key, word }) => {
+  return pictures.flatMap(({ key, word }): RecordOrphanInput[] => {
     const pageId = pageIdOfPageImageKey(key);
     if (pageId)
       return pageImageObjectKeys(key).map((r2Key) => ({
@@ -29,7 +29,7 @@ export function draftPictureFiles(
         entityType: 'landing_page' as const,
         entityId: pageId,
       }));
-    const still = stillOf(key);
+    const still = stillOf(key, word !== undefined);
     if (!still) return [];
     if (word === undefined)
       return stillFileList(key).map((r2Key) => ({ r2Key, ...still }));
@@ -51,14 +51,19 @@ const STILLS = [
   ['stage_picture', 'course_stage'],
 ] as const;
 
-function stillOf(key: string): Omit<RecordOrphanInput, 'r2Key'> | null {
+/** @param drawn Whether it is asked for the drawings beside it. */
+function stillOf(
+  key: string,
+  drawn: boolean
+): Omit<RecordOrphanInput, 'r2Key'> | null {
   const entityId = key.split('/')[1] ?? '';
   if (!uuidSchema.safeParse(entityId).success) return null;
   for (const [imageType, entityType] of STILLS) {
     const base = CALLER_OWNED_STILL_BASE[imageType](entityId);
     // The base itself is a picture from before sized folders: the sweep has no
     // way to tell whether its row still uses one, so it is never handed over.
-    if (key !== base && ownedStillFolder(key, base))
+    // Of its drawings it can tell, by the word.
+    if ((drawn || key !== base) && ownedStillFolder(key, base))
       return { imageType, entityType, entityId };
   }
   return null;

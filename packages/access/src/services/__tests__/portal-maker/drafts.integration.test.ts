@@ -28,6 +28,8 @@ import {
   vi,
 } from 'vitest';
 import { CourseJourneyService } from '../../course-journey-service';
+import { draftStaysWithItsPage, saveDraft } from '../../portal-maker/drafts';
+import { holdPortal } from '../../portal-maker/find';
 import { docOf, makerOn, PICTURES, stageOf } from '../helpers/portal-maker';
 
 const db = setupTestDatabase();
@@ -63,6 +65,29 @@ const duplicate = async (name: Portal) =>
       world.id(`page ${name}`)
     )
   ).id;
+
+type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
+const putUp = (tx: Tx, pageId: string) =>
+  tx
+    .update(landingPages)
+    .set({ status: 'published', publishedAt: new Date() })
+    .where(eq(landingPages.id, pageId));
+/**
+ * What `then` comes to, or what it is refused with, when it begins while what
+ * `first` wrote is not there for anybody to see yet.
+ */
+async function meanwhile(
+  first: (tx: Tx) => Promise<unknown>,
+  then: () => Promise<unknown>
+): Promise<unknown> {
+  let other: Promise<unknown> = Promise.resolve();
+  await db.transaction(async (tx) => {
+    await first(tx);
+    other = then().catch((error) => error);
+    await new Promise((resolve) => setTimeout(resolve, 500));
+  });
+  return other;
+}
 
 describe('a new portal', () => {
   it('has its name and nothing else, and nobody can see it', async () => {
@@ -107,7 +132,9 @@ describe('a new portal', () => {
   it('of a very long name has an address that can be changed to itself', async () => {
     const { id, slug } = await make(`${'Of bone '.repeat(62)}`.trim());
     expect(slug.length).toBeLessThanOrEqual(150);
-    expect(slug).toMatch(/^of-bone(-of-bone)*(-of)?$/);
+    // As a change of address asks for it, wherever the name was cut.
+    expect(slug).toMatch(/^of-bone-of(-[a-z]+)+$/);
+    expect(await maker.moveTo(world.orgId, id, me, slug)).toEqual({ slug });
     expect((await open(id)).draft?.title).toHaveLength(495);
   });
 
@@ -365,17 +392,11 @@ describe('a second page of one course', () => {
 
   it('isn’t split off while it is being published', async () => {
     const copy = await duplicate('live');
-    let saved: Promise<unknown> = Promise.resolve();
-    await db.transaction(async (tx) => {
-      await tx
-        .update(landingPages)
-        .set({ status: 'published', publishedAt: new Date() })
-        .where(eq(landingPages.id, copy));
-      // It has read a draft, and waits for the page.
-      saved = save(copy, 0).catch((error) => error);
-      await new Promise((resolve) => setTimeout(resolve, 500));
-    });
-    expect(await saved).toMatchObject({ statusCode: 409 });
+    const saved = await meanwhile(
+      (tx) => putUp(tx, copy),
+      () => save(copy, 0)
+    );
+    expect(saved).toMatchObject({ statusCode: 409 });
     expect(await pageOf(copy)).toMatchObject({
       status: 'published',
       subjectId: world.portal('live'),
@@ -444,6 +465,35 @@ describe('today’s builder, beside a draft', () => {
     // With no other page to take it, the first can go.
     await remove(second);
     await remove(first());
+  });
+
+  it('is waited for when it puts another page in this one’s place', async () => {
+    const second = await twoPages();
+    const saved = await meanwhile(
+      (tx) =>
+        draftStaysWithItsPage(tx, world.orgId, id(), () => putUp(tx, second)),
+      () => save(id(), 0)
+    );
+    expect(saved).toMatchObject({ statusCode: 409 });
+    expect(await open(id())).toMatchObject({ state: 'live', rev: 0 });
+  });
+
+  it('waits for a first save, and is refused then', async () => {
+    const second = await twoPages();
+    const published = await meanwhile(
+      async (tx) => {
+        const portal = await holdPortal(tx, world.orgId, id());
+        if (!portal) throw new Error('no portal');
+        const first = { rev: 0, doc: docOf(), changes: 1 };
+        await saveDraft(tx, world.orgId, portal, me, first);
+      },
+      () => publish(second)
+    );
+    expect(published).toMatchObject({
+      statusCode: 409,
+      message: expect.stringMatching(/portal maker/),
+    });
+    expect(await pageOf(second)).toMatchObject({ status: 'draft' });
   });
 
   it('does as ever where there is none', async () => {

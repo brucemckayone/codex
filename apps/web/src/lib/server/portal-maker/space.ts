@@ -43,13 +43,22 @@ const isRefusal = (cause: unknown): cause is ApiError =>
   // Ours, for a worker that took too long.
   cause.status !== 408;
 
+/**
+ * What a worker's schema refuses has one heading for all of it ("Invalid
+ * request data"), and says what is wrong in its details.
+ */
+function wordsOf({ details, message }: ApiError): string {
+  const [first] = Array.isArray(details) ? details : [];
+  return typeof first?.message === 'string' ? first.message : message;
+}
+
 export async function kept<T extends object>(
   work: () => Promise<T>
 ): Promise<Kept<T>> {
   try {
     return { ok: true, ...(await work()) };
   } catch (cause) {
-    if (isRefusal(cause)) return { ok: false, message: cause.message };
+    if (isRefusal(cause)) return { ok: false, message: wordsOf(cause) };
     throw cause;
   }
 }

@@ -118,6 +118,8 @@ export async function saveDraft(
 ): Promise<{ saved: PortalDraftSaved; dropped: DraftPicture[] }> {
   await ownCourse(tx, organizationId, portal, userId);
   const before = await newest(tx, portal.id, save.rev);
+  if (portal.own && !before?.doc)
+    await stillItsPage(tx, organizationId, portal);
   await stagesAreItsOwn(
     tx,
     portal.id,
@@ -181,6 +183,31 @@ export async function discardDraft(
 }
 
 /**
+ * While nothing is written here, today's builder may make another page of this
+ * course its portal, and it holds that page and not this one. Both hold the
+ * course: whichever comes second waits, and then sees what the first did.
+ */
+async function stillItsPage(
+  tx: Tx,
+  organizationId: string,
+  { id, page }: FoundPortal
+): Promise<void> {
+  await holdCourse(tx, id);
+  const now = await findPortal(tx, organizationId, id);
+  if (now?.page.id !== page.id)
+    throw new ConflictError(
+      'Another page of this portal took its place just now. Open it again to go on.'
+    );
+}
+
+const holdCourse = (tx: Tx, id: string) =>
+  tx
+    .select({ id: courses.id })
+    .from(courses)
+    .where(eq(courses.id, id))
+    .for('no key update');
+
+/**
  * For today's builder, round a write that can make another page the portal of
  * this course: a duplicate that is published, or the first page taken down or
  * deleted. The draft is the course's, so it would become the other page's.
@@ -191,6 +218,7 @@ export async function draftStaysWithItsPage<T>(
   courseId: string,
   write: () => Promise<T>
 ): Promise<T> {
+  await holdCourse(tx, courseId);
   const [draft] = await tx
     .select({ courseId: portalDrafts.courseId })
     .from(portalDrafts)

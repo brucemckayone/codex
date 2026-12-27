@@ -235,8 +235,12 @@ function builder() {
   return { images, remove };
 }
 
-it('a drawing today’s builder drops stays while a draft names it', async () => {
-  const key = sized(`courses/${live}/cover`);
+it.each([
+  ['a cover', sized],
+  // The sweep can't place such a cover, but it can its drawings.
+  ['one from before sized folders', (base: string) => base],
+])('a drawing of %s that today’s builder drops stays while a draft names it', async (_, folder) => {
+  const key = folder(`courses/${live}/cover`);
   const drawn = (word: string | null) => ({
     cover: { ...picture(key), drawn: word },
   });

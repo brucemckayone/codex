@@ -22,6 +22,7 @@ import {
   COVER_ENGRAVING_INKS,
   COVER_ENGRAVING_MAX_UPLOAD_BYTES,
   MAX_IMAGE_SIZE_BYTES,
+  portalDocSchema,
   SUPPORTED_IMAGE_MIME_TYPES,
   savePortalDraftBodySchema,
 } from '@codex/validation';
@@ -98,9 +99,16 @@ export const openPortal = query(
   }
 );
 
-/** Keep the draft. `stale` when somebody has saved since `rev`. */
+/**
+ * Keep the draft. `stale` when somebody has saved since `rev`. The document is
+ * read in the handler, so that one with a text too long to save is refused with
+ * words: the maker saves by itself, and would try it again and again.
+ */
 export const savePortalDraft = command(
-  savePortalDraftBodySchema.extend({ id: idSchema }),
+  savePortalDraftBodySchema.extend({
+    id: idSchema,
+    doc: z.custom<PortalDoc>(),
+  }),
   async ({
     id: portal,
     ...draft
@@ -109,16 +117,19 @@ export const savePortalDraft = command(
   > => {
     const { id, portals } = await thisSpace();
     let stale: PortalChangedElsewhere | null = null;
-    const saved = await kept(() =>
+    const saved = await kept(() => {
+      const read = portalDocSchema.safeParse(draft.doc);
+      if (!read.success)
+        throw new ApiError(400, read.error.issues[0]?.message ?? 'Not saved');
       // The web's types are read without strict nulls, where zod loses which
-      // fields a document must have. The schema has just seen that it has them.
-      portals
+      // fields must be there. The schema has just seen that they are.
+      return portals
         .saveDraft(id, portal, draft as PortalDraftToSave)
         .catch((cause) => {
           stale = changedElsewhere(cause);
           throw cause;
-        })
-    );
+        });
+    });
     return stale ? { ok: false, stale } : saved;
   }
 );
