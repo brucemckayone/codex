@@ -72,7 +72,7 @@ const follower: ForYouAccess = {
 const THREE = [
   portal('a', { priceCents: 4900 }),
   portal('b', { priceCents: 2900 }),
-  portal('c'),
+  portal('c', { includedInTierIds: ['plan-1'] }),
 ];
 
 function data(

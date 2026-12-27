@@ -28,7 +28,9 @@ export type Act =
   | 'buy'
   /** Joining follows the space, which is what opens a piece for followers. */
   | 'join'
-  | 'retry';
+  | 'retry'
+  /** To their card's own page. */
+  | 'card';
 
 export interface Step {
   main: Way | null;
@@ -63,7 +65,6 @@ export interface StepFacts {
   next: { title: string; href: string } | null;
   to: {
     pricing: string;
-    membership: string;
     register: string;
     signIn: string;
     support: string;
@@ -122,9 +123,11 @@ export function stepOf(facts: StepFacts): Step {
             href: to.pricing,
           });
         case 'payment_failed':
+          // They have a plan that is not paid for. Your membership knows no
+          // plan that opens nothing, and would sell them another.
           return say(m.drawn_step_unpaid(), {
-            words: m.drawn_step_your_membership(),
-            href: to.membership,
+            words: m.membership_change_card(),
+            act: 'card',
           });
         case 'refund':
           return say(m.drawn_step_refunded(), null, write);

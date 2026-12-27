@@ -106,6 +106,8 @@ vi.mock('$lib/components/membership/PayLine.svelte', () => ({
 }));
 const toast = vi.hoisted(() => ({ error: vi.fn(), success: vi.fn() }));
 vi.mock('$lib/components/ui/Toast', () => ({ toast }));
+const account = vi.hoisted(() => ({ openBillingPortal: vi.fn() }));
+vi.mock('$lib/remote/account.remote', () => account);
 const join = vi.hoisted(() => ({ joinSpace: vi.fn(async () => true) }));
 vi.mock('$lib/piece/join', () => join);
 const letGo = vi.hoisted(() => vi.fn());
@@ -700,6 +702,23 @@ describe('what is not open to them', () => {
     expect(document.body.textContent).not.toContain('£');
     await press(m.drawn_step_retry());
     expect(invalidate).toHaveBeenCalledWith('app:auth');
+  });
+
+  it('whose payment failed: the card’s own page, and back to this piece', async () => {
+    account.openBillingPortal.mockRejectedValue(new Error('down'));
+    await draw(
+      dataOf({ priceCents: 799 }),
+      openedOf({ ...SHUT, revocationReason: 'payment_failed' })
+    );
+    expect(document.querySelector('a[href="/membership"]')).toBeNull();
+    await press(m.membership_change_card());
+    expect(account.openBillingPortal).toHaveBeenCalledExactlyOnceWith({
+      returnUrl: 'http://marrow.test/content/bone-song',
+    });
+    // It did not open: said, and it can be pressed again.
+    expect(toast.error).toHaveBeenCalledWith(m.membership_card_open_failed());
+    await press(m.membership_change_card());
+    expect(account.openBillingPortal).toHaveBeenCalledTimes(2);
   });
 
   it('that was given back never shows its price', async () => {

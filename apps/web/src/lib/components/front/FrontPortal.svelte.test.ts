@@ -19,6 +19,7 @@ const portal = (over: Partial<FrontPortal> = {}): FrontPortal => ({
   stageNames: ['The near ones', 'The far ones', 'The thread forward'],
   practices: 4,
   priceCents: null,
+  onPlan: true,
   featured: true,
   ...over,
 });

@@ -337,13 +337,18 @@ describe('the portals', () => {
   it('say what they hold and how they are had', () => {
     const say = (more: Partial<FrontPortalRow>, plans = true) =>
       portalsOf([row('a', more)], plans).flag?.say;
-    expect(say({})).toBe('Three stages, four practices. With membership.');
+    expect(say({ onPlan: true })).toBe(
+      'Three stages, four practices. With membership.'
+    );
+    expect(say({})).toBe('Three stages, four practices.');
     expect(say({ priceCents: 6900 })).toBe(
       'Three stages, four practices. £69 to keep.'
     );
     // No price and no plan that was read: nothing is promised.
-    expect(say({}, false)).toBe('Three stages, four practices.');
-    expect(say({ stageCount: 0, practiceCount: 0 })).toBe('With membership.');
+    expect(say({ onPlan: true }, false)).toBe('Three stages, four practices.');
+    expect(say({ onPlan: true, stageCount: 0, practiceCount: 0 })).toBe(
+      'With membership.'
+    );
   });
 });
 

@@ -22,7 +22,12 @@ vi.mock('./org-copy.svelte', () => ({ orgCopy: copy }));
 
 import { placeSets } from './place-sets';
 import type { OrgSets } from './sets';
-import { forYouPageOf, forYouPieceOf, newestOf } from './views/for-you';
+import {
+  forYouPageOf,
+  forYouPieceOf,
+  forYouStandingOf,
+  newestOf,
+} from './views/for-you';
 import { libraryPageOf } from './views/library';
 import { newSincePageOf } from './views/new-since';
 import { portalsPageOf } from './views/portals';
@@ -1105,5 +1110,52 @@ describe('ties on the date break by id, as the public list does', () => {
     expect(view?.read.ok ? view.read.pieces.map((p) => p.id) : null).toEqual(
       byId
     );
+  });
+});
+
+describe('when a membership renews, as For you says it', () => {
+  const membership = {
+    tierId: 't1',
+    tierName: 'Soul Path',
+    status: 'active',
+    billingInterval: 'month',
+    currentPeriodEnd: '2031-01-14T10:00:00.000Z',
+    cancelAtPeriodEnd: false,
+    priceMonthly: 1500,
+    priceAnnual: 14400,
+  };
+  const said = (over: object = {}) =>
+    forYouStandingOf(
+      {
+        team: false,
+        tierId: 't1',
+        following: true,
+        bought: [],
+        membership: { ...membership, ...over },
+      },
+      []
+    );
+
+  it('has its day and the year to move to; a copy kept from before too', () => {
+    for (const over of [{}, { unsettled: false }]) {
+      expect(said(over)).toMatchObject({
+        periodEnd: membership.currentPeriodEnd,
+        saving: { percent: 20 },
+      });
+    }
+  });
+
+  it('has neither while a payment is in dispute or a move to another plan waits', () => {
+    expect(said({ unsettled: true })).toMatchObject({
+      periodEnd: null,
+      saving: null,
+    });
+  });
+
+  it('still says when a cancelled one ends', () => {
+    expect(said({ unsettled: true, cancelAtPeriodEnd: true })).toMatchObject({
+      ending: true,
+      periodEnd: membership.currentPeriodEnd,
+    });
   });
 });

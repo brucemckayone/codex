@@ -1038,9 +1038,10 @@ export interface EnrolledCourseSummary {
    * Set while an open payment dispute holds back the caller's grant to this
    * course and nothing else opens it (Codex-2hxff.60): the card reads
    * "Paused: payment dispute", exactly when the course's lessons show the
-   * dispute notice. The kind only, never a date. `null` otherwise.
+   * dispute notice. The kind only, never a date. `null` otherwise, and absent
+   * when it could not be read.
    */
-  disputeHold: 'purchase_dispute' | 'subscription_dispute' | null;
+  disputeHold?: 'purchase_dispute' | 'subscription_dispute' | null;
   /**
    * May they go in now? False once the membership or the plan that let them in
    * has ended: the card stays, with their progress. OPTIONAL-additive.

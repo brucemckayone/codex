@@ -120,6 +120,13 @@ describe('a page that failed, in a space with a look', () => {
   });
 });
 
+it('a portal that is not there, to a visitor: its own page has the typeface alone, and the frame it brought for this is drawn', () => {
+  open(404, { look: { fonts: '', lost: { fonts: '', sheets: [], Lost } } });
+  expect(title()).toBe('There is nothing here.');
+  expect(document.title).toBe('There is nothing here. | Of Blood and Bones');
+  expect(links()).toEqual([HOME]);
+});
+
 describe('everywhere else', () => {
   test.each([
     ['no look', { look: null }],

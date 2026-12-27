@@ -8,6 +8,7 @@
  */
 import { coverEngravingAt } from '@codex/validation/pure';
 import type { JourneyCardRow } from '$lib/components/journeys/journey-entry-card';
+import { comesWithAPlan } from '$lib/for-you/comes-with-a-plan';
 import { deriveContentAccessKind } from '$lib/utils/content-access';
 import { getThumbnailDimensions } from '$lib/utils/image';
 import { getDisplayThumbnail } from '$lib/utils/thumbnail';
@@ -120,6 +121,9 @@ export interface PortalRow {
   practiceCount: number;
   featured: boolean;
   coverImageUrl: string | null;
+  includedInTierIds?: readonly string[] | null;
+  /** Sent in place of the plans (`comesWithAPlan`). */
+  onPlan?: boolean;
 }
 
 /**
@@ -149,6 +153,7 @@ export function portalOf(row: PortalRow): FrontPortal {
     stageNames: row.stageNames ?? [],
     practices: row.practiceCount,
     priceCents: row.priceCents,
+    onPlan: comesWithAPlan(row),
     featured: row.featured,
   };
 }

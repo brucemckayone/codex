@@ -95,6 +95,11 @@ export interface OrgMembership {
   billingInterval: string | null;
   currentPeriodEnd: string | null;
   cancelAtPeriodEnd: boolean;
+  /**
+   * It does not simply renew: a payment for it is in dispute, or a move to
+   * another plan or to the month waits. Absent on a copy kept from before.
+   */
+  unsettled?: boolean;
   priceMonthly: number;
   priceAnnual: number | null;
 }

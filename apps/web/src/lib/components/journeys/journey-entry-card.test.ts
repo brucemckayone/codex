@@ -242,8 +242,11 @@ describe('journeyViewEntry: the caller\u2019s words', () => {
   test('left out, the card reads the portal\u2019s own price', () => {
     const props = journeyViewEntry(journey, '/j');
     expect(props.priceCents).toBe(87600);
-    expect(props.membershipLabel).toBe('Membership');
+    expect(props.membershipLabel).toBeNull();
     expect('accessLabel' in props).toBe(false);
+    // The membership's by its plans, not for having no price.
+    const inAPlan = { ...journey, includedInTierIds: ['plan-1'] };
+    expect(journeyViewEntry(inAPlan, '/j').membershipLabel).toBe('Membership');
   });
 
   test('given, they replace the price, and the access line shows', () => {
