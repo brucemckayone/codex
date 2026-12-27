@@ -12,13 +12,18 @@
  */
 
 import type { BrandingSettingsResponse } from '@codex/shared-types';
-import { FRONT_POSTER_COLOURS, frontJsonSchema } from '@codex/validation';
+import {
+  FRONT_POSTER_COLOURS,
+  frontJsonSchema,
+  LOOKS,
+} from '@codex/validation';
 import { error } from '@sveltejs/kit';
 import { z } from 'zod';
 import { command, form, getRequestEvent, query } from '$app/server';
 import { FRONT_PICTURE_TYPES } from '$lib/front/front-editor';
 import { createServerApi } from '$lib/server/api';
 import { invalidateCache } from '$lib/server/cache';
+import { drawnPicture, fileFromDataUrl } from '$lib/server/data-url-file';
 import { forwardClientErrors } from '$lib/server/forward-client-errors';
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -108,6 +113,8 @@ const updateBrandingCommandSchema = z.object({
   // colour, etc. are all stored as keys inside tokenOverrides JSON. The
   // previously broken-out columns were dropped in Codex-g49b4.
   tokenOverrides: nullableString.optional(), // JSON string of Record<string, string | null>
+  // The look, sent only by the tab that changed it (see updateBrandingSchema).
+  look: z.enum(LOOKS).optional(),
   // Dark mode overrides
   darkModeOverrides: nullableString.optional(), // JSON string of Partial<ThemeColors>
   // Codex-wwedk: dark-theme tokenOverrides JSON (parallel to tokenOverrides).
@@ -136,6 +143,7 @@ export const updateBrandingCommand = command(
     radiusValue,
     densityValue,
     tokenOverrides,
+    look,
     darkModeOverrides,
     darkTokenOverrides,
     front,
@@ -156,6 +164,7 @@ export const updateBrandingCommand = command(
         radiusValue,
         densityValue,
         tokenOverrides,
+        look,
         darkModeOverrides,
         darkTokenOverrides,
         front,
@@ -280,17 +289,7 @@ export const uploadFrontPictureForm = form(
 );
 
 /** One of the poster's drawn files, as a data URL: WebP, at most 2 MB. */
-const posterFile = z
-  .string()
-  .max(2_800_000)
-  .regex(/^data:image\/webp;base64,[A-Za-z0-9+/]+=*$/);
-
-/** A poster file's data URL as a File, for the multipart body. */
-function posterFileOf(dataUrl: string, name: string): File {
-  const base64 = dataUrl.slice(dataUrl.indexOf(',') + 1);
-  const bytes = Uint8Array.from(atob(base64), (c) => c.charCodeAt(0));
-  return new File([bytes], `${name}.webp`, { type: 'image/webp' });
-}
+const posterFile = drawnPicture(['image/webp'], 2 * 1024 * 1024);
 
 /**
  * The world's poster the studio baked (Codex-4mxee.12.3, D2 figure 6): its
@@ -313,9 +312,9 @@ export const uploadFrontPoster = command(
     const api = createServerApi(platform, cookies);
     await forwardClientErrors(() =>
       api.org.uploadFrontPoster(orgId, colours, {
-        wide: posterFileOf(wide, 'wide'),
-        tall: posterFileOf(tall, 'tall'),
-        share: posterFileOf(share, 'share'),
+        wide: fileFromDataUrl(wide, 'wide'),
+        tall: fileFromDataUrl(tall, 'tall'),
+        share: fileFromDataUrl(share, 'share'),
       })
     );
     await invalidateCache(platform, orgId);

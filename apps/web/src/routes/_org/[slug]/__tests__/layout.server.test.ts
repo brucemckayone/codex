@@ -36,6 +36,7 @@ const {
   getPurchaseHistoryMock,
   listMyCourseSubscriptionsMock,
   listEnrolledCoursesMock,
+  listEnrolledJourneysMock,
   listPublishedJourneysMock,
   getPublicContentMock,
   getPublicCategoriesMock,
@@ -51,6 +52,8 @@ const {
   getPurchaseHistoryMock: vi.fn(),
   listMyCourseSubscriptionsMock: vi.fn(),
   listEnrolledCoursesMock: vi.fn(),
+  // For you's portals, whose paths have the stages the drawn panel's rings show.
+  listEnrolledJourneysMock: vi.fn(),
   // The catalogue's portals (Codex-4mxee.10.10): one read, counts and rows.
   listPublishedJourneysMock: vi.fn(),
   // The org's sets (Codex-4mxee.10.9): the catalogue's lists.
@@ -68,10 +71,15 @@ vi.mock('$lib/server/api', () => ({
     },
     tiers: { list: tiersListMock },
     account: { getPurchaseHistory: getPurchaseHistoryMock },
-    subscription: { listMyCourseSubscriptions: listMyCourseSubscriptionsMock },
+    subscription: {
+      listMyCourseSubscriptions: listMyCourseSubscriptionsMock,
+      getCurrent: async () => null,
+    },
     access: {
+      listPiecesOpenedByPortals: async () => [],
       getUserLibrary: getUserLibraryMock,
       listEnrolledCourses: listEnrolledCoursesMock,
+      listEnrolledJourneys: listEnrolledJourneysMock,
       listPublishedJourneys: listPublishedJourneysMock,
     },
     content: {
@@ -573,6 +581,94 @@ describe('org layout load — the frame', () => {
     ]);
   });
 
+  it('portals that could not be read are never none', async () => {
+    getPublicInfoMock.mockResolvedValue(publicOrg());
+    isFollowingMock.mockResolvedValue({ following: true });
+    listEnrolledCoursesMock.mockRejectedValue(new ApiError(503, 'API Error'));
+
+    const result = await runLoad(baseInput({ userId: 'user-9' }));
+
+    await expect(result.yourPortals).resolves.toBeNull();
+  });
+
+  describe('a ring for each stage of the panel’s portals', () => {
+    const MARROW = 'of-blood-and-bones';
+    const withLook = (look: string) => ({
+      ...publicOrg(),
+      slug: MARROW,
+      brandFineTune: { tokenOverrides: JSON.stringify({ 'org-look': look }) },
+    });
+    beforeEach(() => {
+      isFollowingMock.mockResolvedValue({ following: true });
+      listEnrolledCoursesMock.mockResolvedValue([
+        {
+          course: { id: 'c1', slug: 'source', title: 'Source' },
+          progress: { percent: 33, done: 1, total: 3 },
+        },
+      ]);
+      const practice = (contentId: string, sortOrder: number) => ({
+        contentId,
+        sortOrder,
+        title: contentId,
+        contentType: 'video',
+      });
+      // Every portal of theirs brings its own path, in the one read.
+      const path = {
+        completions: [{ contentId: 'a' }],
+        stages: [
+          {
+            id: 's1',
+            sortOrder: 0,
+            name: 'Arriving',
+            practices: [practice('a', 0)],
+          },
+          {
+            id: 's2',
+            sortOrder: 1,
+            name: 'Staying',
+            practices: [practice('b', 0), practice('c', 1)],
+          },
+        ],
+      };
+      listEnrolledJourneysMock.mockResolvedValue([
+        { pageId: 'p1', courseId: 'c1', slug: 'source', title: 'Source', path },
+      ]);
+    });
+    const stagesAt = async (look: string, routeId?: string) => {
+      getPublicInfoMock.mockResolvedValue(withLook(look));
+      const result = await runLoad(
+        baseInput({ slug: MARROW, userId: 'user-9', routeId })
+      );
+      const portals = await result.yourPortals;
+      return portals?.map((portal) => portal.stages);
+    };
+    const RINGS = [
+      [
+        { done: 1, total: 1 },
+        { done: 0, total: 2 },
+      ],
+    ];
+
+    it('comes with the look, on a page drawn from the portals’ paths and on one that is not', async () => {
+      expect(await stagesAt('drawn')).toEqual(RINGS);
+      // Your library draws from the courses alone: the paths stream after.
+      expect(await stagesAt('drawn', '/_org/[slug]/(space)/library')).toEqual(
+        RINGS
+      );
+    });
+
+    it('is sent to nobody else', async () => {
+      expect(await stagesAt('today')).toEqual([undefined]);
+    });
+
+    it('is left out when their paths could not be read, and the portals stay', async () => {
+      listEnrolledJourneysMock.mockRejectedValue(
+        new ApiError(503, 'API Error')
+      );
+      expect(await stagesAt('drawn')).toEqual([undefined]);
+    });
+  });
+
   it('a signed-in visitor is not inside, and no portals are read', async () => {
     getPublicInfoMock.mockResolvedValue(publicOrg());
 
@@ -778,6 +874,35 @@ describe('org layout load — the sets wait only on a place drawn from them', ()
     expect(Object.keys(later ?? {})).toEqual(
       expect.arrayContaining(['catalogue', 'standing', 'activity'])
     );
+  });
+
+  it('hands your standing on by itself where a look draws Explore, whatever the rest waits for', async () => {
+    const slug = 'of-blood-and-bones';
+    const at = (look: string, routeId: string) => {
+      getPublicInfoMock.mockResolvedValue({
+        ...publicOrg(),
+        slug,
+        brandFineTune: { tokenOverrides: JSON.stringify({ 'org-look': look }) },
+      });
+      return runLoad(baseInput({ slug, userId: 'user-9', routeId }));
+    };
+    const EXPLORE = '/_org/[slug]/(space)/explore';
+    isFollowingMock.mockResolvedValue({ following: true });
+    // The kinds never come, and the one piece with them.
+    getPublicContentMock.mockReturnValue(new Promise(() => {}));
+
+    const { standingLater } = await at('drawn', EXPLORE);
+    expect(await standingLater).toMatchObject({
+      ok: true,
+      value: { following: true },
+    });
+    // The gate, the sets and this are one question.
+    expect(isFollowingMock).toHaveBeenCalledTimes(1);
+
+    // Among the sets where a place waits for some; and no other space has it.
+    const portals = await at('drawn', '/_org/[slug]/(space)/portals');
+    expect(portals.standingLater).toBeNull();
+    expect((await at('today', EXPLORE)).standingLater).toBeNull();
   });
 
   it('nothing is read for a signed-in visitor who is not inside', async () => {

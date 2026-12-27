@@ -17,6 +17,9 @@ import type { SecondaryStorage } from '@codex/security';
  * finds the row and no copy, and writes none: looking a session up only reads,
  * in our own checks and in BetterAuth's.
  *
+ * A copy KV refuses to delete is logged by `copies` and does not stop the
+ * others; BetterAuth asks once more for each one on its list.
+ *
  * KV can go on answering with a deleted copy for up to about a minute in
  * places that had just read it. That is how KV works, and not a fault here.
  */

@@ -17,36 +17,22 @@
 
   The foot carries Switch to yearly (the saving), Stay yearly while a move to
   monthly waits, or Keep my membership while it ends; nothing while a payment
-  is due. Every write answers with the membership's new row, handed to the
-  page (`onplan`); nothing is read again.
+  is due. What each press does is `$lib/membership/held.svelte`, shared with
+  the drawn look; the markup is here.
 -->
 <script lang="ts">
   import { AlertCircleIcon, ArrowLeftRightIcon, CheckIcon, LogOutIcon } from '$lib/components/ui/Icon';
-  import { toast } from '$lib/components/ui/Toast';
-  import { membershipChangeInput } from '$lib/membership/course-plans';
-  import { type MoveRefusal, PlanChange } from '$lib/membership/plan-change.svelte';
+  import { createHeld, refusalWords } from '$lib/membership/held.svelte';
   import {
-    cancelRowLine,
     cancelTicks,
     changeRowLine,
     confirmWords,
-    footOf,
     type MemberPlan,
-    movedToast,
-    optionsOf,
-    type PlanOption,
     priceWords,
     statusLine,
     type TierPrices,
   } from '$lib/membership/plan';
-  import {
-    cancelSubscription,
-    changeSubscriptionTier,
-    keepCurrentPlan,
-    previewSubscriptionTierChange,
-    reactivateSubscription,
-  } from '$lib/remote/subscription.remote';
-  import type { CurrentSubscription, TierChangePreview } from '$lib/types';
+  import type { CurrentSubscription } from '$lib/types';
   import { formatSentenceDate } from '$lib/utils/format';
   import * as m from '$paraglide/messages';
 
@@ -64,112 +50,23 @@
     onplan: (next: CurrentSubscription) => void;
     /** Money moved today (into yearly): the page reads its receipts again. */
     onpaid: () => void;
+    /** A write got no answer: the page reads the plan again. */
+    reread: () => Promise<boolean>;
   }
 
-  const { plan, tiers, orgId, orgName, retryAt, boughtTitles, choose, onplan, onpaid }: Props = $props();
+  const { plan, tiers, orgId, orgName, retryAt, boughtTitles, choose, onplan, onpaid, reread }: Props = $props();
 
   const uid = $props.id();
-  const options = $derived(optionsOf(plan, tiers));
-  const foot = $derived(footOf(plan));
-  const cancelLine = $derived(cancelRowLine(plan));
-  const locked = $derived(plan.standing === 'ends');
-
-  let open = $state<'' | 'change' | 'cancel'>('');
-  let busy = $state<'' | 'cancel' | 'keep' | 'stay'>('');
-
-  const change = new PlanChange<PlanOption, TierChangePreview, CurrentSubscription>({
-    preview: (option) =>
-      previewSubscriptionTierChange({
-        organizationId: orgId,
-        newTierId: option.tierId,
-        billingInterval: option.interval,
-      }),
-    commit: (option, preview) =>
-      changeSubscriptionTier(membershipChangeInput(orgId, option, preview)),
-    done: (next, option, preview) => {
-      const before = plan;
-      onplan(next);
-      open = '';
-      const said = movedToast(option, preview, before);
-      if (preview.takesEffect === 'now') {
-        // Money moved now: no Undo; the receipt is the record.
-        toast.success(said);
-        onpaid();
-        return;
-      }
-      toast.add({
-        title: said,
-        variant: 'neutral',
-        action: { label: m.you_undo(), onPress: () => void stay() },
-      });
-    },
+  const held = createHeld({
+    plan: () => plan,
+    tiers: () => tiers,
+    orgId: () => orgId,
+    choose: () => choose,
+    onplan: (next) => onplan(next),
+    onpaid: () => onpaid(),
+    reread: () => reread(),
   });
-
-  // For you's Switch to yearly: the plans open, the yearly one chosen.
-  let arrived = false;
-  $effect(() => {
-    if (arrived || choose !== 'year' || plan.interval !== 'month' || locked) return;
-    arrived = true;
-    const yearly = options.find((o) => o.tierId === plan.tierId && o.interval === 'year');
-    if (!yearly) return;
-    open = 'change';
-    void change.choose(yearly);
-  });
-
-  function refusalWords(why: MoveRefusal | null): string {
-    if (why === 'declined') return m.membership_declined();
-    if (why === 'cancelling') return m.membership_keep_first();
-    return m.membership_refused();
-  }
-
-  function toggle(what: 'change' | 'cancel') {
-    change.notNow();
-    open = open === what ? '' : what;
-  }
-
-  function switchToYearly() {
-    const yearly = options.find((o) => o.tierId === plan.tierId && o.interval === 'year');
-    if (!yearly) return;
-    open = 'change';
-    if (change.chosen?.id !== yearly.id) void change.choose(yearly);
-  }
-
-  type Answer = { success: true; data: CurrentSubscription } | { success: false };
-  async function write(what: 'cancel' | 'keep' | 'stay', send: () => Promise<Answer>): Promise<CurrentSubscription | null> {
-    busy = what;
-    const answer = await send().catch((): Answer => ({ success: false }));
-    busy = '';
-    if (!answer.success) {
-      toast.error(m.membership_refused());
-      return null;
-    }
-    onplan(answer.data);
-    return answer.data;
-  }
-
-  async function cancel() {
-    const until = plan.periodEnd ? formatSentenceDate(plan.periodEnd) : '';
-    const next = await write('cancel', () => cancelSubscription({ organizationId: orgId }));
-    if (!next) return;
-    open = '';
-    toast.add({
-      title: m.membership_cancelled({ date: until }),
-      variant: 'neutral',
-      action: { label: m.you_undo(), onPress: () => void keep() },
-    });
-  }
-
-  async function keep() {
-    const next = await write('keep', () => reactivateSubscription({ organizationId: orgId }));
-    if (next?.currentPeriodEnd) {
-      toast.success(m.membership_kept({ date: formatSentenceDate(next.currentPeriodEnd) }));
-    }
-  }
-
-  async function stay() {
-    const next = await write('stay', () => keepCurrentPlan({ organizationId: orgId }));
-    if (next) toast.success(m.membership_kept_plan({ plan: next.tier?.name ?? plan.tierName }));
-  }
+  const { change, toggle, switchToYearly, cancel, keep, stay } = held;
 </script>
 
 <section class="mem-part" aria-label={m.membership_your_plan()}>
@@ -181,15 +78,15 @@
       {#if plan.standing === 'due'}<AlertCircleIcon />{/if}{statusLine(plan, retryAt)}
     </p>
     <p class="mem-plan__text">{m.membership_opens()}</p>
-    {#each foot ? [foot] : [] as f (f.action)}
+    {#each held.foot ? [held.foot] : [] as f (f.action)}
       <div class="mem-plan__foot">
         <span>{f.text}</span>
         {#if f.action === 'year'}
           <button type="button" class="mem-btn" data-v="on-media" onclick={switchToYearly}>{m.membership_switch_yearly()}</button>
         {:else if f.action === 'stay'}
-          <button type="button" class="mem-btn" data-v="on-media" disabled={busy === 'stay'} onclick={stay}>{m.membership_stay_yearly()}</button>
+          <button type="button" class="mem-btn" data-v="on-media" disabled={held.busy === 'stay'} onclick={stay}>{m.membership_stay_yearly()}</button>
         {:else}
-          <button type="button" class="mem-btn" data-v="on-media" disabled={busy === 'keep'} onclick={keep}>{m.membership_keep()}</button>
+          <button type="button" class="mem-btn" data-v="on-media" disabled={held.busy === 'keep'} onclick={keep}>{m.membership_keep()}</button>
         {/if}
       </div>
     {/each}
@@ -205,23 +102,23 @@
       <button
         type="button"
         class="mem-more"
-        aria-expanded={open === 'change'}
+        aria-expanded={held.open === 'change'}
         aria-controls="{uid}-plans"
         onclick={() => toggle('change')}
       >
-        {open === 'change' ? m.membership_close() : m.membership_see_plans()}
+        {held.open === 'change' ? m.membership_close() : m.membership_see_plans()}
       </button>
     </li>
-    {#if open === 'change'}
+    {#if held.open === 'change'}
       <li class="mem-panel" id="{uid}-plans">
         <ul class="mem-opts">
-          {#each options as option (option.id)}
+          {#each held.options as option (option.id)}
             {@const chosen = change.chosen?.id === option.id}
             <li class="mem-opt" data-mine={option.mine ? '' : undefined} data-chosen={chosen ? '' : undefined}>
               <div><b>{option.name}</b><p>{option.cost}</p></div>
               {#if option.mine}
                 <span class="mem-tag">{m.membership_your_tag()}</span>
-              {:else if locked}
+              {:else if held.locked}
                 <span class="mem-tag" data-quiet>{m.membership_keep_first()}</span>
               {:else}
                 <button
@@ -253,7 +150,7 @@
                             : m.membership_moving()
                           : words.button}
                       </button>
-                      <button type="button" class="mem-btn" data-v="quiet" onclick={() => change.notNow()}>{m.membership_not_now()}</button>
+                      <button type="button" class="mem-btn" data-v="quiet" disabled={change.paying} onclick={() => change.notNow()}>{m.membership_not_now()}</button>
                     </p>
                   {:else}
                     {#if change.phase === 'previewing'}
@@ -278,7 +175,7 @@
         {/if}
       </li>
     {/if}
-    {#each cancelLine ? [cancelLine] : [] as line (line)}
+    {#each held.cancelLine ? [held.cancelLine] : [] as line (line)}
       <li class="mem-row" data-row="cancel">
         <LogOutIcon />
         <div>
@@ -288,14 +185,14 @@
         <button
           type="button"
           class="mem-more"
-          aria-expanded={open === 'cancel'}
+          aria-expanded={held.open === 'cancel'}
           aria-controls="{uid}-cancel-in"
           onclick={() => toggle('cancel')}
         >
-          {open === 'cancel' ? m.membership_close() : m.membership_cancel()}
+          {held.open === 'cancel' ? m.membership_close() : m.membership_cancel()}
         </button>
       </li>
-      {#if open === 'cancel'}
+      {#if held.open === 'cancel'}
         {@const until = plan.periodEnd ? formatSentenceDate(plan.periodEnd) : ''}
         <li class="mem-panel" id="{uid}-cancel-in">
           <p class="mem-panel__lead">{m.membership_cancel_lead()}</p>
@@ -305,10 +202,10 @@
             {/each}
           </ul>
           <p class="mem-acts">
-            <button type="button" class="mem-btn" data-v="quiet" disabled={busy === 'cancel'} onclick={cancel}>
-              {busy === 'cancel' ? m.membership_cancelling() : m.membership_cancel_on({ date: until })}
+            <button type="button" class="mem-btn" data-v="quiet" disabled={held.busy === 'cancel'} onclick={cancel}>
+              {held.busy === 'cancel' ? m.membership_cancelling() : m.membership_cancel_on({ date: until })}
             </button>
-            <button type="button" class="mem-btn" data-v="primary" onclick={() => (open = '')}>{m.membership_keep()}</button>
+            <button type="button" class="mem-btn" data-v="primary" onclick={held.close}>{m.membership_keep()}</button>
           </p>
         </li>
       {/if}

@@ -1,0 +1,52 @@
+/*
+  Signing in and joining: the lake before sunrise. Night until they are in,
+  then daylight. `data-joining` on the layout is the ground under the words:
+  night, turning (no words), day. Beside visit.css, which has the bar and foot.
+*/
+.org-layout[data-look='drawn'][data-frame='visit'][data-joining]{--jn-yh:clamp(16.5rem,36.5svh,25rem);--jn-r:clamp(5rem,min(15.4svh,9.6vw),9.5rem);--jn-fw:25rem;--jn-pr:clamp(var(--side),9.4vw,12rem);--jn-up:-.64;--color-heading:#f7ecd9;isolation:isolate;min-height:100svh;background:#2a0d0f}
+.org-layout[data-look='drawn'][data-frame='visit'][data-joining=day]{--color-text:#2a0d0f;--color-text-secondary:#5e3430;--color-heading:#a80d14;--color-line:#a80d14;--color-focus:#e11d48;background:#f4e8d2}
+/* The page is the whole window: it makes no room for the bar, which lies on the sky. */
+.org-layout[data-look='drawn'][data-frame='visit'][data-joining] .org-main{padding:0;background:none}
+.org-layout[data-joining] .vb nav .dr-btn{display:none}.org-layout[data-joining] .vf{padding-top:1.5rem;padding-bottom:1.8rem}.org-layout[data-joining] .vf nav{font-size:1rem}.org-layout[data-joining] .vf p{margin-top:1rem}
+.org-layout[data-joining] :is(.vb,.vf,.jn){transition:opacity .28s ease}.org-layout:is([data-joining=turning],[data-opens]) :is(.vb,.vf,.jn){opacity:0;pointer-events:none}
+
+/* The place. What is under the canvas stands here until the water is drawn, and is all there is without it. */
+.jn-scene{position:absolute;inset:0;min-height:100svh;overflow:hidden;z-index:-1;background:radial-gradient(70vw 15svh at calc(100% - var(--jn-pr) - var(--jn-fw)/2) var(--jn-yh),#e98a42 0,#a92a1c 34%,#6d1214 58%,transparent 100%),#2a0d0f}
+[data-joining=day] .jn-scene{background:radial-gradient(60vw 46svh at calc(100% - var(--jn-pr) - var(--jn-fw)/2) calc(var(--jn-yh) - 5rem),#fbd49a 0,#f8e2bd 45%,transparent 100%),#f4e8d2}
+.jn-scene::before{content:'';position:absolute;left:0;right:0;top:var(--jn-yh);height:1.5px;background:#a92a1c}.jn-scene canvas{position:absolute;inset:0;width:100%;height:100%;opacity:0;transition:opacity 1.6s ease}[data-lake] .jn-scene canvas{opacity:1}
+.jn-sun{position:absolute;top:0;height:var(--jn-yh);right:calc(var(--jn-pr) + var(--jn-fw)/2 - var(--jn-r)*1.1);width:calc(var(--jn-r)*2.2);overflow:hidden}.jn-sun>*{position:absolute;left:50%;top:calc(100% - var(--jn-r)*var(--jn-up));transform:translate(-50%,-50%)}.jn-sun i{width:calc(var(--jn-r)*2.2);aspect-ratio:1;border-radius:50%;background:#fbd08c}.jn-sun img{width:calc(var(--jn-r)*2);height:auto}
+[data-joining=day]:not([data-lake]) .jn-sun{--jn-up:1.02;transform:translateX(-14.5vw)}[data-lake] .jn-sun{opacity:0}
+
+/* The words: the big ones stand on the horizon, the rest lie on the water, and the form is where the light comes down. */
+.jn{position:relative;display:grid;min-height:100svh;padding:0 var(--jn-pr) 3rem var(--side);grid-template-columns:minmax(0,1fr) var(--jn-fw);grid-template-rows:var(--jn-yh) auto;column-gap:clamp(3rem,7vw,8rem);align-content:start}
+.jn h1{grid-column:1/-1;align-self:end;max-width:7.7em;padding-bottom:.17em;font-size:clamp(3.2rem,7.5vw,8rem);line-height:.98;letter-spacing:-.034em;text-wrap:balance}.jn h1:focus{outline:none}
+.jn-say{grid-column:1;padding-top:clamp(2.2rem,5.4svh,3.6rem);max-width:33rem}.jn-lead{font-size:clamp(1.25rem,1.7vw,1.6rem);line-height:1.45;overflow-wrap:anywhere}
+.jn-gives{list-style:none;margin:0;padding:0;display:grid;gap:1.15rem;font:500 clamp(1.3rem,1.95vw,1.9rem)/1.25 var(--font-heading);letter-spacing:-.012em}.jn-gives li{text-wrap:balance}.jn-card{margin-top:1.8rem}
+.jn-form>p+form{margin-top:1.4rem}.jn-form{grid-column:2;grid-row:2;align-self:start;padding-top:clamp(2.4rem,6svh,4rem)}
+/* The way on, while the sun comes up: at the foot of the window from the first moment, on any light. */
+.jn-on{position:fixed;z-index:1;left:var(--side);bottom:calc(1.6rem + env(safe-area-inset-bottom,0px))}
+/* With no script it is all there. With one, the sun comes up before "You are in" is said; if it never does, the words come by themselves. */
+@media (scripting:enabled) and (prefers-reduced-motion:no-preference){[data-joining=night] .jn[data-first]{animation:jn-late .4s ease 5s both}@keyframes jn-late{from{opacity:0}}}
+
+/* A field is a line of the lake: it swells where they are. */
+.org-layout[data-joining]{--jn-line:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 400 9' preserveAspectRatio='none'%3E%3Cpath fill='%23f7ecd9' fill-opacity='.86' d='M0 5C30 3.8 52 3.6 88 4.2 132 5 160 5.6 204 4.6 246 3.6 286 3.4 322 4.3 352 5 378 5.2 400 4.6V5.5C376 6.5 350 6.7 320 6 284 5.2 250 5.8 206 6.6 162 7.4 128 7 86 5.9 52 5 28 5.2 0 5.9Z'/%3E%3C/svg%3E");--jn-line-on:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 400 14' preserveAspectRatio='none'%3E%3Cpath fill='%23f3a050' d='M0 7C30 5.2 52 4.6 88 5.4 132 6.4 160 8 204 6.2 246 4.4 286 3.8 322 5.4 352 6.8 378 7.2 400 6.2V8C376 10 350 10.6 320 9.4 284 8 250 9 206 11 162 13 128 12 86 9.6 52 7.6 28 7.8 0 8.8Z'/%3E%3C/svg%3E")}
+.jn-f{position:relative;margin-bottom:1.25rem}.jn-f label{display:block;font-size:1rem;line-height:1.3;color:inherit}
+.org-layout[data-joining] .jn-f input{display:block;width:100%;height:3.1rem;margin:0;padding:.2rem 0 .55rem;border:0;border-radius:0;box-shadow:none;color:var(--color-text);font:400 1.3rem/1.4 var(--font-body);caret-color:#f3a050;-webkit-appearance:none;appearance:none;background:transparent var(--jn-line) 0 100%/100% 9px no-repeat;transition:background-size .5s ease}
+.org-layout[data-joining] .jn-f input:focus{outline:none;background-image:var(--jn-line-on);background-size:100% 14px}.org-layout[data-joining] .jn-f input:-webkit-autofill{-webkit-text-fill-color:var(--color-text);transition:background-color 1e6s 0s,color 1e6s 0s}.jn ::selection{background:#f3a050;color:#2a0d0f}
+.jn-f:focus-within label{color:#ffd9a3}.jn-f:has(.jn-see) input{padding-right:4.6rem!important}.jn-see{position:absolute;right:-.6rem;top:1.55rem;min-width:3.4rem;min-height:var(--tap);padding:0 .6rem;border:0;background:none;color:inherit;font:inherit;font-size:1rem;text-decoration:underline;text-underline-offset:.28em;cursor:pointer}
+.jn-under{margin-top:.5rem;font-size:.95rem;line-height:1.45}.jn-f--bad .jn-under{font-weight:600}.jn-f--bad label::after{content:'';display:inline-block;width:.55rem;height:.55rem;margin-left:.5rem;border-radius:50%;background:#f3a050}
+.jn-acts{display:flex;flex-wrap:wrap;align-items:center;gap:.6rem 1.6rem;margin-top:1.7rem}.jn-turn{margin-top:1.5rem}.jn-turn span{display:block}.jn-sent{margin-top:1.4rem;font-weight:600}
+.jn :is(.jn-turn,.jn-acts,.jn-err) a:not(.dr-btn){display:inline-block;padding:.6rem 0;color:inherit;text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:.28em}.org-layout[data-joining] .jn-err a{display:inline}.jn-err a+a{margin-left:1.4rem}
+.jn-err{margin-bottom:1.3rem;padding-left:1.1rem;border-left:4px solid #f3a050;font-size:1.0625rem;line-height:1.5}
+
+@media (max-height:760px) and (min-width:901px){.org-layout[data-look='drawn'][data-frame='visit'][data-joining]{--jn-yh:15.2rem}.jn-f{margin-bottom:.9rem}.jn-acts{margin-top:1.2rem}.jn-turn{margin-top:.9rem}.jn h1{font-size:clamp(3.2rem,6.4vw,6rem)}}
+@media (max-width:900px){
+ .org-layout[data-look='drawn'][data-frame='visit'][data-joining]{--jn-yh:15.4rem;--jn-r:clamp(3.4rem,14.8vw,6.5rem);--jn-fw:0rem;--jn-pr:var(--side)}.jn-sun{right:.35rem}[data-joining=day]:not([data-lake]) .jn-sun{transform:none}
+ .jn-scene{background:radial-gradient(90vw 6rem at calc(100% - var(--side) - var(--jn-r)*.9) var(--jn-yh),#e98a42 0,#a92a1c 34%,#6d1214 58%,transparent 100%),#2a0d0f}
+ .jn{grid-template-columns:minmax(0,1fr);padding-bottom:2rem}.jn-form{grid-column:1;grid-row:auto;padding-top:1.5rem;max-width:30rem}.jn h1{font-size:clamp(2.7rem,12.4vw,5.4rem);max-width:min(4.9em,64vw);padding-bottom:.2em}.jn-say{padding-top:1.6rem}.jn-lead{font-size:1.15rem}
+ .jn-gives{gap:.42rem;font-size:1.16rem}.jn-card{margin-top:.55rem;font-size:1rem}.jn-f{margin-bottom:.95rem}.org-layout[data-joining] .jn-f input{height:2.9rem;font-size:1.2rem}.jn-acts{margin-top:1.3rem}.jn-turn{margin-top:.8rem}}
+/* A short phone has a lower sky, so the button is in reach. */
+@media (max-width:700px) and (max-height:740px){.org-layout[data-look='drawn'][data-frame='visit'][data-joining]{--jn-yh:10.4rem;--jn-r:3.2rem}.jn h1{font-size:2.35rem;max-width:7.7em}.jn-say{padding-top:1.15rem}.jn-gives{gap:.25rem;font-size:1.1rem}.jn-card{margin-top:.35rem}.jn-form{padding-top:1rem}.jn-f{margin-bottom:.7rem}.org-layout[data-joining] .jn-f input{height:2.75rem}.jn-acts{margin-top:.8rem}.jn-turn{margin-top:.5rem}}
+/* A narrow screen with very large text (`big.css`). */
+@media (max-width:19rem){.org-layout[data-look='drawn'][data-frame='visit'][data-joining]{--jn-yh:9rem;--jn-r:2.6rem}.jn h1{font-size:min(2.35rem,12.5vw);max-width:100%}.jn-see{position:static;margin:0}.jn-f:has(.jn-see) input{padding-right:0!important}}
+@media (prefers-reduced-motion:reduce){.org-layout[data-joining] :is(.vb,.vf,.jn,.jn-f input),.jn-scene canvas{transition:none!important}}

@@ -207,6 +207,14 @@ export const courses = pgTable(
     // or clearing a cover deletes the old one (Codex-kk9nv.5).
     coverImageKey: varchar('cover_image_key', { length: 500 }),
 
+    // The cover drawn as an engraving, for a paper ground and a dark one: null
+    // until it has been. The word names both files in the COVER'S OWN folder,
+    // `{coverImageKey}/{word}-paper.webp` and `-dark.webp`, as
+    // `{inks}-{8 hex}`: how it was drawn, and a nonce, so drawing it again
+    // never reuses an address a browser has kept. It says nothing about any
+    // other cover, so every write of `coverImageKey` clears it.
+    coverEngraving: varchar('cover_engraving', { length: 40 }),
+
     // Still-image HERO — an UPLOADED image, the same shape as `coverImageKey`
     // above and for the same reason (Codex-490z7, contract amendment A32).
     //
@@ -252,6 +260,12 @@ export const courses = pgTable(
     // for a 180px slot while `sm` (200px) leaves nothing for a 2x display.
     // A new folder per upload, as the cover's.
     signatureImageKey: varchar('signature_image_key', { length: 500 }),
+
+    // A photograph of the guide, uploaded. Before it the page had only a frame
+    // of the guide's video to show. Never the signature above, which is a scan
+    // of ink. `ImageProcessingService.processPortalPicture` writes
+    // {sm,md,lg,xl}.webp under it, in a new folder per upload, as the cover's.
+    guidePictureKey: varchar('guide_picture_key', { length: 500 }),
 
     // Sell media — media-item refs (reuse the transcoding pipeline; §10).
     introVideoMediaId: uuid('intro_video_media_id').references(
@@ -346,6 +360,11 @@ export const courseStages = pgTable(
     mediaId: uuid('media_id').references(() => mediaItems.id, {
       onDelete: 'set null',
     }),
+    // The stage's own picture, uploaded: a real picture, where `mediaId` lends
+    // a frame of a film. Written by its upload alone. The curriculum's save
+    // doesn't carry it, so an old tab can't undo an upload; a stage the save
+    // drops gives it up. Files as the cover's: {sm,md,lg,xl}.webp under it.
+    pictureKey: varchar('picture_key', { length: 500 }),
     sortOrder: integer('sort_order').notNull(), // the gate order
 
     createdAt: timestamp('created_at', { withTimezone: true })

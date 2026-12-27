@@ -75,7 +75,7 @@ vi.mock('$lib/components/ui/PortalWorld/world-driver', () => ({
 }));
 
 import { loadPlayerCore } from '$lib/components/player/load-core';
-import { countsOf, pieceOf } from '$lib/front/front-data';
+import { countsOf, type PersonRow, pieceOf } from '$lib/front/front-data';
 import { catalogueOf } from '$lib/front/front-model';
 import type { FrontLoad } from '$lib/front/front-page';
 import { frontPageOf } from '$lib/front/front-page';
@@ -132,6 +132,7 @@ function load(): FrontLoad {
   // As `loadFront` sends it: the pieces mapped, the sums made from them.
   const pieces = [pieceOf(PIECE)];
   return {
+    failed: [],
     pieces,
     catalogue: catalogueOf(pieces),
     counts: countsOf(null, pieces, 0),
@@ -271,7 +272,7 @@ describe('the Front: who is looking, after load', () => {
 
 describe('the Front: who makes this', () => {
   it('leads to what each has made here, at an address this space has', async () => {
-    const person = (name: string, username: string | null) => ({
+    const person = (name: string, username: string | null): PersonRow => ({
       id: name,
       name,
       username,

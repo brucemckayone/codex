@@ -439,6 +439,41 @@ describe('pageBuilder — page-kit v2 actions (WP-7a)', () => {
     });
   });
 
+  describe('setSalesPage', () => {
+    it('sets the sales page on the design, merged, and marks dirty', () => {
+      pageBuilder.setSalesPage('touch');
+      expect(pageBuilder.pending?.design).toEqual({
+        style: 'clean',
+        page: 'touch',
+      });
+      expect(pageBuilder.isDirty).toBe(true);
+    });
+
+    it('refuses a page nobody knows', () => {
+      pageBuilder.setSalesPage('lava' as never);
+      expect(pageBuilder.pending?.design).not.toHaveProperty('page');
+      expect(pageBuilder.canUndo).toBe(false);
+    });
+
+    it('is a no-op at the page it is on, and one undo step otherwise', () => {
+      pageBuilder.setSalesPage('touch');
+      pageBuilder.setSalesPage('touch');
+      pageBuilder.setSalesPage('light');
+      pageBuilder.undo();
+      expect(pageBuilder.pending?.design?.page).toBe('touch');
+      pageBuilder.undo();
+      expect(pageBuilder.pending?.design).not.toHaveProperty('page');
+      expect(pageBuilder.isDirty).toBe(false);
+    });
+
+    it('stays when the Style changes or the look is reset', () => {
+      pageBuilder.setSalesPage('around');
+      pageBuilder.setPageStyle('path');
+      pageBuilder.resetPageLook();
+      expect(pageBuilder.pending?.design?.page).toBe('around');
+    });
+  });
+
   describe('setPageLettered (Codex-4mxee.10.2)', () => {
     it('sets it on the page design, merged, and marks dirty; off deletes it', () => {
       pageBuilder.setPageLettered(true);

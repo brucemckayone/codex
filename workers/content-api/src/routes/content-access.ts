@@ -17,10 +17,6 @@ import {
   verifyMediaPreviewToken,
   verifyOrgFilmToken,
 } from '@codex/access';
-import {
-  type InvalidateUserLibraryArgs,
-  invalidateUserLibrary,
-} from '@codex/cache';
 import { CACHE_PRESETS } from '@codex/constants';
 import {
   combineSubjects,
@@ -28,7 +24,6 @@ import {
   rateLimit,
   trustedIpSubject,
 } from '@codex/security';
-import { isServiceError } from '@codex/service-errors';
 import type { HonoEnv } from '@codex/shared-types';
 import {
   canEnterCourseParamsSchema,
@@ -52,6 +47,7 @@ import {
 import { PaginatedResult, procedure } from '@codex/worker-utils';
 import { type Context, Hono } from 'hono';
 import { createMiddleware } from 'hono/factory';
+import { libraryBumpOf, writeThenBumpLibrary } from './library-bump';
 import { resolveR2PublicBases, toPublicItem } from './r2-public-urls';
 
 const app = new Hono<HonoEnv>();
@@ -968,7 +964,8 @@ app.get(
  *
  * Save playback progress for video content.
  * Protected by authenticated user policy with standard API rate limiting (100 req/min).
- * Returns 204 No Content on success (no response body needed for update operations).
+ * Answers 200 with where the piece is now, and whether this save was kept: one
+ * from before the piece was last started again is not.
  * @returns {UpdatePlaybackProgressResponse}
  */
 app.post(
@@ -982,59 +979,48 @@ app.post(
       params: createIdParamsSchema(),
       body: savePlaybackProgressSchema.omit({ contentId: true }),
     },
-    successStatus: 204, // No Content - update successful, no response body
     handler: async (ctx): Promise<UpdatePlaybackProgressResponse> => {
       const { params, body } = ctx.input;
 
-      await ctx.services.access.savePlaybackProgress(ctx.user.id, {
+      return ctx.services.access.savePlaybackProgress(ctx.user.id, {
         contentId: params.id,
         ...body,
       });
-
-      return null; // 204 returns no body
     },
   })
 );
 
-/** The signed-in person's library bump, from a route's context. */
-function libraryBumpOf(ctx: {
-  env: { CACHE_KV?: InvalidateUserLibraryArgs['kv'] };
-  executionCtx: { waitUntil(promise: Promise<unknown>): void };
-  user: { id: string };
-  obs?: InvalidateUserLibraryArgs['logger'];
-}): InvalidateUserLibraryArgs {
-  return {
-    kv: ctx.env.CACHE_KV,
-    waitUntil: ctx.executionCtx.waitUntil.bind(ctx.executionCtx),
-    userId: ctx.user.id,
-    logger: ctx.obs,
-  };
-}
-
 /**
- * A Your-library write, then the person's library version bump, so another
- * device's library store refetches. A write that throws may still have
- * landed, so the bump runs then too (review S7); a refusal (a 4xx: the
- * service checked and wrote nothing) bumps nothing. `changed` says whether an
- * answered write moved anything.
+ * POST /api/access/content/:id/progress/restart
+ *
+ * Start a piece again: the signed-in person's place goes to 0 on every
+ * device, and no save from before it is kept. A finished piece stays
+ * finished. Only their own row: the service scopes by `ctx.user.id`. 200 also
+ * for a piece never begun, with nothing written. Bumps their library version
+ * when a place moved, so another device's stores take it in.
+ * @returns {{ restarts: number }}
  */
-async function writeThenBumpLibrary<T>(
-  bump: InvalidateUserLibraryArgs,
-  write: () => Promise<T>,
-  changed: (result: T) => boolean = () => true
-): Promise<T> {
-  let moved = true;
-  try {
-    const result = await write();
-    moved = changed(result);
-    return result;
-  } catch (error) {
-    if (isServiceError(error) && error.statusCode < 500) moved = false;
-    throw error;
-  } finally {
-    if (moved) invalidateUserLibrary(bump);
-  }
-}
+app.post(
+  '/content/:id/progress/restart',
+  procedure({
+    policy: {
+      auth: 'required',
+      rateLimit: 'api',
+    },
+    input: {
+      params: createIdParamsSchema(),
+    },
+    handler: async (ctx): Promise<{ restarts: number }> => {
+      const { restarts } = await writeThenBumpLibrary(
+        libraryBumpOf(ctx),
+        () =>
+          ctx.services.access.restartPlayback(ctx.user.id, ctx.input.params.id),
+        (restarted) => restarted.written
+      );
+      return { restarts };
+    },
+  })
+);
 
 /**
  * POST /api/access/content/:id/progress/dismiss

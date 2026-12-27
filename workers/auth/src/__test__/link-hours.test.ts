@@ -84,6 +84,9 @@ describe('a link works for as long as its email says', () => {
     const asked = Date.now();
     await ask('/request-password-reset', { email });
     const { resetUrl, expiryHours } = emailOf('password-reset');
+    // Its words say "after {{expiryHours}} hour": another number needs others
+    // (seed-email-templates.ts, and a migration for the row production has).
+    expect(expiryHours).toBe('1');
     const token = new URL(resetUrl ?? '').searchParams.get('token');
     const [kept] = await db
       .select({ expiresAt: schema.verification.expiresAt })

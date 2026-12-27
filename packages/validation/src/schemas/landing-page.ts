@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { urlSchema } from '../primitives';
+import { PORTAL_PAGE_IDS } from '../pure/portal-page';
 
 /**
  * The page kit's v2 vocabulary — the zod TWIN of
@@ -268,6 +269,18 @@ export const pageLetteredSchema = z
   .optional();
 
 /**
+ * Which sales page a portal draws ({@link PORTAL_PAGE_IDS}). Page-only, beside
+ * `world`, and REJECTS an unknown value as `world` does: degrading it would
+ * put a whole different page live that nobody chose. Absent passes and reads
+ * as the default.
+ */
+export const pagePageSchema = z
+  .enum(PORTAL_PAGE_IDS, {
+    error: 'Unknown sales page. Refresh and choose a page again.',
+  })
+  .optional();
+
+/**
  * A PAGE's v2 look (`landing_pages.design`, contract §2/§3). See note above.
  *
  * `style` REJECTS an unrecognised value instead of degrading — same
@@ -287,5 +300,6 @@ export const pageDesignSchema = z.object({
   facets: pageFacetsSchema,
   world: pageWorldSchema,
   lettered: pageLetteredSchema,
+  page: pagePageSchema,
 });
 export type PageDesignBody = z.infer<typeof pageDesignSchema>;

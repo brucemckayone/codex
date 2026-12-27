@@ -1,0 +1,126 @@
+/* What every drawn sales page has round it (`SalesPage.svelte`). */
+
+/*
+  The app dresses plain elements for its own pages, in colours that follow the
+  theme (`$lib/styles/base.css`). A drawn page keeps its own ground in either
+  theme, so here they start undressed and say what the page says. Two classes:
+  more than the app's rules, less than any page's own.
+*/
+.dp.dp {
+  color-scheme: light;
+}
+
+.dp.dp :is(blockquote, figcaption, label, legend, small) {
+  margin: 0;
+  color: inherit;
+  font-size: inherit;
+  font-style: normal;
+  font-weight: inherit;
+  text-align: inherit;
+}
+
+.dp.dp li {
+  margin: 0;
+}
+
+.dp.dp p {
+  max-width: none;
+}
+
+.dp.dp b {
+  font-weight: bolder;
+}
+
+.dp.dp :is(h1, h2, h3) {
+  letter-spacing: var(--track);
+  line-height: 1.02;
+  text-wrap: balance;
+}
+
+/* A link looks like one, unless its page has made something else of it. */
+.dp.dp a {
+  text-decoration: underline;
+  text-underline-offset: auto;
+}
+
+.dp.dp blockquote {
+  padding: 0;
+  border: 0;
+}
+
+/*
+  Where the keyboard is: dark inside light, so that one of the two is seen on
+  any ground a page has, and on a button of the brand's own colour. A way to
+  pay wears it for the dot inside it.
+*/
+.dp.dp :is(:focus-visible, label:has(:focus-visible)) {
+  outline: 3px solid var(--dp-light);
+  outline-offset: 3px;
+  box-shadow: 0 0 0 3px var(--dp-dark);
+}
+/* The dot itself, and a part of the page that a link has brought the reader to: the page is there, and says so by itself. */
+.dp.dp :is(label :focus-visible, [tabindex='-1']:focus) {
+  outline: none;
+  box-shadow: none;
+}
+
+/* What the keyboard goes to comes clear of the bars at the top and the foot of the window. */
+.dp.dp :is(a, button, summary, input) {
+  scroll-margin-block: 6rem;
+}
+
+/* Room for a thumb, whatever a page makes of them. */
+.dp.dp :is(a, button, summary) {
+  display: inline-flex;
+  align-items: center;
+}
+.dp.dp :is(a, button, summary, label) {
+  min-width: 44px;
+  min-height: 44px;
+}
+
+/*
+  A large word or figure is as large as its page says (--large), and never
+  wider than the room it stands in (--room). --em is its own width in its
+  letters' heights: `letters.ts` knows it on the server. Three classes, as a
+  page's own rules have: each page says that its `p` is as large as what is
+  round it, and with two this lost to that.
+*/
+.dp.dp.dp .dp-fit {
+  font-size: min(var(--large), var(--room) / var(--em));
+}
+/*
+  Large words broken into lines (`Lines.svelte`): their size is set on this
+  one, inside the heading. So the space between the letters is too: said on
+  the heading, it is worked out for the heading's small letters and handed
+  down as so many pixels, and the large ones stand too far apart.
+*/
+.dp.dp .t {
+  letter-spacing: var(--track);
+}
+
+/* What is smaller beside a price ("a month"): `letters.ts` has the same share. */
+.dp.dp.dp .dp-fit .per {
+  font-size: 0.44em;
+  letter-spacing: var(--track);
+}
+
+/* A draft, seen by the one who manages it: how to go on writing it. */
+.dp-draft {
+  position: fixed;
+  z-index: 20;
+  left: 50%;
+  bottom: 5.5rem;
+  translate: -50% 0;
+  min-height: 2.75rem;
+  padding: 0.5rem 1.2rem;
+  border-radius: var(--radius);
+  background: var(--color-surface);
+  box-shadow: 0 0 0 1px var(--color-border);
+  font: 600 1rem / 1.3 var(--font-body);
+  text-decoration: none;
+}
+
+.dp-draft:any-link {
+  color: var(--color-text);
+}

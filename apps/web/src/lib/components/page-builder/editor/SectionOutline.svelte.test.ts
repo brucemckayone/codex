@@ -60,6 +60,13 @@ describe('SectionOutline', () => {
     ).toBe(true);
   });
 
+  it('marks a section still all starter words, unless it is hidden', () => {
+    const { rows } = render({ unwritten: new Set(['b', 'c']) });
+    expect(rows[0].textContent).not.toContain('Not written yet');
+    expect(rows[1].textContent).not.toContain('Not written yet');
+    expect(rows[2].textContent).toContain('Not written yet');
+  });
+
   it('is one tab stop, on the selected row', () => {
     const { rows } = render({ selectedId: 'c' });
     expect(rows.map((r) => r.tabIndex)).toEqual([-1, -1, 0]);

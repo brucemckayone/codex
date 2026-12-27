@@ -17,9 +17,10 @@
 
   const { data }: { data: PageData } = $props();
 
+  const sets = $derived(placeSets(data.org, data));
   const view = $derived(
     youPageOf(
-      placeSets(data.org, data),
+      sets,
       browser && followingStore.has(data.org.id) ? followingStore.get(data.org.id) : undefined
     )
   );
@@ -29,4 +30,8 @@
   <title>{m.you_page_title()} | {data.org.name}</title>
 </svelte:head>
 
-<YouPage data={view} user={data.user} orgName={data.org.name} ownIcon={view.ownIcon} />
+{#if data.drawn}
+  <data.drawn.Page data={view} {sets} user={data.user} orgName={data.org.name} ownIcon={view.ownIcon} />
+{:else}
+  <YouPage data={view} user={data.user} orgName={data.org.name} ownIcon={view.ownIcon} />
+{/if}

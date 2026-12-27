@@ -2,13 +2,15 @@
  * The browser's copy of the org's sets, kept fresh (Org Home part 10.9,
  * Codex-4mxee.10.9).
  *
- * Two small reads, both `command()`s: each call is a fresh read (a `query`
- * would hand back its cached answer for the same argument), and neither
+ * Three small reads, all `command()`s: each call is a fresh read (a `query`
+ * would hand back its cached answer for the same argument), and none
  * refreshes anything else on the page.
  *
  * - `readOrgVersionsNow`: the tab-return check's own read (today's check
  *   re-ran the whole org layout: the org's info, the inside check, the plans
  *   and the versions). KV version keys only: no worker call.
+ * - `readOrgWordsNow`: the lines and names that only New and Search draw,
+ *   when the ones held are out of date. Public.
  * - `readOrgSetsNow`: the set whose version moved, read again by the one
  *   place that reads the sets (`$lib/server/org-sets`). Also the first read
  *   of a set the frame did not bring, and a failed set's retry.
@@ -22,8 +24,10 @@
 import { z } from 'zod';
 import { dev } from '$app/environment';
 import { command, getRequestEvent } from '$app/server';
+import { lookOf } from '$lib/look/look';
 import { readOrgAppIcon } from '$lib/server/org-app-icon';
 import { readOrgSets, readOrgVersions } from '$lib/server/org-sets';
+import { readOrgWords } from '$lib/server/org-words';
 import { requestApi } from '$lib/server/request-reads';
 
 const org = z.object({
@@ -40,6 +44,19 @@ export const readOrgVersionsNow = command(org, async ({ orgId, slug }) => {
   return readOrgVersions(platform, { id: orgId, slug }, locals.user?.id);
 });
 
+export const readOrgWordsNow = command(
+  org.extend({ have: z.string().max(200).optional() }),
+  async ({ orgId, slug, have }) => {
+    const event = getRequestEvent();
+    return readOrgWords(
+      requestApi(event),
+      event.platform,
+      { id: orgId, slug },
+      have
+    );
+  }
+);
+
 export const readOrgSetsNow = command(
   org.extend({
     parts: z
@@ -54,16 +71,22 @@ export const readOrgSetsNow = command(
     const asked = event.locals.user
       ? parts
       : parts.filter((p) => p === 'catalogue');
+    // The logo and the look are the org's own (its KV-cached public info, one
+    // read for both), never what the caller names.
+    let info: ReturnType<typeof api.org.getPublicInfo> | undefined;
+    const own = () => {
+      info ??= api.org.getPublicInfo(slug);
+      return info;
+    };
     return readOrgSets(api, { id: orgId, slug }, asked, {
       now: new Date(),
-      // The logo is the org's own (its KV-cached public info), never one
-      // the caller names.
       appIcon: async () =>
-        (await readOrgAppIcon((await api.org.getPublicInfo(slug))?.logoUrl, {
+        (await readOrgAppIcon((await own())?.logoUrl, {
           platform: event.platform,
           fetch: event.fetch,
           local: dev,
         })) !== null,
+      namesStages: async () => lookOf(await own()) === 'drawn',
     });
   }
 );

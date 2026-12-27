@@ -78,6 +78,7 @@ const authHandler = async (c: Context<AuthEnv>, _next: Next) => {
     const auth = createAuthInstance({
       env: c.env,
       executionCtx: c.executionCtx,
+      obs: c.get('obs'),
     });
     const response = await auth.handler(c.req.raw);
 

@@ -1,0 +1,815 @@
+/*
+  The foot of the drawn frame: on a phone (below 1024) the dock, with
+  Explore's kinds standing on it; on a computer the bar with the page's parts,
+  what plays and Search. Glass, with a rim drawn in ink, a brushed patch where
+  they are, and an ember for Search. See `../frame/End.svelte`.
+
+  --p   how far it has drawn in, 0 to 1 (`draw-in.svelte.ts`, on `.dr-foot`)
+  --h   how tall it is; --b how large its round ends are, drawn in
+  --l --r --tx --fx   a computer: what goes at each side of the glass, and how
+        far what is left, and Search, have to come (`Bar.svelte`)
+  --x --cell          a phone: how far each kind goes to stand between the ends
+  --low               a phone: how tall the round ends are, as a part of the dock (`Dock.svelte`)
+  Only transforms, clips and fades move, so a page can scroll under it freely.
+*/
+.org-layout[data-look='drawn'] {
+  --dock: 1rem;
+  --rim-l: var(--dk-rim-l);
+  --rim-r: var(--dk-rim-r);
+}
+
+.dr-foot {
+  --p: 0;
+  position: fixed;
+  z-index: var(--z-fixed);
+  pointer-events: none;
+}
+
+.dr-foot i {
+  font-style: normal;
+}
+
+.dr-foot [hidden] {
+  display: none !important;
+}
+
+.dr-dock,
+.dr-foot:not([data-bar], [data-kinds]) .dr-act {
+  display: none;
+}
+
+/* The rim: its long left piece, then its right end. Both keep their real size
+   however short the strip is. */
+.dr-dock__ink,
+.dr-act__ink {
+  --_e: 32px;
+  position: absolute;
+  z-index: 1;
+  padding-right: var(--_e);
+  background: var(--color-line);
+  -webkit-mask:
+    var(--rim-r) 100% 0 / 33px 100% no-repeat border-box,
+    var(--rim-l) 0 0 / 1240px 100% no-repeat content-box;
+  mask:
+    var(--rim-r) 100% 0 / 33px 100% no-repeat border-box,
+    var(--rim-l) 0 0 / 1240px 100% no-repeat content-box;
+  pointer-events: none;
+}
+
+.dr-act__glass,
+.dr-dock__bar::before {
+  background: var(--color-surface-glass);
+  -webkit-backdrop-filter: blur(18px) saturate(1.5);
+  backdrop-filter: blur(18px) saturate(1.5);
+}
+
+/* Search: an ember */
+.dr-dock__find,
+.dr-act__find {
+  position: relative;
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: var(--h);
+  height: var(--h);
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: var(--color-on-interactive);
+  cursor: pointer;
+  pointer-events: auto;
+}
+
+:is(.dr-dock__find, .dr-act__find)::before,
+:is(.dr-dock__find, .dr-act__find)::after {
+  content: '';
+  position: absolute;
+  inset: -0.1rem;
+  background: color-mix(in srgb, var(--color-interactive) 74%, #3a0210);
+  -webkit-mask: var(--dk-coal) 0 0 / 100% 100% no-repeat;
+  mask: var(--dk-coal) 0 0 / 100% 100% no-repeat;
+}
+
+:is(.dr-dock__find, .dr-act__find)::after {
+  background: var(--color-interactive);
+  -webkit-mask-image: var(--dk-ember);
+  mask-image: var(--dk-ember);
+}
+
+:is(.dr-dock__find, .dr-act__find):hover::after {
+  background: var(--color-interactive-hover);
+}
+
+:is(.dr-dock__find, .dr-act__find) .ink-i {
+  position: relative;
+  z-index: 1;
+}
+
+/* The patch behind where they are, brushed on: the part's own, so it stands
+   right from the first paint, and slides over from the last one (glide.ts). */
+.dr-act__a[aria-current]::before,
+.dr-dock__a[aria-current]::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  background: var(--color-lens);
+  -webkit-mask: var(--dk-brush) 0 0 / 100% 100% no-repeat;
+  mask: var(--dk-brush) 0 0 / 100% 100% no-repeat;
+  opacity: calc(1 - var(--p));
+}
+
+/* ── The page's parts, in both places ── */
+.dr-act__parts {
+  position: relative;
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+  pointer-events: auto;
+}
+
+.dr-act__parts:is([data-on], [data-back]) {
+  --_a: 0rem;
+  --_b: 0rem;
+  -webkit-mask: linear-gradient(90deg, transparent, #000 var(--_a), #000 calc(100% - var(--_b)), transparent);
+  mask: linear-gradient(90deg, transparent, #000 var(--_a), #000 calc(100% - var(--_b)), transparent);
+}
+
+.dr-act__parts[data-on] {
+  --_b: 2.4rem;
+}
+
+.dr-act__parts[data-back] {
+  --_a: 2.4rem;
+}
+
+.dr-act__a {
+  position: relative;
+  isolation: isolate;
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  height: calc(var(--h) - 2 * var(--pad, 0rem));
+  padding: 0 1.15rem;
+  border: 0;
+  background: none;
+  color: var(--color-text);
+  font: 500 1rem / 1 var(--font-body);
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
+  opacity: calc(1 - var(--p) * 2.4);
+}
+
+.dr-act__a[aria-current]::before {
+  inset: 0;
+}
+
+.dr-act__a small {
+  font-size: 0.86em;
+  color: var(--color-text-secondary);
+}
+
+.dr-act__a[data-off] {
+  color: var(--color-text-secondary);
+  cursor: default;
+}
+
+/* Red on its pale patch; as the patch goes, the darker ink: red on glass over
+   something dark is too weak to read. */
+.dr-act__a[aria-current] {
+  color: color-mix(in srgb, var(--color-text) calc(var(--p) * 100%), var(--color-heading));
+}
+
+.dr-act__a:not([aria-current], [data-off]):hover {
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.3em;
+}
+
+.org-layout[data-look='drawn'] .dr-act__a:focus-visible {
+  outline-offset: -4px;
+}
+
+.dr-act__sep {
+  flex: none;
+  width: 2px;
+  height: 1.5rem;
+  margin-inline: 0.35rem;
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--color-text) 32%, transparent);
+  opacity: calc(1 - var(--p) * 2.4);
+}
+
+.dr-slot {
+  pointer-events: auto;
+}
+
+/* ── On a computer: the bar at the foot ── */
+@media (min-width: 64rem) {
+  .org-layout[data-look='drawn'][data-frame='inside'] {
+    --dock: 5.5rem;
+  }
+
+  .dr-foot {
+    --h: 3.5rem;
+    --pad: 0.28rem;
+    --l: 0px;
+    --r: 0px;
+    --tx: 0px;
+    --fx: 0px;
+    inset: auto 0 0 var(--frame-sidebar);
+    transition:
+      left var(--duration-settle) var(--ease-settle),
+      right 0.28s var(--ease);
+  }
+
+
+  .dr-act {
+    display: flex;
+    justify-content: center;
+    gap: 0.7rem;
+    padding: 0.55rem var(--space-page) 1.15rem;
+  }
+
+  .dr-foot:not([data-bar]) .dr-act {
+    display: none;
+  }
+
+  .dr-act__bar {
+    position: relative;
+    display: grid;
+    min-width: 0;
+  }
+
+  .dr-act__glass,
+  .dr-act__in {
+    grid-area: 1 / 1;
+  }
+
+  .dr-act__glass {
+    clip-path: inset(0 calc(var(--r) * var(--p)) 0 calc(var(--l) * var(--p)) round 1.3rem);
+    translate: calc(var(--tx) * var(--p));
+    pointer-events: auto;
+  }
+
+  .dr-act__ink {
+    top: -3px;
+    bottom: -3px;
+    left: calc(var(--l) * var(--p) - 3px);
+    right: calc(var(--r) * var(--p) - 3px);
+    translate: calc(var(--tx) * var(--p));
+  }
+
+  .dr-act__in {
+    display: flex;
+    align-items: center;
+    min-width: 0;
+    height: var(--h);
+    padding-inline: var(--pad);
+  }
+
+  .dr-act__parts {
+    translate: calc(var(--tx) * var(--p));
+  }
+
+  .dr-act__a[data-kept] {
+    opacity: 1;
+  }
+
+  .dr-foot[data-small] .dr-act__a:not([data-kept]) {
+    pointer-events: none;
+  }
+
+  .dr-act__s {
+    display: none;
+  }
+
+  .dr-act__a[data-play] {
+    max-width: 21rem;
+  }
+
+  .dr-act__a[data-play] > span {
+    overflow: hidden;
+    line-height: 1.5;
+    text-overflow: ellipsis;
+  }
+
+  .dr-act__a[data-play] .ink-i {
+    width: 1.1rem;
+    height: 1.1rem;
+    color: var(--color-line);
+  }
+
+  .dr-act__find {
+    translate: calc(var(--fx) * var(--p));
+  }
+
+  .dr-act__find .ink-i {
+    width: 1.45rem;
+    height: 1.45rem;
+  }
+
+  /* what plays keeps its width; the parts give way, and go sideways */
+  .dr-slot {
+    flex: 0 0 auto;
+    height: 2.75rem;
+    max-width: 24rem;
+    translate: calc(var(--tx) * var(--p));
+  }
+
+  .dr-act__parts:not([hidden]) + .dr-slot {
+    margin-left: 0.6rem;
+  }
+}
+
+/* A column at the right edge, from 1280 (a page's side panel, Up next): the
+   bar stands in the middle of what is left, without what that panel says. */
+@media (min-width: 80rem) {
+  .dr-foot[data-pane] {
+    right: var(--container-drawer);
+  }
+
+  .dr-foot[data-pane] :is([data-act], .dr-act__sep:has(+ [data-act])) {
+    display: none;
+  }
+}
+
+/* ── On a phone: the dock ── */
+@media (max-width: 63.99rem) {
+  .org-layout[data-look='drawn'][data-frame='inside'] {
+    --dock: 6.7rem;
+  }
+
+  .dr-foot {
+    left: max(var(--space-page), 0.8rem);
+    right: max(var(--space-page), 0.8rem);
+    bottom: calc(0.8rem + env(safe-area-inset-bottom, 0px));
+    max-width: 34rem;
+    margin-inline: auto;
+    container-type: inline-size;
+  }
+
+  .dr-foot[data-covered] {
+    display: none;
+  }
+
+  .dr-dock,
+  .dr-act {
+    --h: 4.5rem;
+    --g: 8px;
+    --gap: 0.7rem;
+    /* round enough to press, and never so large that the four kinds between
+       the two ends have less than 44px each */
+    --b: max(46px, min(var(--h), 3.7rem, (100cqi - 192px) / 2));
+    /* first the places go in, then what stands on the dock comes down */
+    --in: var(--p);
+    --down: 0;
+  }
+
+  .dr-foot:is([data-kinds], [data-song]) :is(.dr-dock, .dr-act) {
+    --in: min(1, var(--p) * 1.9);
+    --down: clamp(0, (var(--p) - 0.5) * 2, 1);
+  }
+
+  .dr-act,
+  .dr-foot:not([data-kinds]) :is(.dr-act__bar, .dr-act__in) {
+    display: contents;
+  }
+
+  .dr-act__find,
+  .dr-foot:not([data-kinds]) :is(.dr-act__glass, .dr-act__ink, .dr-act__parts),
+  .dr-act [data-own] {
+    display: none;
+  }
+
+  .dr-dock {
+    position: relative;
+    display: flex;
+    gap: var(--gap);
+    height: var(--h);
+  }
+
+  .dr-dock__bar {
+    --edge: 0.3rem;
+    /* where they are comes to the middle of the bubble (`--i`, which place) */
+    --home: calc((var(--b) / 2 - var(--edge)) * var(--in) - (var(--i) + 0.5) * 100% * var(--in));
+    position: relative;
+    flex: 1;
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    padding: 0 var(--edge);
+    touch-action: pan-y;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+
+  /* The clip is on the glass itself and not on the bar round it: a clipped
+     parent is a new backdrop, and Safari then has nothing behind to blur. */
+  .dr-dock__bar::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    clip-path: inset(
+      calc((var(--h) - var(--b)) * var(--in)) calc((100% - var(--b)) * var(--in)) 0 0 round 1.4rem
+    );
+    pointer-events: auto;
+  }
+
+  /* scaled, not made lower: a mask of a new height is drawn again every frame */
+  .dr-dock__ink {
+    inset: -3px
+      calc(
+        var(--h) + var(--gap) - 3px + (100% - var(--h) - var(--gap) - var(--b)) * var(--in)
+      ) -3px -3px;
+    transform-origin: 0 100%;
+    scale: 1 calc(1 - (1 - var(--low, 1)) * var(--in));
+  }
+
+  .dr-dock__a {
+    position: relative;
+    display: grid;
+    grid-template-rows: 1fr;
+    align-content: center;
+    justify-items: center;
+    color: var(--color-text);
+    text-decoration: none;
+    opacity: calc(1 - var(--in) * 2.4);
+    pointer-events: auto;
+    -webkit-tap-highlight-color: transparent;
+    -webkit-touch-callout: none;
+  }
+
+  .dr-dock__a[aria-current] {
+    color: var(--color-heading);
+    opacity: 1;
+    translate: var(--home);
+  }
+
+  .dr-dock__a[aria-current]::before {
+    inset: 0.3rem 0;
+    opacity: calc(1 - var(--in));
+  }
+
+  .dr-dock__a[data-under] {
+    color: var(--color-heading);
+  }
+
+  .dr-dock__a .ink-i {
+    grid-area: 1 / 1;
+    align-self: start;
+    margin-top: 0.95rem;
+    translate: 0 calc((var(--h) - var(--b) / 2 - 1.7rem) * var(--in));
+  }
+
+  .dr-dock__a > span:not(.dr-dot) {
+    grid-area: 1 / 1;
+    align-self: end;
+    margin-bottom: 0.78rem;
+    font-size: 0.78rem;
+    font-weight: 500;
+    line-height: 1;
+    white-space: nowrap;
+    opacity: calc(1 - var(--in) * 2.6);
+  }
+
+  .dr-dock__a .dr-dot {
+    position: absolute;
+    left: calc(50% + 0.55rem);
+    top: 0.72rem;
+    translate: 0 calc((var(--h) - var(--b) / 2 - 1.7rem) * var(--in));
+  }
+
+  /* the bubble, to press */
+  .dr-dock__open {
+    position: absolute;
+    left: 0;
+    bottom: 0;
+    z-index: 1;
+    width: var(--b);
+    height: var(--b);
+    padding: 0;
+    border: 0;
+    border-radius: 1.4rem;
+    background: none;
+    cursor: pointer;
+  }
+
+  .dr-dock[data-small] .dr-dock__open {
+    pointer-events: auto;
+  }
+
+  /* on a page that is none of the four, the bubble holds the mark */
+  .dr-dock__mark {
+    position: absolute;
+    left: calc((var(--b) - 2.1rem) / 2);
+    top: calc(var(--h) - var(--b) / 2 - 1.05rem);
+    width: 2.1rem;
+    height: 2.1rem;
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  .dr-dock[data-nowhere] .dr-dock__mark {
+    opacity: var(--in);
+  }
+
+  .dr-dock[data-due] .dr-dock__bar::after {
+    content: '';
+    position: absolute;
+    left: calc(var(--b) - 1.1rem);
+    top: calc(var(--h) - var(--b) + 0.4rem);
+    width: 0.75rem;
+    height: 0.75rem;
+    border-radius: 50%;
+    background: var(--color-interactive);
+    opacity: var(--in);
+  }
+
+  /* It takes a press where it is seen: the button's own box stays as large as
+     it was, and drawn in it lay over the end of what plays. */
+  .dr-dock__find {
+    pointer-events: none;
+  }
+
+  .dr-dock__find::before {
+    border-radius: 50%;
+    pointer-events: auto;
+  }
+
+  .dr-dock__find::before,
+  .dr-dock__find::after {
+    transform-origin: 100% 100%;
+    scale: calc(1 - (1 - var(--low, 1)) * var(--in));
+  }
+
+  .dr-dock__find .ink-i {
+    width: 1.6rem;
+    height: 1.6rem;
+    translate: calc((var(--h) - var(--b)) / 2 * var(--in)) calc((var(--h) - var(--b)) / 2 * var(--in));
+  }
+
+  /* ── What plays, or a page's banner: on the dock, and down between its ends.
+     Both fill the slot, so it has a height (`--s`): with none a banner is as low
+     as its words, and a cover as large as its picture. ── */
+  .dr-slot {
+    --s: 3.375rem;
+    position: absolute;
+    height: var(--s);
+    left: 0;
+    right: 0;
+    bottom: calc(var(--h) + 0.6rem);
+    margin-inline: calc(var(--down) * (var(--b) + var(--g)));
+    translate: 0 calc(var(--down) * (var(--h) + 0.6rem - (var(--b) - var(--s)) / 2));
+  }
+
+  /* ── Explore's kinds: a row on the dock in the same glass. Drawn in, it comes
+     down between the two round ends and each word becomes its sign. ── */
+  .org-layout[data-look='drawn'][data-frame='inside'] .dr-foot[data-kinds] .dr-act__bar {
+    --k: 3.35rem;
+    /* with very large text the row is taller than the ends: it comes in to their height */
+    --over: max(0px, (var(--k) - var(--b)) / 2);
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: calc(var(--h) + 0.5rem);
+    height: var(--k);
+    translate: 0 calc(var(--down) * (var(--h) + 0.5rem - (var(--b) - var(--k)) / 2));
+  }
+
+  .dr-foot[data-kinds] .dr-act__in {
+    display: flex;
+    align-items: center;
+    height: 100%;
+    padding: 0 0.3rem;
+  }
+
+  .dr-foot[data-kinds] .dr-act__glass {
+    position: absolute;
+    inset: 0;
+    clip-path: inset(
+      calc(var(--over) * var(--in)) calc((var(--b) + var(--g)) * var(--in)) round 1.4rem
+    );
+    pointer-events: auto;
+  }
+
+  .dr-foot[data-kinds] .dr-act__ink {
+    inset: calc(var(--over) * var(--in) - 3px) calc((var(--b) + var(--g)) * var(--in) - 3px);
+  }
+
+  .dr-foot[data-kinds] .dr-act__parts {
+    flex: 1;
+    height: 2.75rem;
+  }
+
+  .dr-foot[data-kinds] .dr-act__a {
+    flex: 1 0 auto;
+    justify-content: center;
+    min-width: var(--tap);
+    height: 2.75rem;
+    padding: 0 0.5rem;
+    font-size: 0.95rem;
+    opacity: 1;
+    translate: calc(var(--x, 0px) * var(--in));
+  }
+
+  .dr-foot[data-kinds] .dr-act__a[aria-current] {
+    color: var(--color-heading);
+  }
+
+  .dr-foot[data-kinds] .dr-act__a[aria-current]::before {
+    inset: calc(max(0px, (2.75rem - var(--b)) / 2 + 4px) * var(--in))
+      calc((100% - var(--cell, 100%)) / 2 * var(--in));
+    opacity: 1;
+  }
+
+  .dr-foot[data-kinds] .dr-act__w {
+    opacity: calc(1 - var(--in) * 1.7);
+  }
+
+  .dr-act__s {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    display: grid;
+    place-items: center;
+    width: 44px;
+    height: max(44px, 2.75rem);
+    translate: -50% -50%;
+    opacity: calc(var(--in) * 1.8 - 0.8);
+    scale: calc(0.7 + 0.3 * var(--in));
+    pointer-events: none;
+  }
+
+  .dr-act__s .ink-i {
+    width: min(1.5rem, 28px);
+    height: min(1.5rem, 28px);
+  }
+
+  .dr-foot[data-kinds][data-small] .dr-act__a {
+    pointer-events: none;
+  }
+
+  .dr-foot[data-kinds][data-small] .dr-act__s {
+    pointer-events: auto;
+  }
+
+  /* With something playing the row goes, and what plays takes the middle: it
+     comes first. Open, its mark and pause join the row as one shape. */
+  .org-layout[data-look='drawn'][data-frame='inside'] .dr-foot[data-kinds][data-song] .dr-act__bar {
+    translate: none;
+  }
+
+  .dr-foot[data-kinds][data-song] :is(.dr-act__glass, .dr-act__ink, .dr-act__parts) {
+    translate: 0 calc(var(--p) * (var(--k) + 0.5rem));
+    opacity: calc(1 - var(--p) * 2.2);
+  }
+
+  .dr-foot[data-kinds][data-song] .dr-act__glass {
+    clip-path: inset(0 round 1.4rem);
+  }
+
+  .dr-foot[data-kinds][data-song] .dr-act__ink {
+    inset: -3px;
+  }
+
+  .dr-foot[data-kinds][data-song] .dr-act__a {
+    padding: 0 0.33rem;
+    translate: none;
+  }
+
+  .dr-foot[data-kinds][data-song] .dr-act__a[aria-current]::before {
+    inset: 0;
+  }
+
+  .dr-foot[data-kinds][data-song] .dr-act__w {
+    opacity: 1;
+  }
+
+  .dr-foot[data-kinds][data-song] .dr-act__s {
+    display: none;
+  }
+
+  .dr-foot[data-kinds][data-song][data-small] :is(.dr-act__glass, .dr-act__ink, .dr-act__parts) {
+    visibility: hidden;
+  }
+
+  .dr-foot[data-kinds] .dr-slot {
+    bottom: 0.1rem;
+    translate: 0 calc(var(--down) * (var(--h) + 0.6rem - (var(--b) - var(--s)) / 2));
+  }
+
+  /* beside the kinds it is as tall as they are */
+  .dr-foot[data-kinds]:not([data-small]) .dr-slot {
+    position: relative;
+    inset: auto;
+    flex: none;
+    height: 2.75rem;
+    order: -1;
+    margin: 0;
+    translate: none;
+    opacity: calc(1 - var(--p) * 2);
+  }
+
+  .dr-foot[data-kinds][data-small] .dr-slot {
+    opacity: calc(var(--p) * 2 - 1);
+  }
+}
+
+/* When space is tight, against the size of the text: a small phone and large
+   text are the same case. */
+@container (max-width: 19.5rem) {
+  .dr-dock,
+  .dr-act {
+    --h: 4.15rem;
+    --gap: 0.45rem;
+  }
+
+  .dr-dock__bar {
+    --edge: 0.2rem;
+  }
+
+  .dr-dock__a > span:not(.dr-dot) {
+    margin-bottom: 0.68rem;
+    font-size: 0.69rem;
+    letter-spacing: -0.015em;
+  }
+
+  .dr-dock__a .ink-i {
+    margin-top: 0.8rem;
+    translate: 0 calc((var(--h) - var(--b) / 2 - 1.55rem) * var(--in));
+  }
+
+  .dr-dock__a .dr-dot {
+    left: calc(50% + 0.3rem);
+    top: 0.5rem;
+  }
+
+  .dr-foot[data-kinds] .dr-act__a {
+    padding: 0 0.35rem;
+    font-size: 0.9rem;
+  }
+}
+
+@container (max-width: 17.4rem) {
+  .dr-dock__a > span:not(.dr-dot) {
+    font-size: 0.66rem;
+    letter-spacing: -0.02em;
+  }
+}
+
+/* very large text: signs without their words, which are still read out */
+@container (max-width: 16rem) {
+  .dr-dock,
+  .dr-act {
+    --h: 3.4rem;
+    --gap: 0.3rem;
+  }
+
+  .dr-dock__a > span:not(.dr-dot) {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .dr-dock__a .ink-i {
+    align-self: center;
+    width: 1.2rem;
+    height: 1.2rem;
+    margin: 0;
+    translate: 0 calc((var(--h) - var(--b)) / 2 * var(--in));
+  }
+
+  .dr-dock__find .ink-i {
+    width: 1.3rem;
+    height: 1.3rem;
+  }
+}
+
+@container (max-width: 10rem) {
+  .dr-dock,
+  .dr-act {
+    --h: 2.7rem;
+  }
+
+  .dr-dock__bar {
+    --edge: 0.15rem;
+  }
+
+  .dr-dock__a .ink-i {
+    width: 0.95rem;
+    height: 0.95rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dr-foot {
+    transition: none;
+  }
+}

@@ -19,11 +19,13 @@ vi.mock('$app/navigation', () => ({
   replaceState: vi.fn(),
 }));
 vi.mock('$lib/remote/inside.remote', () => ({ readPracticeInside: vi.fn() }));
+// Going in is written once the page is on screen, never as it is rendered.
+const goIn = vi.hoisted(() => vi.fn());
+vi.mock('$lib/portals/inside/entry', () => ({ goIn, tickOff: vi.fn() }));
 // On the server the progress store is its SSR rows (none): what is done is
 // the load's completions.
 vi.mock('$lib/collections', () => ({
   loadCourseCompletionsFromServer: vi.fn(),
-  markPracticeComplete: vi.fn(),
   progressCollection: {},
   useLiveQuery: () => ({ data: [] }),
 }));
@@ -148,6 +150,11 @@ describe('PortalInside, server-rendered', () => {
     expect(html).toMatch(/2 of 3 practices/);
     // Mark as done is on your next practice.
     expect(html).toContain('data-ins="done:2"');
+  });
+
+  it('writes nobody down as going in: a link under a pointer renders this too', () => {
+    paint({ kind: 'home' });
+    expect(goIn).not.toHaveBeenCalled();
   });
 
   it('a practice already walked offers no Mark as done', () => {

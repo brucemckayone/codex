@@ -8,9 +8,12 @@
  */
 export * from '../text';
 export * from './brand-tokens';
+export * from './cover-engraving';
 export * from './front';
 export * from './ids';
 export * from './image';
 export * from './limits';
+export * from './portal-page';
 export * from './search';
 export * from './settings';
+export * from './topic';

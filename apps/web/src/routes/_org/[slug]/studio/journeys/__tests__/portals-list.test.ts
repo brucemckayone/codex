@@ -297,7 +297,12 @@ describe('portals list — lifecycle row actions', () => {
     // The whole reason duplicate asks at all: "duplicate portal" reads as
     // "duplicate the journey", and the copy shares one course with the original.
     expect(copy).toContain('It does NOT copy the course');
-    expect(copy).toMatch(/price is not copied/i);
+    // Its cover and prices are the course's, so they are shared: that a copy
+    // "starts with nothing on sale" sent creators to change the original's.
+    expect(copy).toContain('The cover and the prices belong to the course too');
+    expect(ROUTE).not.toMatch(/(price|curriculum)[^.`"]* not copied/i);
+    // A page with no course shares nothing.
+    expect(copy).toContain('the copy starts with nothing on sale, so you set');
     // Delete: the constraint, then what survives, then that it is one-way.
     expect(copy).toContain('A live portal cannot be deleted');
     expect(copy).toMatch(/keeps the portal and their progress/);
@@ -394,5 +399,14 @@ describe('portals list — lifecycle row actions', () => {
     // into shared studio chrome.
     const styles = ROUTE.slice(ROUTE.indexOf('<style>'));
     expect(styles).not.toMatch(/#[0-9a-fA-F]{3,8}\b/);
+  });
+
+  it('offers to draw the covers only to a space that may choose its look, and never swaps the list for it', () => {
+    const at = codeOnly().indexOf('<DrawCovers');
+    expect(at).toBeGreaterThan(0);
+    const before = codeOnly().slice(0, at).trimEnd();
+    expect(before.endsWith('{#if mayChooseLook(data.org.slug)}')).toBe(true);
+    // Above the loading/error/rows arms, so a refresh can't take it away.
+    expect(at).toBeLessThan(codeOnly().indexOf('{#if loading}'));
   });
 });

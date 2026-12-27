@@ -17,6 +17,7 @@ import {
   mergeServerProgress,
   progressCollection,
   removeFromContinue,
+  syncCompletionsToServer,
   syncProgressToServer,
   updateLocalProgress,
 } from './progress';
@@ -64,6 +65,16 @@ vi.mock('$app/environment', () => ({
   version: 'test',
 }));
 
+const markPracticeCompleted = vi.hoisted(() =>
+  vi.fn(
+    async (input: { contentId: string }): Promise<unknown> => ({
+      contentId: input.contentId,
+      completedAt: new Date().toISOString(),
+      source: 'manual' as const,
+    })
+  )
+);
+
 // Hoisted so the removal tests can read the order of the two server writes.
 const {
   savePlaybackProgress,
@@ -92,11 +103,7 @@ vi.mock('$lib/remote/library.remote', () => ({
 // The mark-complete command is exercised by its own contract; here the store
 // unit test mocks it so the optimistic write is hermetic (no network).
 vi.mock('$lib/remote/journeys.remote', () => ({
-  markPracticeCompleted: vi.fn(async (input: { contentId: string }) => ({
-    contentId: input.contentId,
-    completedAt: new Date().toISOString(),
-    source: 'manual' as const,
-  })),
+  markPracticeCompleted,
 }));
 
 // The library store is its own collection; here only the call into it is
@@ -112,7 +119,13 @@ const { markPracticeDone, markDismissed, markFinished, undoLibrary } =
       undoLibrary,
     };
   });
-vi.mock('./library', () => ({ markPracticeDone, markDismissed, markFinished }));
+vi.mock('./library', () => ({
+  markPracticeDone,
+  markDismissed,
+  markFinished,
+  markLibrarySent: vi.fn(),
+  onLibraryRead: vi.fn(),
+}));
 
 describe('collections/progress', () => {
   describe('progressCollection', () => {
@@ -255,6 +268,64 @@ describe('collections/progress', () => {
     it('surfaces unsynced completions until they persist', () => {
       markPracticeComplete(ID, 'manual');
       expect(getUnsyncedCompletions().map((e) => e.contentId)).toContain(ID);
+    });
+
+    describe('what the server answers', () => {
+      const DONE = { courseId: 'c1', title: 'Bone Deep', completedAt: 'x' };
+      const answer = (finished?: unknown[]) => ({ contentId: ID, finished });
+
+      it('is the portals it finished, and the row is then sent', async () => {
+        markPracticeCompleted.mockResolvedValueOnce(answer([DONE]));
+        expect(await markPracticeComplete(ID)).toEqual([DONE]);
+        expect(getUnsyncedCompletions()).toHaveLength(0);
+      });
+
+      it('is asked for once when the sync wants to send it too, and both hear it', async () => {
+        let settle: (tick: unknown) => void = () => {};
+        markPracticeCompleted.mockClear();
+        markPracticeCompleted.mockImplementationOnce(
+          () =>
+            new Promise((resolve) => {
+              settle = resolve;
+            })
+        );
+        const told = markPracticeComplete(ID);
+        const synced = syncCompletionsToServer();
+        settle(answer([DONE]));
+        await synced;
+        expect(await told).toEqual([DONE]);
+        expect(markPracticeCompleted).toHaveBeenCalledTimes(1);
+      });
+
+      it.each([
+        ['an older worker says nothing of it', () => Promise.resolve(answer())],
+        ['it could not be reached', () => Promise.reject(new Error('offline'))],
+        [
+          'it is not open to them',
+          () => Promise.reject(Object.assign(new Error('no'), { status: 403 })),
+        ],
+      ])('is none, and never a rejection, when %s', async (_name, server) => {
+        markPracticeCompleted.mockImplementationOnce(server);
+        expect(await markPracticeComplete(ID)).toEqual([]);
+      });
+
+      it('is none for one already ticked, with nothing sent', async () => {
+        await markPracticeComplete(ID);
+        markPracticeCompleted.mockClear();
+        expect(await markPracticeComplete(ID)).toEqual([]);
+        expect(markPracticeCompleted).not.toHaveBeenCalled();
+      });
+
+      it('sends it again after a failure, and not after a refusal', async () => {
+        markPracticeCompleted.mockRejectedValueOnce(new Error('offline'));
+        await markPracticeComplete(ID);
+        expect(getUnsyncedCompletions()).toHaveLength(1);
+        markPracticeCompleted.mockRejectedValueOnce(
+          Object.assign(new Error('no'), { status: 403 })
+        );
+        await syncCompletionsToServer();
+        expect(getUnsyncedCompletions()).toHaveLength(0);
+      });
     });
 
     it('does not treat playback-only progress as a completion', () => {
@@ -450,6 +521,7 @@ describe('collections/progress', () => {
         contentId: ID,
         positionSeconds: 600,
         durationSeconds: 600,
+        restarts: 0,
       });
       expect(getProgress(ID)?.completed).toBe(true);
     });

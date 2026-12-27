@@ -1,0 +1,44 @@
+/* The Library: their own tree, one line to find things by, and a few calm lists. */
+@import './filter.css';
+.lib__top{display:grid;grid-template-columns:minmax(0,1fr) clamp(9rem,17vw,14.5rem);gap:0 clamp(2rem,5vw,5rem);align-items:center}
+.lib__top h1{align-self:end}.lib__top .lib__say{align-self:start;margin-top:var(--gap-4);font-size:var(--text-lg);line-height:1.5;max-width:27rem}.lib__tree{grid-column:2;grid-row:1/3;margin:-.4rem -.6rem 0 0}
+
+/* The finding line. Its parts are in the bar at the foot on a computer, and here on a phone: said once. */
+.lib__find{display:flex;flex:0 1 auto;flex-wrap:wrap;gap:0 1.1rem;min-width:0}.lib__find a:any-link{display:inline-flex;align-items:center;gap:.4rem;min-height:var(--tap);color:inherit;font-size:var(--text-base)}.lib__find a:any-link[aria-current]{color:var(--color-heading)}.lib__find a::after{bottom:.35rem}.lib__find small{font-size:var(--text-sm);color:var(--color-text-secondary)}.lib__0{display:inline-flex;flex:none;align-items:center;gap:.4rem;min-height:var(--tap);color:var(--color-text-secondary);opacity:.72;white-space:nowrap}
+.lib__wait::after{display:none}
+@media (min-width:64rem){.lib__find,.lib__line:not([data-has]){display:none}.lib .fl-q{flex-basis:20rem}}
+
+/* A part */
+.lib__part{margin-top:var(--gap-8)}.lib__part:first-child{margin-top:var(--gap-6)}.lib__h{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:0 1rem}.lib__h h2{font-size:var(--text-h2)}.lib h2:focus{outline:none}.lib__h a:any-link{padding:.6rem 0;color:inherit}
+.lib .list{grid-template-columns:repeat(2,minmax(0,1fr));gap:.5rem clamp(2rem,5vw,4.5rem);margin-top:.7rem}.lib .it{display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:.4rem;align-items:center;min-width:0}.lib .it:has(>.lib__m){grid-template-columns:minmax(0,1fr) auto auto}.lib .fl-un+.list{margin-top:.4rem}
+/* A line that plays where it stands is a button, and looks as the link does. */
+.lib button.it__l{width:100%;padding:0;border:0;background:none;color:inherit;font:inherit;letter-spacing:inherit;text-align:left;cursor:pointer}.lib button.it__l:hover{text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:.2em}.lib .it__m b{font-weight:600;color:var(--color-heading)}
+.lib__b{width:var(--tap);height:var(--tap);display:grid;place-items:center;padding:0;border:0;background:none;color:var(--color-text);cursor:pointer}.lib__b:hover,.lib__b[aria-pressed=true]{color:var(--color-heading)}
+.lib__nil{margin-top:var(--gap-3)}.lib__far{display:inline-flex;align-items:center;gap:.6rem;min-height:var(--tap);margin-top:var(--gap-5);padding:0;border:0;background:none;color:inherit;font:inherit;text-align:left;cursor:pointer}.lib__far span{text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:.25em}.lib__far:hover span{color:var(--color-heading)}.lib__far .ink-i{width:1.25rem;height:1.25rem;color:var(--color-heading)}
+.lib__not{margin-top:var(--gap-8);line-height:var(--tap)}.lib__not a:any-link{display:inline-block;color:inherit}.lib__none{padding-top:var(--gap-6);max-width:34rem}.lib__none h2{font-size:var(--text-h2)}.lib__none p{margin-top:var(--gap-3);font-size:var(--text-lg)}.lib__none .dr-btn{margin-top:var(--gap-5)}
+.lib__clear{margin-top:var(--gap-5)}.lib__clear button:not(.dr-btn){border:0;background:none;padding:0;min-height:var(--tap);color:inherit;font:inherit;cursor:pointer}.lib__clear p{max-width:34rem}.lib__clear div{display:flex;flex-wrap:wrap;gap:.4rem 1.6rem;align-items:center;margin-top:.7rem}
+
+/* The tree: `../draw/tree.ts` */
+.dr-library{--tree-wood:var(--color-surface);--tree-heart:#f6d9a8;--tree-ring:var(--color-line);--tree-ten:#4a0a10;--tree-bark:#4a1214;--tree-lit:var(--color-interactive);--tree-pale:var(--color-line);--tree-lamp:transparent}
+[data-theme=dark] .dr-library{--tree-wood:#2c0b0d;--tree-heart:#7a2a18;--tree-ring:#e0685a;--tree-ten:#f4e8d2;--tree-bark:#c98f78;--tree-lit:#f3a050;--tree-pale:#e0685a;--tree-lamp:#f0b878}
+.tr{display:block;width:100%;height:auto;aspect-ratio:1;overflow:visible}
+.tr-wood{fill:var(--tree-wood)}.tr-heart{fill:var(--tree-heart);opacity:.4}.tr-lamp{fill:var(--tree-lamp)}.tr-mark{fill:#a80d14}
+.tr-ring{fill:var(--tree-ring)}.tr-ten{fill:var(--tree-ten)}.tr-hair{fill:none;stroke:var(--tree-ring);stroke-width:.45;opacity:.5;stroke-dasharray:23 5 9 7 41 6}
+.tr-crack{fill:var(--tree-bark);opacity:.8}.tr-bark{fill:none;stroke:var(--tree-bark);stroke-linecap:round;stroke-linejoin:round}.tr-bark--out{opacity:.85}
+.tr-bead{fill:var(--tree-lit)}.tr-lit{fill:var(--tree-lit);opacity:0;transition:opacity .25s}.tr-lit.on{opacity:1}
+.tr-pencil{fill:none;stroke:var(--tree-pale);stroke-width:1;stroke-dasharray:1.5 4.5;stroke-linecap:round;opacity:.65}
+.tr-new{fill:none;stroke:var(--tree-lit);stroke-width:1.7;stroke-linecap:round;stroke-dasharray:1;stroke-dashoffset:0}
+@media (max-resolution:1.49dppx){.tr--close .tr-g:not(.tr-last) .tr-ring{opacity:.42}}
+@keyframes tr-in{from{opacity:0}}.tr-in .tr-g{animation:tr-in .5s ease both;animation-delay:calc(var(--g)*110ms)}.tr-in :is(.tr-bark,.tr-crack,.tr-bead){animation:tr-in .5s ease .75s both}
+
+/* With the filter beside the list, or Up next beside the page, there is room for one column of lines. */
+@media (min-width:64rem) and (max-width:79.99rem){:is(.fl-g[data-open],.org-layout[data-up-next]) .lib__list .list{grid-template-columns:minmax(0,1fr)}}
+@media (max-width:63.99rem){.lib .list{grid-template-columns:minmax(0,1fr)}.lib__find{flex:1 1 0}}
+@media (max-width:43.75rem){
+ /* One tool is enough here: pressing the line raises the rest. */ .lib .it:has(>.lib__m){grid-template-columns:minmax(0,1fr) auto}.lib .it>.lib__m{display:none}
+ .lib__top{grid-template-columns:7.2rem minmax(0,1fr);gap:.9rem 1.2rem}.lib__top h1{grid-column:1/-1}.lib__tree{grid-column:1;grid-row:2;margin:0 0 0 -.4rem}.lib__top .lib__say{grid-column:2;grid-row:2;align-self:center;margin:0;font-size:var(--text-base)}
+ .lib__find{flex-wrap:nowrap;gap:0 1.35rem;overflow-x:auto;scrollbar-width:none;margin:0 0 0 calc(var(--space-page)*-1);padding-inline:var(--space-page) 1.6rem;-webkit-mask:linear-gradient(90deg,#000 calc(100% - 1.8rem),transparent);mask:linear-gradient(90deg,#000 calc(100% - 1.8rem),transparent)}.lib__line{margin-top:var(--gap-4)}.lib__line>.lib__find:last-child{margin-right:calc(var(--space-page)*-1)}.lib__find::-webkit-scrollbar{display:none}.lib__find a{flex:none}
+ .lib__part{margin-top:2.6rem}.lib .it__a{grid-template-columns:5.4rem minmax(0,1fr);gap:.9rem}}
+@media (prefers-reduced-motion:reduce){.tr *{animation:none!important;transition:none!important}}
+/* A narrow screen with very large text (`big.css`): the tree goes over its words. */
+@media (max-width:19rem){.lib__top{grid-template-columns:minmax(0,1fr)}.lib__top>*{grid-column:1!important;grid-row:auto!important}.lib__tree{width:7rem}}

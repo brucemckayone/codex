@@ -90,7 +90,7 @@ If you didn't create an account, you can safely ignore this email.
     <p style="text-align: center; margin: 30px 0;">
       <a href="{{resetUrl}}" class="button" style="color: white;">Reset Password</a>
     </p>
-    <p>This link expires in {{expiryHours}} hours.</p>
+    <p>You can use this link once, and it stops working after {{expiryHours}} hour.</p>
     <p>If you didn't request this change, you can safely ignore this email. Your password will remain unchanged.</p>
     <div class="footer">
       <p>{{platformName}} - <a href="{{contactUrl}}">{{contactUrl}}</a></p>
@@ -104,7 +104,7 @@ We received a request to reset your password for your {{platformName}} account. 
 
 {{resetUrl}}
 
-This link expires in {{expiryHours}} hours.
+You can use this link once, and it stops working after {{expiryHours}} hour.
 
 If you didn't request this change, you can safely ignore this email. Your password will remain unchanged.
 

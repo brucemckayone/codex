@@ -58,9 +58,13 @@
   const pieceId = $derived((open.data as { content?: { id?: string } }).content?.id ?? null);
   const live = $derived(!!pieceId && player.piece?.id === pieceId && player.started);
 
+  /** What you can do with it, the last thing the peek shows: today's page, and a look's. */
+  const ACTIONS = ['.piece-actions', '.pc-do'] as const;
+  const inActions = (what: string) => ACTIONS.map((one) => `${one}${what}`).join(', ');
+
   function measure() {
     if (!el || snap !== 'peek') return;
-    const actions = el.querySelector('.piece-actions');
+    const actions = el.querySelector(inActions(''));
     const top = el.getBoundingClientRect().top;
     const bottom = actions
       ? actions.getBoundingClientRect().bottom - top + el.scrollTop
@@ -72,7 +76,7 @@
     const target =
       snap === 'full'
         ? el?.querySelector<HTMLElement>('#pcTitle')
-        : el?.querySelector<HTMLElement>('.piece-actions button, [data-pc="play"]');
+        : el?.querySelector<HTMLElement>(`${inActions(' button')}, [data-pc="play"]`);
     target?.focus({ preventScroll: true });
   }
 
@@ -318,7 +322,8 @@
 
 <svelte:window
   onkeydown={(e) => {
-    if (e.key === 'Escape') onclose();
+    // A dialog over it took the key: that one goes, and this stays.
+    if (e.key === 'Escape' && !e.defaultPrevented) onclose();
   }}
 />
 

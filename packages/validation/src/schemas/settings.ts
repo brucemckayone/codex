@@ -12,6 +12,7 @@ import {
   timezoneSchema,
   urlSchema,
 } from '../primitives';
+import { LOOKS } from '../pure/settings';
 import { tokenOverridesJsonSchema } from './brand-tokens';
 import { frontJsonSchema } from './front';
 
@@ -134,6 +135,10 @@ export const updateBrandingSchema = z.object({
   // A JSON object string; each entry must stay inside its own CSS declaration
   // (Codex-403d3, see tokenOverridesJsonSchema).
   tokenOverrides: tokenOverridesJsonSchema,
+  // The look, said on its own. It is stored inside `tokenOverrides`, and a
+  // save sends that whole map, so a tab opened before the look was chosen
+  // would drop it. Absent, the stored look stands, whatever the map says.
+  look: z.enum(LOOKS).optional(),
   darkModeOverrides: z.string().nullable().optional(), // JSON string: Partial<ThemeColors>
   // Codex-wwedk: dark-theme tokenOverrides JSON, parallel to tokenOverrides.
   darkTokenOverrides: tokenOverridesJsonSchema,

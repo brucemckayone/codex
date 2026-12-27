@@ -54,6 +54,7 @@ import type {
   CourseFilmStreamResponse,
   MediaPreviewResponse,
   OrgFilmStreamResponse,
+  UpdatePlaybackProgressResponse,
   WithdrawnContent,
 } from '../types';
 import { AccessRevocation } from './access-revocation';
@@ -63,10 +64,10 @@ import {
   type GrantVia,
   isOfDeletedOrg,
   type PurchaseVerifier,
-  refusedAsTeamOnly,
   resolveContentGrant,
   resolveCourseDisputePauses,
   resolveHasContentAccess,
+  resolveMayTick,
   type SubscriptionGrantVia,
 } from './content-access/access-decision';
 import {
@@ -83,7 +84,9 @@ import {
   savePlaybackProgress as persistPlaybackProgress,
   restoreToContinue as restorePlaybackToContinue,
   unfinishPlayback as rewindPlaybackFinish,
+  restartPlayback as startPlaybackAgain,
 } from './content-access/playback-progress';
+import { piecesOpenedByPortals } from './content-access/portal-pieces';
 import { DevR2Signer, type R2Signer } from './content-access/r2-signer';
 import {
   listSavedItems as buildSavedItems,
@@ -203,6 +206,8 @@ const HELD_BY: Record<
   course: 'course',
   paid_course: 'course',
   subscribers_course: 'course',
+  free_course: 'course',
+  followers_course: 'course',
   free: null,
   followers_follower: null,
   management: null,
@@ -288,27 +293,6 @@ export class ContentAccessService
   }
 
   /**
-   * Refuse a piece that is for the team to anybody else, as its stream would:
-   * for a read that hands out a piece without asking for its stream.
-   *
-   * @throws {AccessDeniedError} (403, `team_only`) They are not on its team
-   */
-  async refuseIfForTeam(userId: string, contentId: string): Promise<void> {
-    const refusal = await refusedAsTeamOnly(
-      { db: this.db, purchaseService: this.purchaseService },
-      userId,
-      contentId
-    );
-    if (!refusal) return;
-    throw new AccessDeniedError(userId, contentId, {
-      reason: 'team_only',
-      ...(refusal.organizationId
-        ? { organizationId: refusal.organizationId }
-        : {}),
-    });
-  }
-
-  /**
    * Check whether a user currently has access to a piece of content.
    *
    * Retained name for existing callers (`savePlaybackProgress` gate, content
@@ -316,6 +300,38 @@ export class ContentAccessService
    */
   async hasContentAccess(userId: string, contentId: string): Promise<boolean> {
     return this.canView(userId, contentId);
+  }
+
+  /**
+   * May the user tick this piece off as done: one open to them, or a practice
+   * on the path of a portal open to them.
+   */
+  async mayTick(userId: string, contentId: string): Promise<boolean> {
+    return resolveMayTick(
+      {
+        db: this.db,
+        purchaseService: this.purchaseService,
+        obs: this.obs,
+      },
+      userId,
+      contentId
+    );
+  }
+
+  /**
+   * The ids of the pieces in this space that the person's portals open to
+   * them, of those a card would otherwise ask money, a membership or a follow
+   * for. For the cards' words; {@link canView} still decides each piece.
+   */
+  async listPiecesOpenedByPortals(
+    userId: string,
+    organizationId: string
+  ): Promise<string[]> {
+    try {
+      return await piecesOpenedByPortals(this.db, userId, organizationId);
+    } catch (error) {
+      this.handleError(error, 'listPiecesOpenedByPortals');
+    }
   }
 
   /**
@@ -610,9 +626,9 @@ export class ContentAccessService
    *
    * An item leaves the storefront when its creator unpublishes it, or when the
    * creator leaves the organisation (archived, stamped `offSaleAt`). The access
-   * decision keeps granting some readers (a buyer, a course owner, a
-   * subscriber until their next renewal; never staff, who preview in the
-   * studio), but the detail pages found rows only through the published-only
+   * decision keeps granting some readers (a buyer, somebody in a portal that
+   * holds it, a subscriber until their next renewal; never staff, who preview
+   * in the studio), but the detail pages found rows only through the published-only
    * public list, so those readers got "Content not found".
    *
    * Narrow on purpose: a published row is the public list's, and a row never
@@ -1163,12 +1179,13 @@ export class ContentAccessService
    * (`hasContentAccess`), then the upsert. See
    * `./content-access/playback-progress.ts` for the full contract.
    *
+   * @returns Whether it was kept, and where the piece really is now
    * @throws {ForbiddenError} Access revoked, or user lacks access to content
    */
   async savePlaybackProgress(
     userId: string,
     input: SavePlaybackProgressInput
-  ): Promise<void> {
+  ): Promise<UpdatePlaybackProgressResponse> {
     return persistPlaybackProgress(
       {
         db: this.db,
@@ -1179,6 +1196,17 @@ export class ContentAccessService
       userId,
       input
     );
+  }
+
+  /**
+   * Start a piece again: the person's place goes to 0 on every device, and
+   * stays there. See `./content-access/playback-progress.ts`.
+   */
+  async restartPlayback(
+    userId: string,
+    contentId: string
+  ): Promise<{ restarts: number; written: boolean }> {
+    return startPlaybackAgain({ db: this.db }, userId, contentId);
   }
 
   /**
@@ -1229,6 +1257,7 @@ export class ContentAccessService
     durationSeconds: number;
     completed: boolean;
     updatedAt: Date;
+    restarts: number;
   } | null> {
     return fetchPlaybackProgress({ db: this.db }, userId, input);
   }

@@ -17,7 +17,11 @@
  * INERT + public-bundle safe: types only, no component imports — lives under
  * `$lib/page-builder` (CE-4 boundary gate scanned root).
  */
-import type { PageBuilderState, PageStatus } from '@codex/shared-types';
+import type {
+  CoverEngraving,
+  PageBuilderState,
+  PageStatus,
+} from '@codex/shared-types';
 
 // ── Shared read-model atoms ──────────────────────────────────────────────────
 
@@ -86,6 +90,12 @@ export interface EditorPracticeView {
    * Feeds the builder map's "≈ N min in all" cue.
    */
   durationSeconds: number | null;
+  /**
+   * Whether a curriculum save would take this piece out of the public library:
+   * the server's own rule, never worked out here. OPTIONAL-additive: left out,
+   * nothing is said.
+   */
+  leavesLibrary?: boolean;
   sortOrder: number;
 }
 
@@ -94,6 +104,10 @@ export interface EditorStageView {
   id: string;
   name: string;
   gloss: string | null;
+  /** Its longer words for the sales page, or null. OPTIONAL-additive. */
+  about?: string | null;
+  /** Its own picture for the sales page, or null. OPTIONAL-additive. */
+  pictureUrl?: string | null;
   sortOrder: number;
   practices: EditorPracticeView[];
 }
@@ -101,6 +115,12 @@ export interface EditorStageView {
 /** The full admin curriculum the studio editor loads for one course. */
 export interface EditorCurriculum {
   courseId: string;
+  /**
+   * Whether anybody can join the portal now: it has a price, a plan on sale or
+   * a membership that includes it. OPTIONAL-additive: left out, nothing is
+   * claimed.
+   */
+  joinable?: boolean;
   stages: EditorStageView[];
 }
 
@@ -117,6 +137,12 @@ export interface CurriculumContentOption {
   /** Publish status — the picker flags drafts (attachable, but not yet live). */
   status: PageStatus;
   thumbnailUrl: string | null;
+  /**
+   * Whether a curriculum save would take this piece out of the public library:
+   * the server's own rule, never worked out here. OPTIONAL-additive: left out,
+   * nothing is said.
+   */
+  leavesLibrary?: boolean;
 }
 
 export interface JourneyCourseView {
@@ -145,6 +171,8 @@ export interface JourneyCourseView {
    * worker deployment simply omits it and the head emits no `og:image`.
    */
   coverImageUrl?: string | null;
+  /** That cover drawn as an engraving, or null. OPTIONAL-additive. */
+  coverEngraving?: CoverEngraving | null;
   /**
    * UPLOADED hero-image CDN URL (`courses.heroImageKey` → `lg.webp`), null
    * when unset (Codex-490z7, A32). Rides the AWAITED envelope (Codex-61zsk.6
@@ -274,6 +302,8 @@ export interface JourneyListItem {
    * one-sided addition now fails the gate instead of shipping.
    */
   coverImageUrl?: string | null;
+  /** That cover drawn as an engraving, or null. OPTIONAL-additive. */
+  coverEngraving?: CoverEngraving | null;
 }
 
 /**
@@ -315,6 +345,12 @@ export interface JourneyCardView {
    * fallback on null, with no layout shift (Codex-eqh0z).
    */
   coverImageUrl: string | null;
+  /**
+   * That cover drawn as an engraving, for a paper ground and a dark one; null
+   * until it has been, and then the photograph shows. OPTIONAL-additive: an
+   * older worker omits it.
+   */
+  coverEngraving?: CoverEngraving | null;
   /**
    * The membership tiers that include this portal, as `@codex/shared-types`
    * has it (Codex-4mxee.3.4): what a card reads to say "Included with
@@ -360,6 +396,13 @@ export interface JourneySellMedia {
   signatureMediaId: string | null;
   coverImageUrl: string | null;
   /**
+   * That cover's stored key: drawings are sent with the key of the cover they
+   * were drawn from. OPTIONAL-additive.
+   */
+  coverKey?: string | null;
+  /** That cover drawn as an engraving, or null. OPTIONAL-additive. */
+  coverEngraving?: CoverEngraving | null;
+  /**
    * The UPLOADED hero image's CDN URL (`courses.heroImageKey` → `lg.webp`), or
    * null when none is uploaded (A32).
    *
@@ -371,6 +414,8 @@ export interface JourneySellMedia {
    * so every reader treats `undefined` as "no uploaded hero" (`?? null`).
    */
   heroImageUrl?: string | null;
+  /** The guide's own photograph, uploaded, or null. OPTIONAL-additive. */
+  guidePictureUrl?: string | null;
   /**
    * The UPLOADED signature-image CDN URL (`courses.signatureImageKey` → `md.webp`),
    * or null when the creator has uploaded none — `guide.letter`'s sign-off mark.

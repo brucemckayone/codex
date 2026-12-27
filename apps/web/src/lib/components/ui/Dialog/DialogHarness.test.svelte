@@ -20,6 +20,7 @@
     sheet?: boolean;
     flush?: boolean;
     floating?: boolean;
+    edge?: boolean;
     closeButton?: boolean;
     footerAlign?: 'end' | 'between';
     placement?: 'center' | 'top' | 'bottom';
@@ -28,7 +29,8 @@
     radius?: 'modal' | 'lg';
     surface?: 'elevated' | 'base' | 'glass';
     overlay?: 'blur' | 'dim' | 'dark';
-    motion?: 'auto' | 'drop' | 'rise' | 'none';
+    motion?: 'auto' | 'drop' | 'rise' | 'none' | 'fade' | 'slide';
+    side?: 'right' | 'left';
     /** Wrap the Body in Dialog.Form. */
     withForm?: boolean;
     /** A Dialog.Toolbar between Header and Body. */
@@ -52,6 +54,7 @@
     sheet,
     flush,
     floating,
+    edge,
     closeButton,
     footerAlign,
     placement,
@@ -61,6 +64,7 @@
     surface,
     overlay,
     motion,
+    side,
     withForm = false,
     withToolbar = false,
     withField = false,
@@ -88,6 +92,7 @@
     {sheet}
     {flush}
     {floating}
+    {edge}
     {closeButton}
     {placement}
     {maxWidth}
@@ -96,6 +101,7 @@
     {surface}
     {overlay}
     {motion}
+    {side}
   >
     <DialogHeader>
       <DialogTitle>Dialog Title</DialogTitle>

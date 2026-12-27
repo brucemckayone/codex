@@ -31,6 +31,7 @@ export interface MockCategory {
   name: string;
   slug: string;
   description: string | null;
+  leadIn: string | null;
   icon: string | null;
   coverImageKey: string | null;
   coverImageUrl: string | null;

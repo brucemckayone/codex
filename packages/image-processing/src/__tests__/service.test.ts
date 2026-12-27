@@ -200,6 +200,11 @@ function folderFiles(folder: string): string[] {
   return ['sm', 'md', 'lg', 'xl'].map((size) => `${folder}/${size}.webp`);
 }
 
+/** What clears a folder names: its four files, and the JPEG a shared link may have had made. */
+function clearedFiles(folder: string): string[] {
+  return [...folderFiles(folder), `${folder}/share.jpg`];
+}
+
 /**
  * The one new folder an upload wrote under `base`: every put is sm/md/lg/xl
  * in `{base}/{width}x{height}-{8 hex}` (Codex-kk9nv.5).
@@ -339,7 +344,7 @@ describe('ImageProcessingService', () => {
       );
 
       expect(deleteKeys(testMockR2Service)).toEqual(
-        folderFiles('user-1/content-thumbnails/content-1')
+        clearedFiles('user-1/content-thumbnails/content-1')
       );
       // Inline and AFTER the write ("Inline, same request"): a delete before
       // it would leave the row pointing at nothing if the write then failed.
@@ -383,7 +388,7 @@ describe('ImageProcessingService', () => {
         )
       );
       // No row names it, so it is discarded inline, as before.
-      expect(deleteKeys(testMockR2Service)).toEqual(folderFiles(folder));
+      expect(deleteKeys(testMockR2Service)).toEqual(clearedFiles(folder));
     });
 
     it("never deletes a poster frame the row points at — it is the transcoding pipeline's", async () => {
@@ -436,7 +441,10 @@ describe('ImageProcessingService', () => {
 
       expect(firstKeys).toHaveLength(4);
       expect(secondKeys.filter((key) => firstKeys.includes(key))).toEqual([]);
-      expect(deleteKeys(testMockR2Service)).toEqual(firstKeys);
+      expect(deleteKeys(testMockR2Service)).toEqual([
+        ...firstKeys,
+        firstKeys[0]?.replace('sm.webp', 'share.jpg'),
+      ]);
     });
   });
 
@@ -633,7 +641,7 @@ describe('ImageProcessingService', () => {
         'user-1/content-thumbnails/content-1',
         { width: 1200, height: 900 }
       );
-      expect(deleteKeys(testMockR2Service)).toEqual(folderFiles(folder));
+      expect(deleteKeys(testMockR2Service)).toEqual(clearedFiles(folder));
     });
   });
 
@@ -933,7 +941,7 @@ describe('ImageProcessingService', () => {
       expect(result.mimeType).toBe('image/webp'); // Stored as WebP after processing
       // The avatar it replaced (fixed keys from before kk9nv.5) is deleted.
       expect(deleteKeys(testMockR2Service)).toEqual(
-        folderFiles('avatars/user-1')
+        clearedFiles('avatars/user-1')
       );
     });
 
@@ -993,7 +1001,7 @@ describe('ImageProcessingService', () => {
         width: 640,
         height: 640,
       });
-      expect(deleteKeys(testMockR2Service)).toEqual(folderFiles(folder));
+      expect(deleteKeys(testMockR2Service)).toEqual(clearedFiles(folder));
     });
 
     // Codex-kk9nv.16: a write can commit and still report failure (a lost
@@ -1034,7 +1042,7 @@ describe('ImageProcessingService', () => {
           width: 640,
           height: 640,
         });
-        expect(deleteKeys(testMockR2Service)).toEqual(folderFiles(OLD));
+        expect(deleteKeys(testMockR2Service)).toEqual(clearedFiles(OLD));
         // It asked about the NEW folder: probing the replaced one would read
         // "referenced" off a write that did not land, and delete a live photo.
         const probed = boundStrings(selectWhere.mock.calls.at(-1)?.[0]);
@@ -1055,11 +1063,11 @@ describe('ImageProcessingService', () => {
           width: 640,
           height: 640,
         });
-        expect(deleteKeys(testMockR2Service)).toEqual(folderFiles(folder));
+        expect(deleteKeys(testMockR2Service)).toEqual(clearedFiles(folder));
       });
 
       const orphanRows = (folders: string[]) =>
-        folders.flatMap(folderFiles).map((r2Key) => ({
+        folders.flatMap(clearedFiles).map((r2Key) => ({
           r2Key,
           imageType: 'avatar',
           entityType: 'user',
@@ -1188,7 +1196,7 @@ describe('ImageProcessingService', () => {
 
       expect(deleteKeys(testMockR2Service)).toEqual([]);
       expect(recordOrphanedFiles).toHaveBeenCalledWith(
-        folderFiles(folder).map((r2Key) => ({
+        clearedFiles(folder).map((r2Key) => ({
           r2Key,
           imageType: 'avatar',
           entityType: 'user',
@@ -1220,10 +1228,10 @@ describe('ImageProcessingService', () => {
   });
 
   describe('deleteContentThumbnail', () => {
-    it('should delete all four sizes from R2', async () => {
+    it('should delete all four sizes and the share picture from R2', async () => {
       await service.deleteContentThumbnail('content-1', 'user-1');
 
-      expect(testMockR2Service.delete).toHaveBeenCalledTimes(4);
+      expect(testMockR2Service.delete).toHaveBeenCalledTimes(5);
       expect(testMockR2Service.delete).toHaveBeenCalledWith(
         expect.stringContaining('/sm.webp')
       );
@@ -1262,7 +1270,7 @@ describe('ImageProcessingService', () => {
 
       await service.deleteContentThumbnail('content-1', 'user-1');
 
-      expect(deleteKeys(testMockR2Service)).toEqual(folderFiles(folder));
+      expect(deleteKeys(testMockR2Service)).toEqual(clearedFiles(folder));
     });
 
     it('clears a poster-frame URL without deleting the poster', async () => {
@@ -1280,10 +1288,10 @@ describe('ImageProcessingService', () => {
   });
 
   describe('deleteUserAvatar', () => {
-    it('should delete all four sizes from R2', async () => {
+    it('should delete all four sizes and the share picture from R2', async () => {
       await service.deleteUserAvatar('user-1');
 
-      expect(testMockR2Service.delete).toHaveBeenCalledTimes(4);
+      expect(testMockR2Service.delete).toHaveBeenCalledTimes(5);
       expect(testMockR2Service.delete).toHaveBeenCalledWith(
         expect.stringContaining('avatars/user-1')
       );
@@ -1715,7 +1723,7 @@ describe('ImageProcessingService', () => {
           'user-1/content-thumbnails/content-1',
           { width: 2400, height: 1600 }
         );
-        expect(deleteKeys(testMockR2Service)).toEqual(folderFiles(folder));
+        expect(deleteKeys(testMockR2Service)).toEqual(clearedFiles(folder));
         expect(testMockDb.update).not.toHaveBeenCalled();
       });
 
@@ -1743,7 +1751,7 @@ describe('ImageProcessingService', () => {
           'user-1/content-thumbnails/content-1',
           { width: 2400, height: 1600 }
         );
-        expect(deleteKeys(testMockR2Service)).toEqual(folderFiles(folder));
+        expect(deleteKeys(testMockR2Service)).toEqual(clearedFiles(folder));
       });
 
       it('should report an R2 put failure as a 500, not a 400', async () => {

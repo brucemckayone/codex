@@ -224,7 +224,14 @@ describe('Stay yearly', () => {
       .mockResolvedValue({ success: false, code: 'CONFLICT' });
     await expect(stayYearly(plan(), 'org-1', keep)).resolves.toEqual({
       ok: false,
+      code: 'CONFLICT',
     });
+  });
+
+  it('nobody answered: it has no code, for it may be done', async () => {
+    const keep = vi.fn().mockRejectedValue(new Error('Failed to fetch'));
+    const answer = await stayYearly(plan(), 'org-1', keep);
+    expect(answer).toEqual({ ok: false });
   });
 });
 

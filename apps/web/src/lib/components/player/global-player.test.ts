@@ -228,6 +228,7 @@ describe('a press', () => {
     Object.defineProperty(media, 'ended', { value: true, configurable: true });
     vi.mocked(media.play).mockClear();
     player.onEnded();
+    player.goOn();
     expect(player.piece?.id).toBe('b');
     // One that ended goes back to its start with `play()`, and says it can play.
     expect(media.play).not.toHaveBeenCalled();
@@ -287,6 +288,7 @@ describe('a press', () => {
     test('its place is not moved, nor is it heard, by what is pressed for the next one', () => {
       player.start(piece('b'));
       player.toggle();
+      player.seek(30);
       player.skip(15);
       expect(media.paused).toBe(true);
       expect(media.currentTime).toBe(300);
@@ -324,7 +326,7 @@ describe('a press', () => {
     player.start(piece('a'), { stream: stream('a') });
     player.start(piece('b'));
     vi.mocked(media.play).mockClear();
-    player.skip(15);
+    player.seek(30);
     player.onReady(media);
     expect(media.play).not.toHaveBeenCalled();
   });

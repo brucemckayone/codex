@@ -12,12 +12,17 @@
  * where they were. The page is this person's, so it is never shared-cached.
  */
 import { redirect } from '@sveltejs/kit';
+import { drawnPage } from '$lib/look/pages';
 import { drawPlace } from '$lib/org-copy/ensure-drawn';
 import type { PageLoad } from './$types';
 
-export const load: PageLoad = async ({ parent, route, setHeaders }) => {
-  const { org, inside, user, sets, setsLater } = await parent();
+export const load: PageLoad = async (event) => {
+  const { org, inside, user, sets, setsLater } = await event.parent();
   if (!inside || !user) redirect(303, '/');
-  await drawPlace({ route, setHeaders }, org, { sets, setsLater });
-  return { user };
+  const [drawn] = await Promise.all([
+    // The page as the org's look draws it, when it has one.
+    drawnPage(event, () => import('$lib/look/drawn/pages/You.svelte')),
+    drawPlace(event, org, { sets, setsLater }),
+  ]);
+  return { user, drawn };
 };

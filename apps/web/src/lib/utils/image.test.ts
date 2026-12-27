@@ -14,6 +14,7 @@ import {
   getThumbnailDimensions,
   getThumbnailSrcset,
   getThumbnailUrl,
+  headPicture,
 } from './image';
 
 const SIZED = 'https://cdn.example.test/u1/avatar/md.webp';
@@ -286,5 +287,27 @@ describe('getShareImage', () => {
     expect(getShareImage(SIZED)).toEqual({
       url: 'https://cdn.example.test/u1/avatar/lg.webp',
     });
+  });
+});
+
+describe('headPicture', () => {
+  const share = {
+    url: 'https://api/a.jpg',
+    width: null,
+    height: null,
+    alt: '',
+  };
+  const drawn = 'https://cdn/a/1600x900-0a1b2c3d/md.webp';
+
+  it('is the JPEG made for links where there is one', () => {
+    expect(headPicture(share, drawn)).toEqual(share);
+  });
+
+  it.each([
+    null,
+    undefined,
+  ])('is what the page draws where share is %s: an older content-api takes no picture away', (none) => {
+    expect(headPicture(none, drawn)).toEqual(getShareImage(drawn));
+    expect(headPicture(none, null)).toBeNull();
   });
 });

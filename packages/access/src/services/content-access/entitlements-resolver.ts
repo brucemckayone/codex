@@ -56,6 +56,7 @@ import {
   type SQL,
   sql,
 } from 'drizzle-orm';
+import { portalsHolding } from '../portal-path';
 
 /**
  * Read-only query client. Both the base `DatabaseClient` and the transaction
@@ -260,10 +261,25 @@ export async function resolveCourseEntitlementsBatch(
   userId: string,
   courseIds: readonly string[]
 ): Promise<ReadonlySet<string>> {
-  const entitled = new Set<string>();
-  if (courseIds.length === 0) return entitled;
+  if (courseIds.length === 0) return new Set();
+  return entitledCourses(db, userId, [...courseIds]);
+}
 
-  const ids = [...courseIds];
+/** Every course the user may enter now, in every space; two `SELECT`s. */
+export async function coursesOpenTo(
+  db: AccessQueryClient,
+  userId: string
+): Promise<ReadonlySet<string>> {
+  return entitledCourses(db, userId, null);
+}
+
+/** The rule of both: stored grants and derived tier grants, of `ids` or all. */
+async function entitledCourses(
+  db: AccessQueryClient,
+  userId: string,
+  ids: string[] | null
+): Promise<ReadonlySet<string>> {
+  const entitled = new Set<string>();
   const now = new Date();
 
   // Query 1 — stored grants over any of the requested courses.
@@ -273,7 +289,7 @@ export async function resolveCourseEntitlementsBatch(
     .where(
       and(
         eq(entitlements.userId, userId),
-        inArray(entitlements.courseId, ids),
+        ...(ids ? [inArray(entitlements.courseId, ids)] : []),
         inArray(entitlements.source, COURSE_GRANT_SOURCES),
         liveGrant(now)
       )
@@ -291,7 +307,7 @@ export async function resolveCourseEntitlementsBatch(
     .innerJoin(courses, eq(courses.id, courseTierAccess.courseId))
     .where(
       and(
-        inArray(courseTierAccess.courseId, ids),
+        ...(ids ? [inArray(courseTierAccess.courseId, ids)] : []),
         ...derivedTierGrant(userId, now)
       )
     );
@@ -321,6 +337,25 @@ export async function contentReachableViaOwnedCourse(
 
   const entitled = await resolveCourseEntitlementsBatch(db, userId, courseIds);
   return entitled.size > 0;
+}
+
+/**
+ * Is this piece in a portal that is open to the user now? The portal has to be
+ * live as well as theirs, which {@link contentReachableViaOwnedCourse} does not
+ * ask: it is the rule for what stays on their path (`portal-path.ts`).
+ */
+export async function contentInOpenPortal(
+  db: AccessQueryClient,
+  userId: string,
+  contentId: string
+): Promise<boolean> {
+  const held = await portalsHolding(db, contentId);
+  const open = await resolveCourseEntitlementsBatch(
+    db,
+    userId,
+    held.map((portal) => portal.courseId)
+  );
+  return open.size > 0;
 }
 
 /** The courses whose live stages hold this content. */

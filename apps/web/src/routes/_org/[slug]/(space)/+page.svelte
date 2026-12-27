@@ -70,9 +70,13 @@
     {@const view = shown === data ? forYou : forYouOf(shown)}
     <!-- Null only while a move waits for the catalogue (it beat the stream):
          nothing is drawn rather than a part that would read as "none". -->
-    {#if view}
+    {#if view && shown.drawn}
+      <shown.drawn.Page data={view.data} org={shown.org} user={shown.user} />
+    {:else if view}
       <ForYou data={view.data} org={shown.org} user={shown.user} />
     {/if}
+  {:else if shown.drawn && shown.whole}
+    <shown.drawn.Page front={frontPageOf(shown.org, shown)} {...shown.whole} tiers={shown.tiers} failed={shown.failed} />
   {:else}
     <Front front={frontPageOf(shown.org, shown)} />
   {/if}

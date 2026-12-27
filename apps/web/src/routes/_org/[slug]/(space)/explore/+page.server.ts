@@ -12,16 +12,20 @@ import {
   clampPageParam,
   topicSlugSchema,
 } from '@codex/validation';
+import type { LinkedTopic } from '$lib/components/topic/topic-card.types';
+import { lookOf, mayChooseLook } from '$lib/look/look';
 import { logger } from '$lib/observability';
 import { PORTALS_PAGE_LIMIT } from '$lib/org-copy/sets';
+import type { FirstReads } from '$lib/org-copy/views/explore';
 import type { JourneyCardView } from '$lib/page-builder';
-import { getPublicCategories } from '$lib/remote/categories.remote';
-import { getPublicContent } from '$lib/remote/content.remote';
-import { getPublicCreators } from '$lib/remote/org.remote';
 import { type BrowseContentItem, createServerApi } from '$lib/server/api';
 import { CACHE_HEADERS } from '$lib/server/cache';
+import { type Place, readPlaceOrg } from '$lib/server/org-place';
 import { logReadFailure } from '$lib/server/read-failure';
+import { linkedTopic } from '$lib/server/topic-item';
 import type { PageServerLoad } from './$types';
+import { readForInside } from './inside.server';
+import { readForVisitor, type VisitorExplore } from './visitor.server';
 
 const VALID_TYPES = ['video', 'audio', 'written'] as const;
 const VALID_SORTS = [
@@ -70,15 +74,206 @@ async function fetchAuthContent(
   return api.content.browse(params);
 }
 
-export const load: PageServerLoad = async ({
-  url,
-  setHeaders,
-  parent,
-  locals,
-  platform,
-  cookies,
-}) => {
-  const { org } = await parent();
+/**
+ * The public list's question. It goes by the same api as the drawn page's own
+ * reads (`visitor.server`, `inside.server`), so each worker read of this load
+ * is asked for in one way, whoever the page is for.
+ */
+function publicList(asked: {
+  orgId: string;
+  page: number;
+  contentType?: string;
+  category?: string;
+  search?: string;
+  sort: string;
+  creatorId?: string;
+  featured?: boolean;
+}): URLSearchParams {
+  const params = new URLSearchParams({
+    orgId: asked.orgId,
+    page: String(asked.page),
+    limit: String(PAGE_LIMIT),
+  });
+  const { contentType, category, search, sort, creatorId, featured } = asked;
+  if (contentType) params.set('contentType', contentType);
+  if (category) params.set('category', category);
+  if (search) params.set('search', search);
+  params.set('sort', sort);
+  if (creatorId) params.set('creatorId', creatorId);
+  if (featured !== undefined) params.set('featured', String(featured));
+  return params;
+}
+
+/**
+ * What a drawn page is given beside today's fields. Its type is written out:
+ * this app has no null checks, so a bare `null` in what a load returns is
+ * `any`, and one of these made the page's whole data `any` with it.
+ */
+interface Beside {
+  /** Each part of a first page for somebody inside, on its way. */
+  first: FirstReads | null;
+  /** Today's lists, for the brand page (`todayBeside`). */
+  today: Promise<Today | null> | null;
+  visitor: VisitorExplore | null;
+}
+const NOTHING_BESIDE: Beside = { first: null, today: null, visitor: null };
+
+/**
+ * What today's fields hold where the look draws the page and nothing was read
+ * for them. It says so (`notRead`): a page that finds it must draw today's
+ * Explore after all opens the address afresh (`+page.ts`), and never shows it
+ * empty. A whole document never says it, so that can only happen once.
+ */
+const NOT_ASKED = {
+  ...NOTHING_BESIDE,
+  content: { items: [] as BrowseContentItem[], total: 0 },
+  journeys: [] as JourneyCardView[],
+  categoryOptions: [] as Array<{ name: string; slug: string }>,
+  topic: null as LinkedTopic | null,
+  creator: null,
+  filters: {
+    q: '',
+    type: '' as const,
+    sort: 'newest' as const,
+    category: '',
+    creator: '',
+    featured: false,
+    page: 1,
+  },
+  limit: PAGE_LIMIT,
+};
+
+/**
+ * Whether this page may stand in the studio's brand page, which opens the
+ * real address in a frame and may try today's look on it: only for that are
+ * today's lists read at all (`todayBeside`). A browser that does not say how
+ * it opens a page may be doing that: an older one, and every one of them on an
+ * address that is not https.
+ */
+const mayBeFramed = ({ headers }: Request) =>
+  headers.get('sec-fetch-dest') !== 'document';
+
+/**
+ * The space, and whether they are inside it, where its look draws this page;
+ * null for every other space.
+ *
+ * Nobody is asked here who they are. On a whole document the frame asks it for
+ * the same request, and this waits for its answer. On a move only the browser
+ * knows it, so `inside` is null for somebody signed in (`+page.ts` settles it):
+ * the frame's four questions, asked again at every move, held up an answer
+ * that has nothing in it.
+ */
+async function whereDrawn(event: Parameters<PageServerLoad>[0]) {
+  if (!mayChooseLook(event.params.slug)) return null;
+  const place = await readPlaceOrg(event);
+  if (lookOf(place.org) !== 'drawn') return null;
+  if (!place.user) return { ...place, inside: false };
+  const inside = event.isDataRequest ? null : (await event.parent()).inside;
+  return { ...place, inside };
+}
+
+/**
+ * The topic a visitor's page was opened at, for what its head says. The rows
+ * are the ones the visitor's own read has: a request asks for them once, and
+ * that read has said so if they could not be had. The address is read
+ * untracked, so a choice made on the page still never comes back here.
+ */
+async function openedAt(
+  { url, untrack }: Parameters<PageServerLoad>[0],
+  { api, org }: Place
+): Promise<LinkedTopic | null> {
+  const slug = untrack(() => url.searchParams.get('category'));
+  if (!slug) return null;
+  const rows = await api.content.getPublicCategories(org.id).catch(() => null);
+  return linkedTopic(rows, slug);
+}
+
+export const load: PageServerLoad = async (event) => {
+  const place = await whereDrawn(event);
+  // Somebody signed in, on a move: inside, their page is made from the space's
+  // own sets, which the browser holds; not inside, it asks for a visitor's.
+  if (place && place.inside === null) {
+    event.setHeaders(CACHE_HEADERS.PRIVATE);
+    return { ...NOT_ASKED, notRead: true };
+  }
+  // On a whole document nothing is held yet: each part is on its way by
+  // itself, and the page is sent without waiting for any.
+  if (place?.inside) {
+    event.setHeaders(CACHE_HEADERS.PRIVATE);
+    return {
+      ...NOT_ASKED,
+      notRead: false,
+      first: readForInside(place),
+      today: mayBeFramed(event.request) ? todayBeside(event, place.org) : null,
+    };
+  }
+  // Somebody who has not joined: all there is, once. A choice made on the page
+  // never comes back here. Only a whole document has a head that is read, so
+  // only there is the topic of its address looked up.
+  if (place?.inside === false) {
+    event.setHeaders(CACHE_HEADERS.PRIVATE);
+    const visitor = await readForVisitor(place);
+    const { topics } = visitor.shelves;
+    return {
+      ...NOT_ASKED,
+      categoryOptions: topics.ok
+        ? topics.value.map(({ name, slug }) => ({ name, slug }))
+        : [],
+      topic: event.isDataRequest ? null : await openedAt(event, place),
+      notRead: event.isDataRequest,
+      visitor,
+    };
+  }
+  const { org } = await event.parent();
+  return {
+    ...NOTHING_BESIDE,
+    notRead: false,
+    ...(await readToday(event, org)),
+  };
+};
+
+/**
+ * Today's lists for a page that draws none of them, unless the brand page is
+ * trying today's look on it: handed over on their way, so it neither waits for
+ * them nor fails with them. Null when they could not be read, which `+page.ts`
+ * says once it is known that today's page is the one to draw.
+ */
+function todayBeside(
+  { url, locals, platform, cookies }: Asked,
+  org: { id: string; slug: string }
+): Promise<Today | null> {
+  // The page has said how it is kept already.
+  const setHeaders = () => {};
+  return readToday({ url, locals, platform, cookies, setHeaders }, org).catch(
+    (error: unknown) => {
+      logReadFailure(
+        "Explore: today's lists not read",
+        { orgId: org.id },
+        error
+      );
+      return null;
+    }
+  );
+}
+
+type Today = Awaited<ReturnType<typeof readToday>>;
+type Asked = Pick<
+  Parameters<PageServerLoad>[0],
+  'url' | 'locals' | 'platform' | 'cookies'
+>;
+
+/** Today's page, as every other space draws it. The address is read before anything is waited for. */
+async function readToday(
+  {
+    url,
+    setHeaders,
+    locals,
+    platform,
+    cookies,
+  }: Asked & Pick<Parameters<PageServerLoad>[0], 'setHeaders'>,
+  org: { id: string; slug: string }
+) {
+  const api = createServerApi(platform, cookies);
 
   // Extract and validate URL search params. `q` and `category` are bounded to
   // what BOTH branches' schemas accept, once, before either uses them
@@ -126,10 +321,10 @@ export const load: PageServerLoad = async ({
   } | null = null;
   if (creatorUsername) {
     try {
-      const creators = await getPublicCreators({
-        slug: org.slug,
-        limit: 100,
-      });
+      const creators = await api.org.getPublicCreators(
+        org.slug,
+        new URLSearchParams({ limit: '100' })
+      );
       const match = creators?.items?.find(
         (c) => c.username === creatorUsername
       );
@@ -214,15 +409,13 @@ export const load: PageServerLoad = async ({
   // rejection would otherwise be in flight, unhandled, for the whole duration of
   // the content fetch. A taxonomy failure degrades to no strip and can never
   // fail the page — the content read owns that.
-  const categoryOptionsPromise: Promise<Array<{ name: string; slug: string }>> =
-    getPublicCategories(org.id)
-      .then((rows) =>
-        (rows ?? []).map((row) => ({ name: row.name, slug: row.slug }))
-      )
-      .catch((err) => {
-        logReadFailure('Explore topics not loaded', { orgId: org.id }, err);
-        return [];
-      });
+  const topicsPromise = api.content
+    .getPublicCategories(org.id)
+    .then((rows) => rows ?? [])
+    .catch((err) => {
+      logReadFailure('Explore topics not loaded', { orgId: org.id }, err);
+      return [];
+    });
 
   // Fork API call: authenticated endpoint for popularity/sales sort, public otherwise
   // Both reads send the same catalogue item (a public-list item carries its
@@ -233,7 +426,6 @@ export const load: PageServerLoad = async ({
   } | null = null;
   if (AUTH_ONLY_SORTS.has(sort) && locals.user) {
     setHeaders(CACHE_HEADERS.PRIVATE);
-    const api = createServerApi(platform, cookies);
 
     // Cache sort-based browse queries (no search, no creator filter) — popularity
     // shifts slowly (3min TTL). Search + creator-filtered queries bypass cache: they
@@ -306,17 +498,18 @@ export const load: PageServerLoad = async ({
       );
     }
   } else {
-    contentResult = await getPublicContent({
-      orgId: org.id,
-      search: q,
-      contentType,
-      category,
-      sort: sort as 'newest' | 'oldest' | 'title',
-      page,
-      limit: PAGE_LIMIT,
-      creatorId: creator?.id,
-      featured,
-    });
+    contentResult = await api.content.getPublicContent(
+      publicList({
+        orgId: org.id,
+        search: q,
+        contentType,
+        category,
+        sort,
+        page,
+        creatorId: creator?.id,
+        featured,
+      })
+    );
     // Auth-varying HTML (the org layout injects `user`), so this must not be
     // shared-cached: shared caches key by URL, NOT by Cookie, and would serve
     // the anonymous copy to signed-in users. The list DATA is still KV-cached
@@ -334,9 +527,8 @@ export const load: PageServerLoad = async ({
   // The Portals page's own list: each card says its stages and practices.
   let journeys: JourneyCardView[] = [];
   try {
-    const journeysApi = createServerApi(platform, cookies);
     journeys =
-      (await journeysApi.access.listPublishedJourneys(org.id, {
+      (await api.access.listPublishedJourneys(org.id, {
         limit: PORTALS_PAGE_LIMIT,
       })) ?? [];
   } catch (err) {
@@ -348,7 +540,10 @@ export const load: PageServerLoad = async ({
   // chip's label resolves from it — a streamed strip would pop in after first
   // paint and briefly render the slug instead of the name. The round trip was
   // already started above, so this await costs only whatever is left of it.
-  const categoryOptions = await categoryOptionsPromise;
+  const topics = await topicsPromise;
+  const categoryOptions = topics.map(({ name, slug }) => ({ name, slug }));
+  // The one that is chosen, in its own words. None for a topic that is not there.
+  const topic = linkedTopic(topics, category);
 
   return {
     content: {
@@ -357,6 +552,7 @@ export const load: PageServerLoad = async ({
     },
     journeys,
     categoryOptions,
+    topic,
     creator,
     filters: {
       q: q ?? '',
@@ -369,4 +565,4 @@ export const load: PageServerLoad = async ({
     },
     limit: PAGE_LIMIT,
   };
-};
+}

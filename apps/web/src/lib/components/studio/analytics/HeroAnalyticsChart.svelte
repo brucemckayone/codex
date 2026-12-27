@@ -67,7 +67,8 @@
     tabs.includes(initialTab) ? initialTab : (tabs[0] ?? initialTab)
   );
 
-  // The Tabs value; undefined until Tabs reports the tab it opened on.
+  // The tab last pressed; undefined until one is. `activeKey` is the one that
+  // is open: this one can lose its tab when its read fails.
   let activeTab = $state<string | undefined>();
 
   // ─── Formatters ─────────────────────────────────────────────────────────
@@ -392,8 +393,8 @@
     <div class="hero-chart__skeleton-body" aria-hidden="true"></div>
   {:else}
     <Tabs.Root
-      bind:value={activeTab}
-      defaultValue={openingTab}
+      bind:value={() => activeKey, (next) => (activeTab = next)}
+      defaultValue={activeKey}
       class="hero-chart__tabs"
     >
       <Tabs.List class="hero-chart__tabs-list">

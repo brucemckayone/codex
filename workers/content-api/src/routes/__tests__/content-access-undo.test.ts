@@ -4,6 +4,8 @@
  * - `POST /api/access/content/:id/progress/restore` undoes a removal;
  * - `POST /api/access/content/:id/progress/unfinish` undoes "Mark as finished",
  *   putting the row back as the card showed it.
+ * And starting a piece again, `POST …/progress/restart`, with what a save
+ * answers since: where the piece really is.
  *
  * SHAPE. Real `procedure()` resolver and Hono routing; only
  * `ContentAccessService` and the library bump are stubbed (no Neon, no KV), so
@@ -32,6 +34,8 @@ const WAS = {
 };
 
 const accessSpies = {
+  savePlaybackProgress: vi.fn(),
+  restartPlayback: vi.fn(),
   restoreToContinue: vi.fn(),
   unfinishPlayback: vi.fn(),
 };
@@ -75,13 +79,13 @@ function buildApp(signedIn = true) {
 }
 
 async function post(
-  path: 'restore' | 'unfinish',
+  path: '' | 'restart' | 'restore' | 'unfinish',
   id: string,
   { signedIn = true, body }: { signedIn?: boolean; body?: unknown } = {}
 ): Promise<Response> {
   return buildApp(signedIn).fetch(
     new Request(
-      `http://content-api.test/api/access/content/${id}/progress/${path}`,
+      `http://content-api.test/api/access/content/${id}/progress${path && `/${path}`}`,
       {
         method: 'POST',
         headers: body ? { 'content-type': 'application/json' } : undefined,
@@ -184,5 +188,58 @@ describe('POST /api/access/content/:id/progress/unfinish (Codex-4mxee.10.6)', ()
 
     expect(res.status).toBe(401);
     expect(accessSpies.unfinishPlayback).not.toHaveBeenCalled();
+  });
+});
+
+describe('POST /api/access/content/:id/progress/restart', () => {
+  it("puts the signed-in person's own place back, and bumps their library", async () => {
+    accessSpies.restartPlayback.mockResolvedValue({
+      restarts: 2,
+      written: true,
+    });
+    const res = await post('restart', CONTENT_ID);
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ data: { restarts: 2 } });
+    expect(accessSpies.restartPlayback).toHaveBeenCalledWith(
+      USER.id,
+      CONTENT_ID
+    );
+    expect(invalidateUserLibrary).toHaveBeenCalledTimes(1);
+  });
+
+  it('is no mistake for one never begun, and bumps nothing', async () => {
+    accessSpies.restartPlayback.mockResolvedValue({
+      restarts: 0,
+      written: false,
+    });
+    const res = await post('restart', CONTENT_ID);
+    expect(await res.json()).toEqual({ data: { restarts: 0 } });
+    expect(invalidateUserLibrary).not.toHaveBeenCalled();
+  });
+
+  it('is for somebody signed in', async () => {
+    const res = await post('restart', CONTENT_ID, { signedIn: false });
+    expect(res.status).toBe(401);
+  });
+});
+
+describe('POST /api/access/content/:id/progress', () => {
+  it('carries the count the browser knows, and answers where the piece is', async () => {
+    const where = {
+      kept: false,
+      positionSeconds: 0,
+      completed: false,
+      restarts: 1,
+    };
+    accessSpies.savePlaybackProgress.mockResolvedValue(where);
+    const place = { positionSeconds: 480, durationSeconds: 600, restarts: 0 };
+    const res = await post('', CONTENT_ID, { body: place });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ data: where });
+    expect(accessSpies.savePlaybackProgress).toHaveBeenCalledWith(USER.id, {
+      contentId: CONTENT_ID,
+      ...place,
+      completed: false,
+    });
   });
 });

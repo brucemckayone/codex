@@ -16,7 +16,7 @@
  * windows still serve the catalogue reads underneath.
  */
 import { gateSearchQuery } from '@codex/validation';
-import { portalTakesOf, takesOf } from '$lib/for-you/takes';
+import { HOLDS_NOTHING, portalTakesOf, takesOf } from '$lib/for-you/takes';
 import type { ForYouAccess, ForYouRead } from '$lib/for-you/types';
 import {
   type Piece,
@@ -86,6 +86,12 @@ export interface SearchStartInput {
   orgId: string;
   kind?: PieceType | null;
   topic?: string | null;
+  /**
+   * Asked for somebody who has not joined, signed in or not. They hold
+   * nothing here, so nobody is asked what they do: a stranger's two reads
+   * would only be refused, and said to have failed.
+   */
+  visitor?: boolean;
 }
 
 function warn(part: string, orgId: string, error: unknown) {
@@ -173,7 +179,7 @@ export async function readSearchStart(
   api: Api,
   input: SearchStartInput
 ): Promise<SearchStart> {
-  const { orgId } = input;
+  const { orgId, visitor = false } = input;
   const scope: Record<string, string> = { orgId };
   if (input.kind) scope.contentType = input.kind;
   if (input.topic) scope.category = input.topic;
@@ -192,17 +198,23 @@ export async function readSearchStart(
         );
         return (list?.items ?? []).map(pieceOf);
       }),
-      readAccess(api, orgId),
+      visitor
+        ? { ok: true as const, value: HOLDS_NOTHING }
+        : readAccess(api, orgId),
       settled('portals', orgId, () =>
         api.access.listPublishedJourneys(orgId, { limit: 50 })
       ),
-      settled('enrolled', orgId, () => api.access.listEnrolledCourses(orgId)),
+      visitor
+        ? { ok: true as const, value: [] }
+        : settled('enrolled', orgId, () =>
+            api.access.listEnrolledCourses(orgId)
+          ),
     ]);
 
   // All or nothing, as `readCardAccess`: a portal of theirs that was not read
   // is not one they do not have, and nothing may give it a price.
   const access: ForYouRead<ForYouAccess> =
-    enrolled.ok && portals.ok ? held : { ok: false };
+    visitor || (enrolled.ok && portals.ok) ? held : { ok: false };
   const enrolledIds = new Set(
     enrolled.ok ? enrolled.value.map((e) => e.course.id) : []
   );
@@ -264,7 +276,10 @@ export async function readSearchStart(
                 : portals.value.map(portalHit)),
             ].map((hit) =>
               whoOfHit(hit, {
-                access,
+                // What is free to a visitor is what opens once they join.
+                access: visitor
+                  ? { ok: true, value: { ...HOLDS_NOTHING, following: true } }
+                  : access,
                 library: new Set(),
                 yours: new Set(yours),
               })

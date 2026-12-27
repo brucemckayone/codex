@@ -1,4 +1,5 @@
 import type { PageBuilderState, PageSection } from '@codex/shared-types';
+import { PORTAL_PAGE_IDS } from '@codex/validation/pure';
 import { tick } from 'svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { getBodyFonts, getHeadingFonts } from '$lib/brand-editor/font-catalog';
@@ -10,6 +11,7 @@ import {
 } from '$lib/page-builder/kit/model/ids';
 import { upgradePage } from '$lib/page-builder/kit/model/upgrade';
 import { pageBuilder } from '$lib/page-builder/page-builder-store.svelte';
+import { DRAWN_PAGES } from '$lib/portals/sales/drawn-pages';
 import {
   flushSync,
   mount,
@@ -17,6 +19,16 @@ import {
 } from '$tests/utils/component-test-utils.svelte';
 import SectionGallery from './SectionGallery.svelte';
 import StylePanel from './StylePanel.svelte';
+
+/** The space whose page this is: any other space unless a test says so. */
+const space = vi.hoisted(() => ({ org: null as unknown }));
+vi.mock('$app/state', () => ({
+  page: {
+    get data() {
+      return { org: space.org };
+    },
+  },
+}));
 
 const PAGE_ID = '00000000-0000-4000-8000-0000000000b8';
 const HERO: PageSection = {
@@ -52,6 +64,7 @@ afterEach(() => {
   pageBuilder.close();
   sessionStorage.clear();
   localStorage.clear();
+  space.org = null;
   document.body.innerHTML = '';
 });
 
@@ -660,5 +673,69 @@ describe('StylePanel — a lettered cover (Codex-4mxee.10.2)', () => {
     pageBuilder.undo();
     flushSync();
     expect(pageBuilder.pending?.design).toEqual({ style: 'bold' });
+  });
+});
+
+describe('StylePanel · its sales page', () => {
+  const marrow = (look?: 'drawn') => ({
+    slug: 'of-blood-and-bones',
+    brandFineTune: {
+      tokenOverrides: JSON.stringify(look ? { 'org-look': look } : {}),
+    },
+  });
+  const offered = () =>
+    [...document.querySelectorAll<HTMLElement>('.spk [data-page]')].map(
+      (tile) => tile.dataset.page
+    );
+
+  it('is not offered to a space that may not choose its look', () => {
+    space.org = { slug: 'another-space' };
+    open();
+    renderStyle();
+    expect(document.querySelector('.spk')).toBeNull();
+  });
+
+  const inUse = () =>
+    [
+      ...document.querySelectorAll<HTMLElement>('.spk [aria-pressed="true"]'),
+    ].map((tile) => tile.dataset.page);
+
+  it('offers the pages the app can draw, and marks the default before one is chosen', () => {
+    space.org = marrow('drawn');
+    open();
+    renderStyle();
+    expect(offered()).toEqual([...DRAWN_PAGES]);
+    expect(inUse()).toEqual(['through']);
+    expect(pageBuilder.pending?.design?.page).toBeUndefined();
+    expect(el('.spk').textContent).toContain('A Drawn space does not use them');
+  });
+
+  it.each(DRAWN_PAGES)('writes %s when it is chosen, and marks it', (page) => {
+    space.org = marrow('drawn');
+    open();
+    renderStyle();
+    el<HTMLButtonElement>(`.spk [data-page="${page}"]`).click();
+    flushSync();
+    expect(pageBuilder.pending?.design?.page).toBe(page);
+    expect(inUse()).toEqual([page]);
+    expect(el('.spk [role="status"]').textContent).toBe('');
+  });
+
+  it('a page chosen before it is made survives: it is named, and nothing is written', () => {
+    const waiting = PORTAL_PAGE_IDS.find(
+      (id) => !(DRAWN_PAGES as readonly string[]).includes(id)
+    );
+    // Every page is made: there is nothing left to wait for.
+    if (!waiting) return;
+    space.org = marrow();
+    open();
+    pageBuilder.setSalesPage(waiting);
+    renderStyle();
+    expect(el('.spk [role="status"]').textContent).toContain(
+      'which is still being made'
+    );
+    expect(pageBuilder.pending?.design?.page).toBe(waiting);
+    expect(inUse()).toEqual(['through']);
+    expect(el('.spk').textContent).toContain('once your space is Drawn');
   });
 });

@@ -188,7 +188,35 @@ export interface SectionDesign {
    * strips it from a section (`journeyPageDesignSchema`).
    */
   lettered?: boolean;
+  /**
+   * Which sales page the portal draws; unset is 'through'. Page-only, as
+   * `world` is: a save strips it from a section (`journeyPageDesignSchema`).
+   */
+  page?: PortalPageId;
 }
+
+/**
+ * A portal's cover drawn as an engraving, for a paper ground and a dark one:
+ * two public addresses, each 960 by 640 with a clear ground. Both, or null
+ * when the cover has not been drawn, and then the photograph is shown. A new
+ * cover starts with none. `inks` says how they were drawn, for the studio.
+ */
+export interface CoverEngraving {
+  paper: string;
+  dark: string;
+  inks: string;
+}
+
+/** A portal's sales page. Mirrors `PORTAL_PAGE_IDS` in `@codex/validation`. */
+export type PortalPageId =
+  | 'through'
+  | 'gathering'
+  | 'light'
+  | 'touch'
+  | 'around'
+  | 'between'
+  | 'unfold'
+  | 'letters';
 
 /** A portal's world. Mirrors `PORTAL_WORLD_IDS` in `@codex/validation` and `kit/model/ids.ts`. */
 export type PortalWorldId = 'mist' | 'depths' | 'water' | 'night';
@@ -661,6 +689,8 @@ export interface ContentCourseLinks {
 export interface ContentCourseLink extends JourneyCourseSummary {
   /** The course's cover (its `md` rendition on the public CDN), or null. */
   coverImageUrl: string | null;
+  /** The cover drawn as an engraving ({@link CoverEngraving}). OPTIONAL-additive. */
+  coverEngraving?: CoverEngraving | null;
   /**
    * The live stage the piece first sits in: its place among the course's
    * live stages, from 1, and its name. Null when the piece is not itself a
@@ -746,6 +776,8 @@ export interface CourseCardSummary {
    * card MUST render its typographic fallback on null (Codex-eqh0z).
    */
   coverImageUrl: string | null;
+  /** The cover drawn as an engraving ({@link CoverEngraving}). OPTIONAL-additive. */
+  coverEngraving?: CoverEngraving | null;
   /**
    * The world the creator chose on the page that sells it
    * (`landing_pages.design.world`, Codex-4mxee.10.3); null when none was
@@ -810,8 +842,32 @@ export interface JourneyEnrollment {
   courseId: string;
   enrolledAt: string;
   lastActivityAt: string | null;
-  /** Stamped when every required practice is complete. */
+  /** The day of the tick that finished it; it stays when practices are added. */
   completedAt: string | null;
+  /**
+   * On the dashboard's read only: going in would write something, because
+   * nobody has recorded this person in the portal yet, or because everything
+   * in it is done and it has no finished day. The inside asks for the entry
+   * when this is true, once it is on screen. Absent: an older worker, or
+   * another read. Do not ask.
+   */
+  needsEntry?: boolean;
+}
+
+/** A portal somebody has just finished, and the day of their last tick in it. */
+export interface FinishedPortal {
+  courseId: string;
+  title: string;
+  completedAt: string;
+}
+
+/** What going into a portal answers. */
+export interface PortalEntry {
+  enrolledAt: string;
+  /** True once: this was the first time they went in. */
+  first: boolean;
+  /** This portal, when going in is what settled that it was finished. */
+  finished: FinishedPortal[];
 }
 
 /**
@@ -822,6 +878,14 @@ export interface PracticeCompletionRecord {
   contentId: string;
   completedAt: string;
   source: CompletionSource;
+}
+
+/** What ticking a practice off answers. */
+export interface PracticeTick extends PracticeCompletionRecord {
+  /** False for a repeat: it was ticked already, here or on another device. */
+  first: boolean;
+  /** The portals this tick has just finished: none for a repeat. */
+  finished: FinishedPortal[];
 }
 
 /**
@@ -844,6 +908,12 @@ export interface PlaylistEntry {
   stageId: string;
   stageName: string;
   sortOrder: number;
+}
+
+/** A topic a practice is in, by its name and its address in the space. */
+export interface PracticeTopic {
+  name: string;
+  slug: string;
 }
 
 /**
@@ -872,8 +942,23 @@ export interface InCoursePracticeData {
    * (Codex-sb3sr).
    */
   bodyHtml: string | null;
+  /**
+   * It is on the path and does not open: it is for the team and they are not
+   * in it, or its film is not ready to play yet. No text and no stream. Absent
+   * or null otherwise, and from an older worker.
+   */
+  shut?: 'team' | 'notReady' | null;
+  /**
+   * The piece's own description, as stored, and the live topics of its own
+   * space it is in. Withheld with its words when it is for the team. An older
+   * worker omits both.
+   */
+  description?: string | null;
+  topics?: PracticeTopic[];
   /** Resume position for media (seconds). */
   initialProgressSeconds: number;
+  /** How often they started it again; an older worker omits it. */
+  restarts?: number;
   /** The whole course sequence, for the playlist rail + prev/next. */
   playlist: PlaylistEntry[];
   /** Server-known completions across the course (hydrates the store). */
@@ -939,6 +1024,8 @@ export interface EnrolledCourseSummary {
      * photo and were permanently stuck on the typographic fallback.
      */
     coverImageUrl: string | null;
+    /** The cover drawn as an engraving ({@link CoverEngraving}). OPTIONAL-additive. */
+    coverEngraving?: CoverEngraving | null;
   };
   enrollment: JourneyEnrollment;
   /**
@@ -954,6 +1041,17 @@ export interface EnrolledCourseSummary {
    * dispute notice. The kind only, never a date. `null` otherwise.
    */
   disputeHold: 'purchase_dispute' | 'subscription_dispute' | null;
+  /**
+   * May they go in now? False once the membership or the plan that let them in
+   * has ended: the card stays, with their progress. OPTIONAL-additive.
+   */
+  open?: boolean;
+  /**
+   * The way back in: its price, and the plans that include it. Left out when
+   * the dispute holds could not be read, and by an older worker: offer nothing.
+   */
+  priceCents?: number | null;
+  includedInTierIds?: string[];
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -1004,6 +1102,12 @@ export interface JourneyStageView {
   /** As {@link JourneyStage.imageUrl}. OPTIONAL-additive. */
   imageUrl?: string | null;
   /**
+   * The stage's own picture, uploaded for it, or null. Beside `imageUrl`, which
+   * is a frame of its film; a page that wants a photograph draws this one and
+   * falls back as it likes. OPTIONAL-additive.
+   */
+  pictureUrl?: string | null;
+  /**
    * The stage's clip (Codex-4mxee.10.2; prototype H P4): the PUBLIC 30 s
    * preview playlist of its media item, never the full stream, when that item
    * is a video whose preview has transcoded; else null. The sales page plays
@@ -1042,6 +1146,15 @@ export interface JourneyCourseView {
    * worker deployment simply omits it and the head emits no `og:image`.
    */
   coverImageUrl?: string | null;
+  /**
+   * Where content-api answers with the picture a link to this portal shows
+   * (`sharePicturePath`): its path there, or null with no picture. Said by the
+   * public page's route alone, so absent from every other read and from an
+   * older worker.
+   */
+  sharePath?: string | null;
+  /** The cover drawn as an engraving ({@link CoverEngraving}). OPTIONAL-additive. */
+  coverEngraving?: CoverEngraving | null;
   /**
    * UPLOADED hero-image CDN URL (`courses.heroImageKey` → `lg.webp`), or null
    * when the creator has uploaded no hero image (Codex-490z7, A32). Rides the
@@ -1171,6 +1284,8 @@ export interface JourneyListItem {
    * broken `<img>`. Readers therefore treat `undefined` as "no cover" (`?? null`).
    */
   coverImageUrl?: string | null;
+  /** The cover drawn as an engraving ({@link CoverEngraving}). OPTIONAL-additive. */
+  coverEngraving?: CoverEngraving | null;
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -1204,6 +1319,12 @@ export interface EditorPracticeView {
    * flat 0 while this field was absent — an under-claim on every course.
    */
   durationSeconds: number | null;
+  /**
+   * Saving this curriculum would take the piece out of the public library: it
+   * is there today, and the save closes it to everybody outside a portal
+   * (`leavesLibraryOnSave`, @codex/constants). OPTIONAL-additive.
+   */
+  leavesLibrary?: boolean;
   sortOrder: number;
 }
 
@@ -1222,6 +1343,8 @@ export interface EditorStageView {
   mediaId?: string | null;
   /** As {@link JourneyStage.imageUrl}. OPTIONAL-additive. */
   imageUrl?: string | null;
+  /** As {@link JourneyStageView.pictureUrl}. OPTIONAL-additive. */
+  pictureUrl?: string | null;
   sortOrder: number;
   practices: EditorPracticeView[];
 }
@@ -1234,6 +1357,12 @@ export interface EditorStageView {
  */
 export interface EditorCurriculum {
   courseId: string;
+  /**
+   * Somebody new could join today: the portal has a price, a plan on sale, or
+   * a membership that includes it. It says nothing of people already in it.
+   * OPTIONAL-additive.
+   */
+  joinable?: boolean;
   stages: EditorStageView[];
 }
 
@@ -1285,6 +1414,8 @@ export interface JourneyCardView {
    * card MUST render its typographic fallback on null (Codex-eqh0z).
    */
   coverImageUrl: string | null;
+  /** The cover drawn as an engraving ({@link CoverEngraving}). OPTIONAL-additive. */
+  coverEngraving?: CoverEngraving | null;
   /**
    * The membership tiers that include this portal (`course_tier_access`),
    * by tier `sortOrder`; `[]` when none does (Codex-4mxee.3.4). Public, as a
@@ -1379,6 +1510,13 @@ export interface JourneySellMedia {
   /** Cover CDN URL (`md.webp`), or null when no cover is uploaded. */
   coverImageUrl: string | null;
   /**
+   * The stored key of that cover, for the studio alone: drawings are sent with
+   * the key of the cover they were drawn from. OPTIONAL-additive.
+   */
+  coverKey?: string | null;
+  /** The cover drawn as an engraving ({@link CoverEngraving}). OPTIONAL-additive. */
+  coverEngraving?: CoverEngraving | null;
+  /**
    * UPLOADED hero-image CDN URL (`courses.heroImageKey` → `lg.webp`), or null
    * when the creator has uploaded no hero image (Codex-490z7, A32).
    *
@@ -1412,6 +1550,8 @@ export interface JourneySellMedia {
    * OPTIONAL-additive, same deployment-skew reason as the two above.
    */
   signatureImageUrl?: string | null;
+  /** As {@link CourseSellPreview.guidePictureUrl}. OPTIONAL-additive. */
+  guidePictureUrl?: string | null;
   /**
    * The media this space's pickers can offer whose film a visitor sees only as
    * the 30-second preview, because a content item that is anything but plainly
@@ -1445,28 +1585,59 @@ export interface JourneySellMedia {
  * A journey the CURRENT USER is enrolled in (Codex-oi2w4 — the library "Your
  * journeys" shelf + "Jump back in" continue rail). The discovery card plus the
  * user's progress rollup and status. Per-user: the route reads `userId` from the
- * session, never the client. `percent`/`completedPractices` are scoped to the
- * SAME published curriculum as {@link JourneyCardView.practiceCount}, so the
- * numerator can never exceed the denominator.
+ * session, never the client. Its counts, `practiceCount` included, are of the
+ * practices on their path: a practice taken down after it was out stays there
+ * for somebody in the portal, while the public card counts what is out today.
  */
 export interface EnrolledJourneyCard extends JourneyCardView {
   /** Completed practices (from `practice_completions`) for this user. */
   completedPractices: number;
-  /** Total published, non-deleted practices in the course. */
+  /** Every practice on their path; the same number as `practiceCount`. */
   totalPractices: number;
-  /** 0–100, integer; 0 when the course has no published practices yet. */
+  /** 0–100, integer; 0 when there are no practices on it yet. */
   percent: number;
   status: JourneyProgressStatus;
   enrolledAt: string;
   lastActivityAt: string | null;
-  /** Stamped when the enrollment is complete (drives the `completed` status). */
+  /**
+   * The day they finished (drives the `completed` status). It stays when
+   * practices are added, so there can be one still to do.
+   */
   completedAt: string | null;
   /**
-   * What this person does next here, or null when every published practice
+   * What this person does next here, or null when every practice on the path
    * is done or there are none (Codex-4mxee.3.4). OPTIONAL-additive: an older
    * worker omits it.
    */
   nextPractice?: JourneyNextPractice | null;
+  /**
+   * May they go in now? False for one they were in whose membership or plan
+   * has ended: it stays on the shelf with their progress, and says so. Only
+   * when the paths were asked for; absent from an older worker too.
+   */
+  open?: boolean;
+  /**
+   * Its stages and their ticks, as its own page reads them
+   * ({@link CourseDashboardData}); null when it is closed to them. Only when
+   * the paths were asked for.
+   */
+  path?: Pick<CourseDashboardData, 'stages' | 'completions'> | null;
+  /**
+   * With `open` false: an open payment dispute holds back the grant that let
+   * them in ({@link EnrolledCourseSummary.disputeHold}), or null when none
+   * does. Offer a price or a plan for a closed portal only when this is null:
+   * absent, it is not known. Only when the paths were asked for.
+   */
+  disputeHold?: EnrolledCourseSummary['disputeHold'];
+}
+
+/**
+ * The practices in one published portal, by name, in the order of its path:
+ * what Search finds a portal by. The names its sales page shows to anyone.
+ */
+export interface PortalPracticeNames {
+  pageId: string;
+  practices: string[];
 }
 
 /** Public sales/landing page envelope (SSR shell+stream). No `canView` on the shell. */
@@ -1625,4 +1796,10 @@ export interface CourseSellPreview {
    * column keeps what was picked, unread.
    */
   signatureUrl?: string | null;
+  /**
+   * The guide's photograph, uploaded, or null. `guidePortraitUrl` is a frame of
+   * a film of theirs; a page that wants a photograph draws this one and falls
+   * back as it likes. OPTIONAL-additive.
+   */
+  guidePictureUrl?: string | null;
 }

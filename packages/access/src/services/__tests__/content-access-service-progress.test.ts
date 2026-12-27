@@ -56,7 +56,11 @@ interface QueryMocks {
 interface InsertSpy {
   values: ReturnType<typeof vi.fn>;
   onConflictDoUpdate: ReturnType<typeof vi.fn>;
+  returning: ReturnType<typeof vi.fn>;
 }
+
+/** Where the piece is after the save, as the row the upsert returns. */
+const SAVED_ROW = { positionSeconds: 100, completed: false, restarts: 0 };
 
 interface StubDb {
   mocks: QueryMocks;
@@ -96,10 +100,10 @@ function createStubDb(): StubDb {
     subscriptionTiers: { findFirst: vi.fn() },
   };
 
-  // `.insert(table).values(...).onConflictDoUpdate(...)` — chainable,
-  // but we only need to know it was invoked. The final .onConflictDoUpdate
-  // returns a promise-like so `await` resolves cleanly.
-  const onConflictDoUpdate = vi.fn(async () => undefined);
+  // `.insert(table).values(...).onConflictDoUpdate(...).returning()` —
+  // chainable, but we only need to know it was invoked, and what it wrote.
+  const returning = vi.fn(async () => [SAVED_ROW]);
+  const onConflictDoUpdate = vi.fn(() => ({ returning }));
   const values = vi.fn(() => ({ onConflictDoUpdate }));
   const insert = vi.fn(() => ({ values }));
 
@@ -109,7 +113,7 @@ function createStubDb(): StubDb {
   return {
     mocks,
     insert,
-    insertSpy: { values, onConflictDoUpdate },
+    insertSpy: { values, onConflictDoUpdate, returning },
     update,
     updateSet,
   };
@@ -122,6 +126,7 @@ function buildService(stub: StubDb, revocation?: AccessRevocation) {
     query: stub.mocks,
     insert: stub.insert,
     select: emptySelect,
+    selectDistinct: emptySelect,
     update: stub.update,
   } as unknown as ServiceDb;
 
@@ -213,7 +218,7 @@ describe('ContentAccessService.savePlaybackProgress — access gate', () => {
 
     await expect(
       service.savePlaybackProgress(userId, progressInput)
-    ).resolves.toBeUndefined();
+    ).resolves.toEqual({ kept: true, ...SAVED_ROW });
 
     // The upsert must run exactly once — access gate passed.
     expect(stub.insert).toHaveBeenCalledTimes(1);
@@ -252,7 +257,7 @@ describe('ContentAccessService.savePlaybackProgress — access gate', () => {
     const { service } = buildService(stub);
     await expect(
       service.savePlaybackProgress(userId, progressInput)
-    ).resolves.toBeUndefined();
+    ).resolves.toEqual({ kept: true, ...SAVED_ROW });
 
     expect(stub.insertSpy.onConflictDoUpdate).toHaveBeenCalledTimes(1);
     expect(logged).toHaveBeenCalledWith(
@@ -282,7 +287,7 @@ describe('ContentAccessService.savePlaybackProgress — access gate', () => {
   it('still fails a save whose progress write fails', async () => {
     stub.mocks.content.findFirst.mockResolvedValue(subscribersContent);
     stub.mocks.subscriptions.findFirst.mockResolvedValue(activeSub);
-    stub.insertSpy.onConflictDoUpdate.mockRejectedValueOnce(
+    stub.insertSpy.returning.mockRejectedValueOnce(
       new Error('connection lost')
     );
 
@@ -435,7 +440,7 @@ describe('ContentAccessService.savePlaybackProgress — access gate', () => {
 
       await expect(
         service.savePlaybackProgress(userId, progressInput)
-      ).resolves.toBeUndefined();
+      ).resolves.toEqual({ kept: true, ...SAVED_ROW });
 
       // Upsert ran — subscription alone now grants followers-only access.
       expect(stub.insert).toHaveBeenCalledTimes(1);
@@ -453,7 +458,7 @@ describe('ContentAccessService.savePlaybackProgress — access gate', () => {
 
       await expect(
         service.savePlaybackProgress(userId, progressInput)
-      ).resolves.toBeUndefined();
+      ).resolves.toEqual({ kept: true, ...SAVED_ROW });
 
       expect(stub.insert).toHaveBeenCalledTimes(1);
     });

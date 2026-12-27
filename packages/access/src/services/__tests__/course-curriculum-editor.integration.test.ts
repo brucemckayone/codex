@@ -22,6 +22,8 @@
  */
 
 import { randomUUID } from 'node:crypto';
+import { leavesLibraryOnSave } from '@codex/constants';
+import { ContentService } from '@codex/content';
 import {
   content,
   courseStages,
@@ -42,7 +44,7 @@ import {
   setupTestDatabase,
   teardownTestDatabase,
 } from '@codex/test-utils';
-import { and, asc, eq, isNull } from 'drizzle-orm';
+import { and, asc, eq, isNull, sql } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { CourseJourneyService } from '../course-journey-service';
 
@@ -154,13 +156,18 @@ async function seedPractice(
 }
 
 /** An org tier, so a practice can carry a DELIBERATE tier-gated access path. */
-async function createTier(db: Database, orgId: string): Promise<string> {
+async function createTier(
+  db: Database,
+  orgId: string,
+  /** Its place among the org's plans: no two share one. */
+  sortOrder = 1
+): Promise<string> {
   const [row] = await db
     .insert(subscriptionTiers)
     .values({
       organizationId: orgId,
       name: 'Inner Circle',
-      sortOrder: 1, // `check_tier_sort_order_positive` requires > 0
+      sortOrder, // `check_tier_sort_order_positive` requires > 0
       priceMonthly: 1200,
       priceAnnual: 12000,
     })
@@ -665,6 +672,153 @@ describe('CourseJourneyService curriculum editor (Codex-03cwh)', () => {
       ],
     });
   }
+
+  /**
+   * `leavesLibrary` is a promise about the save, so it is held against what the
+   * save does: the piece is in the public list before it, and not after.
+   */
+  describe('what the editor is told is what the save then does', () => {
+    const gated = { isFree: false };
+    it.each([
+      ['free and out', {}, true],
+      ['a free draft', { status: 'draft' }, false],
+      ['in a portal only already', { courseOnly: true }, false],
+      [
+        'with a price',
+        { ...gated, isPurchasable: true, priceCents: 999 },
+        false,
+      ],
+      ['in a plan', { ...gated, isTierGated: true, plan: true }, false],
+      [
+        'behind the plan switch, in none',
+        { ...gated, isTierGated: true },
+        false,
+      ],
+      ['for followers', { ...gated, isFollowerGated: true }, false],
+      ['for the team', { ...gated, isTeamOnly: true }, false],
+    ] as const)('%s', async (_kind, { ...set }, leaves) => {
+      const { status, plan, ...flags } = set as {
+        status?: string;
+        plan?: true;
+      };
+      const courseId = await createCourse(db, orgAId, creatorId);
+      const piece = await createContent(db, {
+        creatorId,
+        orgId: orgAId,
+        status,
+      });
+      if (Object.keys(flags).length > 0) {
+        await setAccessFlags(db, piece, flags);
+      }
+      if (plan) {
+        await gateContentToTiers(db, {
+          contentId: piece,
+          organizationId: orgAId,
+          tierIds: [await createTier(db, orgAId, 2)],
+        });
+      }
+      const row = await db.query.content.findFirst({
+        where: eq(content.id, piece),
+      });
+      if (!row) throw new Error('content not found');
+      const contents = new ContentService({ db, environment: 'test' });
+      const inLibrary = async () =>
+        (
+          await contents.listPublic({
+            orgId: orgAId,
+            page: 1,
+            limit: 100,
+            sort: 'newest',
+          })
+        ).items.some((item) => item.id === piece);
+
+      // Linked before the rule was there, so that the read comes first.
+      const stageId = await seedStage(db, courseId, {
+        name: 'Arriving',
+        sortOrder: 0,
+      });
+      await seedPractice(db, stageId, piece, 0);
+      const told = async () =>
+        (await service.getCourseCurriculumForEditor(orgAId, courseId)).stages[0]
+          ?.practices[0]?.leavesLibrary;
+
+      const before = await inLibrary();
+      expect(await told()).toBe(leaves);
+      // The list of pieces to add asks the same rule of the row it has.
+      expect(leavesLibraryOnSave(row)).toBe(leaves);
+
+      const saved = await service.saveCurriculum(orgAId, courseId, {
+        stages: [
+          {
+            id: stageId,
+            name: 'Arriving',
+            gloss: null,
+            practices: [{ contentId: piece }],
+          },
+        ],
+      });
+      expect(before && !(await inLibrary())).toBe(leaves);
+      expect(saved.stages[0]?.practices[0]?.leavesLibrary).toBe(false);
+      expect(await told()).toBe(false);
+    });
+
+    it('sees a price being set in the same moment, and leaves the piece alone', async () => {
+      const courseId = await createCourse(db, orgAId, creatorId);
+      const piece = await createContent(db, { creatorId, orgId: orgAId });
+      let saving: Promise<unknown> = Promise.resolve();
+      await db.transaction(async (tx) => {
+        await tx
+          .update(content)
+          .set({ isFree: false, isPurchasable: true, priceCents: 999 })
+          .where(eq(content.id, piece));
+        saving = linkPractices(orgAId, courseId, [piece]);
+        // Long enough for the save to reach the piece and wait for it.
+        await new Promise((resolve) => setTimeout(resolve, 1_500));
+      });
+      await saving;
+      expect((await readPolicy(db, piece)).courseOnly).toBe(false);
+    });
+
+    it('two portals take the same piece in the same moment, and both are saved', async () => {
+      const [first, second] = [
+        await createCourse(db, orgAId, creatorId),
+        await createCourse(db, orgAId, creatorId),
+      ];
+      const piece = await createContent(db, { creatorId, orgId: orgAId });
+      const waiting = async () => {
+        const { rows } = await db.execute(
+          sql`SELECT count(*)::int AS n FROM pg_stat_activity
+              WHERE datname = current_database() AND wait_event_type = 'Lock'`
+        );
+        return Number(rows[0]?.n ?? 0);
+      };
+
+      // Held until both have linked it and stand waiting for it: each then
+      // holds a link's share of the lock that the other asks for.
+      let saves: Promise<PromiseSettledResult<unknown>[]> | undefined;
+      await db.transaction(async (tx) => {
+        await tx
+          .select({ id: content.id })
+          .from(content)
+          .where(eq(content.id, piece))
+          .for('no key update');
+        saves = Promise.allSettled([
+          linkPractices(orgAId, first, [piece]),
+          linkPractices(orgAId, second, [piece]),
+        ]);
+        for (let i = 0; i < 100 && (await waiting()) < 2; i++) {
+          await new Promise((resolve) => setTimeout(resolve, 100));
+        }
+        expect(await waiting()).toBeGreaterThanOrEqual(2);
+      });
+
+      expect((await saves)?.map((save) => save.status)).toEqual([
+        'fulfilled',
+        'fulfilled',
+      ]);
+      expect((await readPolicy(db, piece)).courseOnly).toBe(true);
+    });
+  });
 
   describe('saveCurriculum gates linked practices (Codex-0biug)', () => {
     it('gates a DEFAULT-policy practice — without this it is anonymously streamable at its standalone URL', async () => {

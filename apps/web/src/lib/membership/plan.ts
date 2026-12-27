@@ -66,6 +66,22 @@ function standingOf(current: CurrentSubscription): Standing {
 }
 
 /**
+ * What each period bills them now. While a cheaper plan waits for the renewal,
+ * the row's `amountCents` is that next bill and `heldAmountCents` what they pay
+ * now; a waiting change of billing keeps the yearly price in `amountCents`.
+ */
+export function paysNow({
+  amountCents,
+  heldAmountCents,
+  pendingTierChange: waiting,
+}: Pick<CurrentSubscription, 'amountCents' | 'pendingTierChange'> &
+  Partial<Pick<CurrentSubscription, 'heldAmountCents'>>): number {
+  return waiting && waiting.kind !== 'billing'
+    ? (heldAmountCents ?? amountCents)
+    : amountCents;
+}
+
+/**
  * The plan as the page draws it. Only a membership that opens the library is
  * a member's plan (active, cancelling, past due); anything else (ended,
  * paused, incomplete) is offered the membership, as For you does.
@@ -82,13 +98,7 @@ export function planOf(read: MembershipPlanRead): MembershipPlan {
       tierId: current.tier.id,
       tierName: current.tier.name,
       interval,
-      // While a cheaper plan waits for the renewal, the row's `amountCents`
-      // is that next bill and `heldAmountCents` what they pay now; a waiting
-      // change of billing keeps the yearly price in `amountCents`.
-      priceCents:
-        waiting && waiting.kind !== 'billing'
-          ? (current.heldAmountCents ?? current.amountCents)
-          : current.amountCents,
+      priceCents: paysNow(current),
       monthlyCents: current.tier.priceMonthly,
       yearlyCents: current.tier.priceAnnual,
       periodEnd: current.currentPeriodEnd ?? null,
@@ -122,9 +132,19 @@ export function planOf(read: MembershipPlanRead): MembershipPlan {
 const dateOf = (iso: string | null): string =>
   iso ? formatSentenceDate(iso) : '';
 
+/**
+ * How a price is said. Today's page always shows pence ("£15.00"); the drawn
+ * look says a whole price whole (`formatPriceSaid`), in these same sentences.
+ */
+export type SayPrice = (cents: number) => string;
+
 /** "£4.99 a month", "£50.30 a year": plans always show pence. */
-export function priceWords(cents: number, interval: Interval): string {
-  const price = formatPrice(cents);
+export function priceWords(
+  cents: number,
+  interval: Interval,
+  say: SayPrice = formatPrice
+): string {
+  const price = say(cents);
   return interval === 'year'
     ? m.membership_price_year({ price })
     : m.membership_price_month({ price });
@@ -152,7 +172,11 @@ export function headLine(plan: MembershipPlan, boughtHere: boolean): string {
  * The plan card's status line. A payment due names Stripe's next try when
  * the card read has it (`nextAttempt`), and says "soon" until then.
  */
-export function statusLine(plan: MemberPlan, retryAt: string | null): string {
+export function statusLine(
+  plan: MemberPlan,
+  retryAt: string | null,
+  say: SayPrice = formatPrice
+): string {
   if (plan.standing === 'ends') {
     return m.membership_status_ends({ date: dateOf(plan.periodEnd) });
   }
@@ -164,7 +188,7 @@ export function statusLine(plan: MemberPlan, retryAt: string | null): string {
   if (plan.toMonthly) {
     return m.membership_status_to_monthly({
       date: dateOf(plan.toMonthly.effectiveAt),
-      price: formatPrice(plan.toMonthly.amountCents),
+      price: say(plan.toMonthly.amountCents),
     });
   }
   return m.membership_status_renews({ date: dateOf(plan.periodEnd) });
@@ -178,13 +202,14 @@ export type FootAction = 'year' | 'stay' | 'keep';
  * while a payment is due (no Switch to yearly then, U2).
  */
 export function footOf(
-  plan: MemberPlan
+  plan: MemberPlan,
+  say: SayPrice = formatPrice
 ): { text: string; action: FootAction } | null {
   if (plan.standing === 'due') return null;
   if (plan.standing === 'ends') {
     return {
       text: m.membership_foot_keep({
-        price: priceWords(plan.priceCents, plan.interval),
+        price: priceWords(plan.priceCents, plan.interval, say),
         date: dateOf(plan.periodEnd),
       }),
       action: 'keep',
@@ -196,7 +221,7 @@ export function footOf(
   if (plan.interval === 'month' && plan.saving) {
     return {
       text: m.membership_foot_saving({
-        year: formatPrice(plan.saving.yearCents),
+        year: say(plan.saving.yearCents),
         percent: String(plan.saving.percent),
       }),
       action: 'year',
@@ -245,7 +270,8 @@ export type TierPrices = Pick<
 /** Every plan the org sells, each tier on both billings, in the tiers' order. */
 export function optionsOf(
   plan: MemberPlan,
-  tiers: readonly TierPrices[]
+  tiers: readonly TierPrices[],
+  say: SayPrice = formatPrice
 ): PlanOption[] {
   // The member's own tier is always listed, even off sale since they joined.
   const own: TierPrices = {
@@ -274,12 +300,13 @@ export function optionsOf(
         cost:
           interval === 'year' && saving
             ? m.membership_opt_year_saving({
-                price: formatPrice(tier.priceAnnual),
+                price: say(tier.priceAnnual),
                 percent: String(saving.percent),
               })
             : priceWords(
                 interval === 'year' ? tier.priceAnnual : tier.priceMonthly,
-                interval
+                interval,
+                say
               ),
         mine: tier.id === plan.tierId && interval === plan.interval,
       });
@@ -328,12 +355,14 @@ export interface MovePreview {
 export function confirmWords(
   option: Pick<PlanOption, 'tierId' | 'name' | 'interval'>,
   preview: MovePreview,
-  plan: Pick<MemberPlan, 'tierId' | 'periodEnd'>
+  plan: Pick<MemberPlan, 'tierId' | 'periodEnd'>,
+  say: SayPrice = formatPrice
 ): { say: string; button: string } {
-  const due = formatPrice(preview.amountDueCents);
+  const due = say(preview.amountDueCents);
   const then = priceWords(
     preview.newRecurringAmountCents,
-    preview.newRecurringInterval
+    preview.newRecurringInterval,
+    say
   );
   const sameTier = option.tierId === plan.tierId;
   if (preview.takesEffect === 'now') {
@@ -341,7 +370,7 @@ export function confirmWords(
       return {
         say: m.membership_confirm_year({
           due,
-          year: formatPrice(preview.newRecurringAmountCents),
+          year: say(preview.newRecurringAmountCents),
           date: formatSentenceDate(new Date(preview.prorationDate * 1000)),
         }),
         button: m.membership_pay_and_move({ due }),
@@ -357,7 +386,7 @@ export function confirmWords(
     return {
       say: m.membership_confirm_wait_month({
         date,
-        price: formatPrice(preview.newRecurringAmountCents),
+        price: say(preview.newRecurringAmountCents),
       }),
       button: m.membership_move_monthly(),
     };
@@ -372,9 +401,10 @@ export function confirmWords(
 export function movedToast(
   option: Pick<PlanOption, 'tierId' | 'name' | 'interval'>,
   preview: MovePreview,
-  plan: Pick<MemberPlan, 'tierId' | 'periodEnd'>
+  plan: Pick<MemberPlan, 'tierId' | 'periodEnd'>,
+  say: SayPrice = formatPrice
 ): string {
-  const due = formatPrice(preview.amountDueCents);
+  const due = say(preview.amountDueCents);
   const sameTier = option.tierId === plan.tierId;
   if (preview.takesEffect === 'now') {
     return sameTier && option.interval === 'year'

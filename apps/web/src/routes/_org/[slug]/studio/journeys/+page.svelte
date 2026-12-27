@@ -14,6 +14,7 @@
   import { page } from '$app/state';
   import { goto } from '$app/navigation';
   import type { PageStatus } from '@codex/shared-types';
+  import DrawCovers from '$lib/components/studio/cover-engraving/DrawCovers.svelte';
   import EmptyState from '$lib/components/ui/EmptyState/EmptyState.svelte';
   import ConfirmDialog from '$lib/components/ui/Feedback/ConfirmDialog.svelte';
   import { CompassIcon, PlusIcon } from '$lib/components/ui/Icon';
@@ -26,6 +27,7 @@
     setJourneyFeatured,
     setJourneyStatus,
   } from '$lib/remote/journeys.remote';
+  import { mayChooseLook } from '$lib/look/look';
   import { queryErrorMessage } from '$lib/remote/query-result';
   import { getThumbnailUrl } from '$lib/utils/image';
 
@@ -383,7 +385,7 @@
       return {
         title: `Duplicate “${t.title}”?`,
         description: isCourse
-          ? `This copies the SALES PAGE — its sections, its look, its brand overrides and its SEO — as a new draft called “${t.title} (copy)”. It does NOT copy the course: both pages will front the same curriculum, the same stages and the same enrolments, so a stage you add later shows on both. The price is not copied either — the copy starts with nothing on sale, so you set it deliberately before you publish it.`
+          ? `This copies the SALES PAGE — its sections, its look, its brand overrides and its SEO — as a new draft called “${t.title} (copy)”. It does NOT copy the course: both pages will front the same curriculum, the same stages and the same enrolments, so a stage you add later shows on both. The cover and the prices belong to the course too: change one on either page and it changes on both.`
           : `This copies the page — its sections, its look, its brand overrides and its SEO — as a new draft called “${t.title} (copy)”. Nothing is copied that costs money: the copy starts with nothing on sale, so you set that deliberately before you publish it.`,
         confirmText: isCourse ? 'Duplicate the sales page' : 'Duplicate the page',
         cancelText: 'Cancel',
@@ -561,6 +563,10 @@
     {/if}
     {#if manageError}
       <p class="journeys__action-error" role="alert">{manageError}</p>
+    {/if}
+    {#if mayChooseLook(data.org.slug)}
+      <!-- A failed read of the list is the list's own to say (`loadError`). -->
+      <DrawCovers portals={items} />
     {/if}
     {#if loading}
       <ul class="journeys__rows" role="list">
@@ -747,7 +753,7 @@
                   type="button"
                   class="journey-row__action"
                   disabled={managePending?.pageId === j.id}
-                  title="Copy this sales page as a new draft — the curriculum and the price are not copied"
+                  title="Copy this sales page as a new draft — it shares this portal’s curriculum, cover and prices"
                   onclick={() => requestDuplicate(j)}
                 >
                   {managePending?.pageId === j.id &&

@@ -32,6 +32,8 @@ const toasts = vi.hoisted(() => ({
   error: vi.fn(),
   warning: vi.fn(),
   info: vi.fn(),
+  add: vi.fn(() => ({ id: 'said' })),
+  dismiss: vi.fn(),
 }));
 
 vi.mock('$app/navigation', () => ({
@@ -680,6 +682,130 @@ describe('publish', () => {
  * Codex-6sbn1: the server will not put a course page live while a slot holds
  * media deleted from its library (422, `code: 'MEDIA_DELETED'`, the slots).
  */
+describe('published with no way in', () => {
+  const NO_WAY_IN = 'It is live, but nobody can join yet';
+  const course = () => record({ subjectType: 'course', subjectId: 'course-1' });
+  const offered = (current: unknown, error?: unknown) => {
+    const query = new FakeQuery<unknown>();
+    query.current = current;
+    query.error = error;
+    query.loading = false;
+    remotes.getCourseOffer.mockReturnValue(query);
+  };
+
+  it('says so, and where to add one, and stays until it is closed', async () => {
+    offered({ paths: [] });
+    expect((await start(course()).publish()).ok).toBe(true);
+    expect(toasts.success).toHaveBeenCalledWith('Page published');
+    expect(toasts.add).toHaveBeenCalledTimes(1);
+    expect(toasts.add).toHaveBeenCalledWith(
+      expect.objectContaining({
+        title: NO_WAY_IN,
+        description: 'Add a price or a membership in Offer.',
+      }),
+      { closeDelay: 0 }
+    );
+  });
+
+  it('is taken back when it is no longer true: a way in, or no longer live', async () => {
+    const query = new FakeQuery<unknown>();
+    query.current = { paths: [] };
+    query.loading = false;
+    remotes.getCourseOffer.mockReturnValue(query);
+    const session = start(course());
+    await session.publish();
+    flushSync();
+    expect(toasts.dismiss).not.toHaveBeenCalled();
+    query.current = { paths: [{ kind: 'purchase', priceCents: 6900 }] };
+    flushSync();
+    expect(toasts.dismiss).toHaveBeenCalledExactlyOnceWith('said');
+
+    query.current = { paths: [] };
+    toasts.dismiss.mockClear();
+    await session.unpublish();
+    await session.publish();
+    flushSync();
+    await session.unpublish();
+    flushSync();
+    expect(toasts.dismiss).toHaveBeenCalledExactlyOnceWith('said');
+  });
+
+  it('goes with the builder, and leaves nothing said of another page', async () => {
+    offered({ paths: [] });
+    await start(course()).publish();
+    flushSync();
+    stop?.();
+    stop = null;
+    expect(toasts.dismiss).toHaveBeenCalledExactlyOnceWith('said');
+  });
+
+  it('says nothing when there is one', async () => {
+    offered({ paths: [{ kind: 'purchase', priceCents: 6900 }] });
+    expect((await start(course()).publish()).ok).toBe(true);
+    expect(toasts.add).not.toHaveBeenCalled();
+  });
+
+  it('says nothing of an offer that was not read', async () => {
+    for (const read of [
+      () => offered(undefined, { status: 500 }),
+      () => offered(undefined),
+      () => offered({ paths: [] }, { status: 500 }),
+    ]) {
+      read();
+      expect((await start(course()).publish()).ok).toBe(true);
+      stop?.();
+    }
+    expect(toasts.add).not.toHaveBeenCalled();
+  });
+
+  it('says nothing of a page that sells no course', async () => {
+    offered({ paths: [] });
+    expect((await start(record()).publish()).ok).toBe(true);
+    expect(toasts.add).not.toHaveBeenCalled();
+  });
+
+  it('says nothing when it did not go live', async () => {
+    offered({ paths: [] });
+    remotes.saveJourneyPage.mockRejectedValue(new Error('offline'));
+    expect((await start(course()).publish()).ok).toBe(false);
+    expect(toasts.add).not.toHaveBeenCalled();
+  });
+});
+
+describe('a publish refused for want of payouts', () => {
+  const REFUSED = 'Set up payouts before publishing paid content.';
+
+  it('says it can’t be published, not that nothing was saved, and gives the way there', async () => {
+    remotes.saveJourneyPage.mockRejectedValue({
+      status: 422,
+      body: { message: REFUSED, code: 'CREATOR_CONNECT_REQUIRED' },
+    });
+    const session = start();
+    expect(await session.publish()).toEqual({ ok: false });
+    expect(session.status).toBe('draft');
+    expect(toasts.error).not.toHaveBeenCalled();
+    expect(toasts.add).toHaveBeenCalledWith({
+      title: 'This page can’t be published yet',
+      description: REFUSED,
+      variant: 'error',
+      action: { label: 'Set up payouts', href: '/studio/monetisation' },
+    });
+  });
+
+  it('any other refusal is still a save that failed', async () => {
+    remotes.saveJourneyPage.mockRejectedValue({
+      status: 409,
+      body: { message: 'That address is taken.', code: 'CONFLICT' },
+    });
+    expect((await start().publish()).ok).toBe(false);
+    expect(toasts.add).not.toHaveBeenCalled();
+    expect(toasts.error).toHaveBeenCalledWith(
+      'Couldn’t save your changes',
+      'That address is taken.'
+    );
+  });
+});
+
 describe('a publish refused over deleted media', () => {
   const REFUSED =
     'Replace the deleted media on this course page before you publish it.';

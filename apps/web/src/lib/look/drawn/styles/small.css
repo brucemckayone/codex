@@ -1,0 +1,703 @@
+/*
+  What plays, away from its own page (`../player/small.ts`): the small player
+  in a corner of the page, the same in the dock or the bar (`.now`), the mark
+  that stops it, and Up next (`.un`). Where the small player stands, and how
+  it is carried about, is `components/player/GlobalPlayer.svelte`.
+*/
+
+/* ── In a corner. Until there is something to show it is only where the film
+      or the recording is kept. ── */
+.small {
+  --_w: min(52vw, 14rem);
+  position: fixed;
+  z-index: calc(var(--z-fixed) - 1);
+  right: var(--space-page);
+  bottom: calc(max(var(--dock, 0px), 0.4rem) + 0.6rem + env(safe-area-inset-bottom, 0px));
+  width: 0;
+  height: 0;
+  overflow: clip;
+  visibility: hidden;
+  pointer-events: none;
+  color: var(--color-text);
+}
+.small[data-show] {
+  display: grid;
+  width: var(--_w);
+  height: auto;
+  aspect-ratio: 16 / 9;
+  overflow: visible;
+  visibility: visible;
+  pointer-events: auto;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  cursor: grab;
+  transition:
+    right 0.28s var(--ease),
+    scale 0.16s var(--ease);
+}
+.small[data-kind='audio'] {
+  --_w: min(40vw, 10.5rem);
+}
+.small[data-kind='audio'][data-show] {
+  aspect-ratio: 1;
+}
+/* What comes next has to be read, and answered. */
+.small[data-kind]:has(.small__n) {
+  --_w: min(76vw, 17rem);
+}
+.small[data-kind='audio'][data-show]:has(.small__n) {
+  aspect-ratio: 16 / 10;
+}
+.small > * {
+  grid-area: 1 / 1;
+  min-width: 0;
+  min-height: 0;
+}
+.small[data-spot$='l'] {
+  right: auto;
+  left: calc(var(--panel, 0px) + var(--space-page));
+}
+.small[data-spot^='t'] {
+  bottom: auto;
+  top: calc(var(--bar, 0px) + 0.4rem + env(safe-area-inset-top, 0px));
+}
+/* A phone's dock may have more standing on it. */
+@media (max-width: 63.99rem) {
+  .small[data-spot^='b'][data-slot] {
+    bottom: calc(var(--dock, 0px) + 4.4rem + env(safe-area-inset-bottom, 0px));
+  }
+}
+
+.small__home {
+  display: none;
+  background: var(--color-deep);
+}
+.small[data-kind='video'] .small__home {
+  display: block;
+  pointer-events: none;
+}
+.small__home :is(div, video) {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.small__home video {
+  object-fit: cover;
+}
+.small__i {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transition: opacity 0.4s;
+  pointer-events: none;
+}
+.small__i[data-gone] {
+  opacity: 0;
+}
+.small .small__a {
+  position: relative;
+  display: block;
+  color: inherit;
+  cursor: inherit;
+}
+.small[data-kind='audio'] .small__a {
+  padding: 0.7rem 0.7rem 2.2rem;
+  border-radius: 1.4rem 1.2rem 1.5rem 1.15rem / 1.2rem 1.45rem 1.15rem 1.4rem;
+  background: var(--color-deep);
+}
+.org-layout[data-look='drawn'] .small .small__a:focus-visible {
+  outline-offset: 3px;
+}
+
+/* The mark a recording draws, and what has been heard of it. */
+.spun {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.spun path {
+  fill: none;
+  stroke: var(--color-line-faint);
+  stroke-width: 4.2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.spun .on {
+  stroke: var(--color-line);
+}
+
+/* Its buttons, in both places */
+:is(.small__o, .now) > button {
+  position: relative;
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: var(--tap);
+  height: var(--tap);
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+}
+:is(.small__o, .now) > button b {
+  position: absolute;
+  right: 0.1rem;
+  top: 0.2rem;
+  min-width: 1.1rem;
+  padding-inline: 0.2rem;
+  border-radius: 0.6rem;
+  background: var(--color-surface);
+  color: var(--color-heading);
+  font: 600 0.72rem / 1.1rem var(--font-body);
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+:is(.small__o, .now) > button[aria-expanded='true'] {
+  color: var(--color-heading);
+}
+.small__o {
+  position: relative;
+  align-self: end;
+  display: flex;
+  justify-content: space-between;
+  padding: 0.35rem;
+  pointer-events: none;
+  transition: opacity 0.16s;
+}
+.small__o > button {
+  pointer-events: auto;
+}
+.small[data-kind='video'] .small__o > button {
+  background: color-mix(in srgb, var(--color-deep) 66%, transparent);
+}
+.small[data-kind='video'] .small__o > button:hover {
+  background: color-mix(in srgb, var(--color-deep) 88%, transparent);
+}
+
+/* It does not play: why, over it */
+.small__bad {
+  position: relative;
+  padding: 0.8rem 1rem 3.4rem;
+  background: color-mix(in srgb, var(--color-deep) 82%, transparent);
+  font-size: var(--text-sm);
+  line-height: 1.35;
+  pointer-events: none;
+}
+
+/* The next is about to begin */
+.small__n {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  align-content: center;
+  gap: 0.1rem 1rem;
+  min-width: 0;
+}
+.small__n > span {
+  flex: 1 1 100%;
+  min-width: 0;
+}
+.small__n :is(small, b) {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.small__n small {
+  font-size: 0.86rem;
+  line-height: 1.4;
+  color: var(--color-text-secondary);
+}
+.small__n b {
+  font-size: 1rem;
+  font-weight: 600;
+  line-height: 1.35;
+}
+.small__n .ink-line {
+  height: 0.55rem;
+  animation: small-run var(--wait, 7s) linear both;
+}
+.small__n .ink-line::after {
+  width: 0.55rem;
+  height: 0.55rem;
+  margin: -0.275rem;
+}
+@keyframes small-run {
+  from {
+    --at: 0;
+  }
+  to {
+    --at: 1;
+  }
+}
+.small__n button {
+  min-height: var(--tap);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: 600 var(--text-sm) / 1.15 var(--font-body);
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+  cursor: pointer;
+}
+.small__n :is([data-short], button .ink-i) {
+  display: none;
+}
+/* Over a film, in its picture's own torn edge */
+.small[data-kind='video'] > :is(.small__n, .small__bad) {
+  -webkit-mask: var(--ink-edge) 0 0 / 100% 100% no-repeat;
+  mask: var(--ink-edge) 0 0 / 100% 100% no-repeat;
+}
+.small > .small__n {
+  gap: 0 0.9rem;
+  padding: 0.4rem 1rem;
+  background: color-mix(in srgb, var(--color-deep) 90%, transparent);
+}
+.small[data-kind='audio'] > .small__n {
+  border-radius: 1.2rem;
+}
+
+/* Carried about */
+.small[data-drag] {
+  z-index: calc(var(--z-fixed) + 3);
+  cursor: grabbing;
+}
+.small[data-drag] .small__o {
+  opacity: 0;
+}
+.small[data-over='dock'] {
+  scale: 0.62;
+}
+.small[data-over='bin'] {
+  scale: 0.5;
+}
+/* seen at .62 */
+.small__let {
+  align-self: start;
+  justify-self: center;
+  translate: 0 calc(-100% - 0.8rem);
+  width: max-content;
+  padding: 0.5rem 0.9rem;
+  border-radius: 0.8rem;
+  background: var(--color-deep);
+  font: 600 1.55rem / 1.2 var(--font-body);
+  pointer-events: none;
+}
+.small__bin {
+  position: fixed;
+  z-index: calc(var(--z-fixed) + 2);
+  width: 3.9rem;
+  height: 3.9rem;
+  margin: -1.95rem;
+  display: grid;
+  place-items: center;
+  border-radius: 49% 51% 52% 48% / 51% 48% 52% 49%;
+  background: #1a0304e6;
+  color: #f7ecd9;
+  pointer-events: none;
+  animation: small-bin 0.24s var(--ease);
+  transition:
+    scale 0.16s var(--ease),
+    background-color 0.16s;
+}
+.small__bin .ink-i {
+  width: 1.7rem;
+  height: 1.7rem;
+}
+.small__bin b {
+  position: absolute;
+  left: 50%;
+  bottom: calc(100% + 0.6rem);
+  translate: -50% 0;
+  width: max-content;
+  padding: 0.45rem 0.8rem;
+  border-radius: 0.8rem;
+  background: #1a0304;
+  font: 600 0.86rem / 1.2 var(--font-body);
+  opacity: 0;
+  transition: opacity 0.16s;
+}
+.small__bin[data-hot] {
+  scale: 1.2;
+  background: var(--color-interactive);
+  color: var(--color-on-interactive);
+}
+.small__bin[data-hot] b {
+  color: #f7ecd9;
+  opacity: 1;
+}
+@keyframes small-bin {
+  from {
+    opacity: 0;
+    translate: 0 1.2rem;
+    scale: 0.8;
+  }
+}
+
+/* ── In the dock of a phone, or the bar of a computer ── */
+.now {
+  position: relative;
+  display: flex;
+  align-items: center;
+  height: 100%;
+  min-width: 0;
+  color: var(--color-text);
+}
+.now .small__a {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  height: 100%;
+  min-width: 0;
+  color: inherit;
+  text-decoration: none;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  cursor: grab;
+}
+.now__p {
+  position: relative;
+  flex: none;
+  display: block;
+  width: 2.75rem;
+  height: 2.75rem;
+}
+/* A film is round here, in a drawn ring of how far it has got. */
+.now__p > :is(img, i) {
+  position: absolute;
+  inset: 0.32rem;
+  width: calc(100% - 0.64rem);
+  height: calc(100% - 0.64rem);
+  border-radius: 50%;
+  object-fit: cover;
+  background: var(--color-deep);
+}
+.now__p > i {
+  display: grid;
+  place-items: center;
+  color: #f7ecd9;
+}
+.now__p > i .ink-i {
+  width: 1.1rem;
+  height: 1.1rem;
+}
+.now__p > svg:not(.spun) {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.now__p > svg:not(.spun) path {
+  fill: none;
+  stroke: var(--color-line-faint);
+  stroke-width: 5;
+  stroke-linecap: round;
+}
+.now__p > svg:not(.spun) .on {
+  stroke: var(--color-line);
+}
+.now__p [data-none] {
+  opacity: 0;
+}
+.now__w {
+  flex: 1;
+  min-width: 0;
+}
+.now__w :is(b, small) {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.now__w b {
+  font-size: 1rem;
+  font-weight: 600;
+  line-height: 1.3;
+}
+.now__w small {
+  font-size: 0.86rem;
+  line-height: 1.3;
+  color: var(--color-text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+.now--bar {
+  width: 23rem;
+  max-width: 100%;
+}
+.now--slot {
+  container: now / inline-size;
+  padding: 0 0.35rem 0 0.45rem;
+  border-radius: 1.4rem;
+  /* the dock's own glass */
+  background: var(--color-surface-glass);
+  -webkit-backdrop-filter: blur(18px) saturate(1.5);
+  backdrop-filter: blur(18px) saturate(1.5);
+}
+.now__ink {
+  --_e: 32px;
+  position: absolute;
+  inset: -3px;
+  padding-right: var(--_e);
+  background: var(--color-line);
+  -webkit-mask:
+    var(--rim-r) 100% 0 / 33px 100% no-repeat border-box,
+    var(--rim-l) 0 0 / 1240px 100% no-repeat content-box;
+  mask:
+    var(--rim-r) 100% 0 / 33px 100% no-repeat border-box,
+    var(--rim-l) 0 0 / 1240px 100% no-repeat content-box;
+  pointer-events: none;
+}
+.now--seg .small__a {
+  flex: none;
+}
+.now .small__n {
+  flex: 1;
+  flex-wrap: nowrap;
+  gap: 0 0.8rem;
+  padding-inline: 0.6rem 0.7rem;
+}
+.now .small__n > span {
+  flex: 1;
+}
+.now .small__n button {
+  flex: none;
+  text-align: left;
+}
+/* On a phone each says itself in two short lines, and the title has the room. */
+.now--slot .small__n button {
+  max-width: 3.9rem;
+}
+/* The dock is drawn in: two marks, and the title keeps its room. */
+@container now (max-width: 17rem) {
+  .now .small__n {
+    gap: 0;
+    padding-inline: 0.7rem 0.1rem;
+  }
+  .small__n small:not([data-short]),
+  .small__n button > span {
+    display: none;
+  }
+  .small__n small[data-short] {
+    display: block;
+  }
+  .small__n button {
+    display: grid;
+    place-items: center;
+    width: var(--tap);
+  }
+  .small__n button .ink-i {
+    display: block;
+    width: 1.45rem;
+    height: 1.45rem;
+  }
+}
+
+/* ── A toast ── */
+/* Above the player's own row on a phone's dock, not on it. */
+html:has([data-frame='inside']):has(.dr-foot[data-song]:not([data-small], [data-kinds]) .now--slot) div.toaster {
+  bottom: calc(var(--space-16) + var(--space-6) + 4.1rem + env(safe-area-inset-bottom, 0px));
+}
+/* Over the page that is left above Up next, not on the list it speaks of. */
+html:has(.dr-sheet__in .un__w) div.toaster {
+  top: calc(var(--space-4) + env(safe-area-inset-top, 0px));
+  bottom: auto;
+}
+/* And out of the way of what is carried, and of where to. */
+html:has(.small__bin) div.toaster {
+  visibility: hidden;
+}
+
+/* ── Up next ── */
+.un {
+  position: fixed;
+  z-index: calc(var(--z-fixed) + 1);
+  inset: 0 0 0 auto;
+  width: var(--container-drawer);
+  background: var(--color-background) var(--grain) 0 0 / 420px;
+  color: var(--color-text);
+}
+/* the panel's drawn line, on this side */
+.un::before {
+  content: '';
+  position: absolute;
+  left: -0.35rem;
+  top: 1.2rem;
+  bottom: 1.2rem;
+  width: 0.875rem;
+  background: var(--color-line);
+  -webkit-mask: var(--ink-vline) 0 0 / 100% 900px repeat-y;
+  mask: var(--ink-vline) 0 0 / 100% 900px repeat-y;
+  opacity: 0.55;
+  pointer-events: none;
+}
+.un__in {
+  height: 100%;
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+  padding: 1.9rem 1rem 2rem 1.6rem;
+}
+.un h2 {
+  padding-right: 3rem;
+  font: 500 var(--text-h2) / 1.2 var(--font-heading);
+  color: var(--color-heading);
+}
+.un__x {
+  position: absolute;
+  z-index: 1;
+  right: 0.7rem;
+  top: 1.35rem;
+  width: var(--tap);
+  height: var(--tap);
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+}
+.un__f {
+  margin-top: 0.15rem;
+  font-size: var(--text-sm);
+  color: var(--color-text-secondary);
+}
+.un__n {
+  margin-top: 0.8rem;
+  max-width: 26rem;
+  line-height: 1.5;
+}
+.un__l {
+  list-style: none;
+  margin: 1.1rem 0 0;
+  padding: 0;
+  display: grid;
+  gap: 0.3rem;
+}
+.dr-sheet__in .un__l {
+  margin-top: 0.5rem;
+}
+.un__i {
+  display: flex;
+  align-items: center;
+}
+.un__a {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  grid-template-columns: 5rem minmax(0, 1fr);
+  gap: 0.8rem;
+  align-items: center;
+  min-height: 4rem;
+  padding: 0.35rem 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: 400 var(--text-sm) / 1.4 var(--font-body);
+  text-align: left;
+  cursor: pointer;
+}
+.un__a b {
+  display: block;
+  font-size: 1rem;
+  font-weight: 500;
+  line-height: 1.3;
+  color: var(--color-heading);
+  overflow-wrap: anywhere;
+}
+.un__a:hover b {
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.2em;
+}
+.un__p {
+  aspect-ratio: 16 / 11;
+}
+.un__p img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.un__o {
+  flex: none;
+  width: var(--tap);
+  height: var(--tap);
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--color-text-secondary);
+  cursor: pointer;
+}
+.un__o:hover {
+  color: var(--color-heading);
+}
+.un__o .ink-i {
+  width: 1.15rem;
+  height: 1.15rem;
+}
+
+/* The page, the film and the small player stand clear of it, from where there
+   is room; under that it lies over the page. */
+@media (min-width: 80rem) {
+  .org-layout[data-look='drawn'][data-up-next] {
+    --beside: var(--container-drawer);
+  }
+  .org-layout[data-look='drawn'][data-frame='visit'][data-up-next] :is(.org-main, .org-footer) {
+    margin-right: var(--beside);
+  }
+  .small:is([data-spot$='r'], [data-spot='dock']) {
+    right: calc(var(--space-page) + var(--beside, 0px));
+  }
+}
+html[data-room] .un {
+  z-index: var(--z-modal-backdrop);
+}
+@media (min-width: 64rem) {
+  /* In the middle of the page that is left beside it. */
+  html:has(.org-layout[data-look='drawn'][data-up-next]) div.toaster {
+    right: calc(var(--container-drawer) + var(--space-4) + var(--scroll-lock-pad, 0px));
+  }
+  .small {
+    --_w: 16rem;
+  }
+  .small[data-kind='audio']:not(:has(.small__n)) {
+    --_w: 11rem;
+  }
+  .small[data-spot^='t'] {
+    top: 1.3rem;
+  }
+  html[data-room='full'] .org-layout[data-up-next] :is(.film, .listen) {
+    right: var(--container-drawer);
+    width: auto;
+  }
+}
+
+/* Very narrow, or very large text: the words have the room. */
+@media (max-width: 23rem) {
+  .un__a {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .un__p {
+    display: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .small,
+  .small__bin {
+    transition: none;
+    animation: none;
+  }
+  .small__n .ink-line {
+    animation: none;
+  }
+}

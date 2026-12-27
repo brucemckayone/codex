@@ -12,6 +12,7 @@
  * server-only ($lib/server/*): a reading's stored body is rendered here and
  * never reaches the browser as stored.
  */
+import { extractPlainText } from '@codex/validation/pure';
 import type { InCoursePracticeData } from '$lib/journeys/types';
 import type {
   InsideAbout,
@@ -50,8 +51,9 @@ export async function readInsidePractice(
     if (!data) return { ok: false };
     // Only an answered no withholds the stream: a check that failed is not a
     // no, so the part fails, and the page offers Try again.
-    let viewable = true;
-    if (data.practice.contentType !== 'written') {
+    const shut = data.shut ?? null;
+    let viewable = shut === null;
+    if (viewable && data.practice.contentType !== 'written') {
       try {
         viewable = await resolveCanView(ctx, null, data.practice.contentId);
       } catch (err) {
@@ -71,7 +73,11 @@ export async function readInsidePractice(
         waveformUrl: viewable ? data.waveformUrl : null,
         bodyHtml: data.bodyHtml,
         bodyUnavailable: data.bodyUnavailable,
+        shut,
+        description: extractPlainText(data.description).trim() || null,
+        topics: data.topics ?? [],
         initialProgressSeconds: data.initialProgressSeconds,
+        restarts: data.restarts,
       },
     };
   } catch (err) {
@@ -103,11 +109,15 @@ export async function readInsideAbout(
   if (!enrolled && !published) return { ok: false };
   const mine = enrolled?.find((e) => e.course.id === courseId) ?? null;
   const card = published?.find((p) => p.courseId === courseId) ?? null;
+  // The picture and its drawing from one row, so neither stands for another's.
+  const pictured = mine?.course.coverImageUrl ? mine.course : card;
   return {
     ok: true,
     value: {
       guide: mine?.course.guideName ?? null,
-      cover: mine?.course.coverImageUrl ?? card?.coverImageUrl ?? null,
+      kicker: mine?.course.kicker ?? card?.kicker ?? null,
+      cover: pictured?.coverImageUrl ?? null,
+      engraving: pictured?.coverEngraving ?? null,
       world: card?.world ?? null,
       byMembership:
         (card?.includedInTierIds?.length ?? 0) > 0 &&

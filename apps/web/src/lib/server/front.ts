@@ -16,10 +16,11 @@
  *
  * A FAILED READ IS MARKED (`onFail`): the page still renders with that part's
  * fallback, and the request knows it was not whole (D2 decision 5: the edge
- * keeps only a whole copy).
+ * keeps only a whole copy). The page is told too (`failed`), so that it need
+ * not draw what could not be read as if there were none.
  */
 
-import { FOCUSES } from '@codex/validation';
+import { coverEngravingWordFor, FOCUSES } from '@codex/validation';
 import {
   countsOf,
   type FrontPortalRow,
@@ -34,9 +35,11 @@ import {
   focusAndLead,
   newest,
 } from '$lib/front/front-model';
-import type { FrontLoad } from '$lib/front/front-page';
+import type { FrontLoad, FrontRead } from '$lib/front/front-page';
 import { parseStoredOverrides } from '$lib/front/stored-overrides';
+import { lookIn } from '$lib/look/look';
 import type { JourneyCardView } from '$lib/page-builder';
+import { toTopicItem } from '$lib/server/topic-item';
 import type { OrganizationData } from '$lib/types';
 import { createServerApi } from './api';
 
@@ -50,12 +53,22 @@ const FRONT_PEOPLE = 12;
  * The rows as sent: what a portal's card draws (`journeyViewEntry`), and the
  * stage names of the lead portal only (H `c.flagship`), which the Front
  * draws by name (H kit/front.js:410). Its course, tiers and subjects no
- * card draws.
+ * card draws; `drawn`, the look's front page names a portal's words and
+ * picture by its course, so that they grow into its own page.
  */
-function portalRowsOf(rows: JourneyCardView[]): FrontPortalRow[] {
+function portalRowsOf(
+  rows: JourneyCardView[],
+  drawn: boolean
+): FrontPortalRow[] {
   const lead = flagshipOf(rows.map(portalOf));
+  // Its word alone: two more addresses a portal took the page over its budget.
+  const engraving = (row: JourneyCardView) => {
+    const word = coverEngravingWordFor(row.coverImageUrl, row.coverEngraving);
+    return word ? { engraving: word } : {};
+  };
   return rows.map((row) => ({
     pageId: row.pageId,
+    ...(drawn ? { courseId: row.courseId } : {}),
     slug: row.slug,
     title: row.title,
     kicker: row.kicker,
@@ -68,6 +81,7 @@ function portalRowsOf(rows: JourneyCardView[]): FrontPortalRow[] {
     practiceCount: row.practiceCount,
     featured: row.featured,
     coverImageUrl: row.coverImageUrl,
+    ...engraving(row),
     world: row.world ?? null,
     lettered: row.lettered === true,
   }));
@@ -99,9 +113,16 @@ export async function loadFront({
       onFail?.(part);
       return fallback;
     };
-  const { focus, lead } = focusAndLead(
-    parseStoredOverrides(org.brandFineTune?.tokenOverrides)
-  );
+  const missed: FrontRead[] = [];
+  const awaited = <T>(part: FrontRead, fallback: T) => {
+    const mark = failed(part, fallback);
+    return (): T => {
+      missed.push(part);
+      return mark();
+    };
+  };
+  const overrides = parseStoredOverrides(org.brandFineTune?.tokenOverrides);
+  const { focus, lead } = focusAndLead(overrides);
 
   const params = new URLSearchParams({
     orgId: org.id,
@@ -110,10 +131,10 @@ export async function loadFront({
   });
   const portalsRead = api.access
     .listPublishedJourneys(org.id, { limit: FRONT_PORTALS })
-    .catch(failed<JourneyCardView[]>('portals', []));
+    .catch(awaited<JourneyCardView[]>('portals', []));
   const statsRead = api.org
     .getPublicStats(org.slug)
-    .catch(failed('stats', null));
+    .catch(awaited('stats', null));
   const tiersRead = api.tiers
     .list(org.id)
     .then((tiers) =>
@@ -122,19 +143,10 @@ export async function loadFront({
         priceAnnual: t.priceAnnual,
       }))
     )
-    .catch(failed('tiers', null));
+    .catch(awaited('tiers', null));
   const topics = api.content
     .getPublicCategories(org.id)
-    .then((rows) =>
-      rows.map((row) => ({
-        id: row.id,
-        name: row.name,
-        slug: row.slug,
-        description: row.description,
-        coverImageUrl: row.coverImageUrl,
-        contentCount: row.contentCount,
-      }))
-    )
+    .then((rows) => rows.map(toTopicItem))
     .catch(failed('topics', null));
   const people = api.org
     .getPublicCreators(
@@ -155,7 +167,7 @@ export async function loadFront({
 
   const catalogue = await api.content
     .getPublicContent(params)
-    .catch(failed('catalogue', null));
+    .catch(awaited('catalogue', null));
   const [portals, stats, tiers] = await Promise.all([
     portalsRead,
     statsRead,
@@ -167,10 +179,11 @@ export async function loadFront({
   const pieces = newest<FrontPiece>((catalogue?.items ?? []).map(pieceOf));
 
   return {
+    failed: missed,
     pieces: drawnPieces(pieces, everyLead ? FOCUSES : [focus]),
     catalogue: catalogueOf(pieces),
     counts: countsOf(stats, pieces, portals.length),
-    portals: portalRowsOf(portals),
+    portals: portalRowsOf(portals, lookIn(org.slug, overrides) === 'drawn'),
     tiers,
     leadTopics: everyLead || lead === 'subjects' ? await topics : null,
     leadPeople: everyLead || lead === 'person' ? await people : null,

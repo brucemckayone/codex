@@ -1,29 +1,31 @@
 import { COOKIES, HEADERS, MIME_TYPES } from '@codex/constants';
-import { getCookieConfig } from '@codex/urls';
+import { getCookieConfig, safeReturnPath } from '@codex/urls';
 import { authRegisterSchema } from '@codex/validation';
 import { fail, isRedirect, redirect } from '@sveltejs/kit';
 import { logger } from '$lib/observability';
 import { serverApiUrl } from '$lib/server/api';
 import { extractSessionToken } from '$lib/server/auth-utils';
+import { joinedFrom, withReturn } from '$lib/server/joining';
 import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async ({ url, locals }) => {
+  const back = safeReturnPath(url.searchParams.get('redirect'));
+  // Signed in already: on to the page they were going to.
   if (locals.user) {
-    throw redirect(303, '/library');
+    throw redirect(303, back ?? '/library');
   }
 
-  return {
-    redirect: url.searchParams.get('redirect'),
-  };
+  return { redirect: back };
 };
 
 export const actions: Actions = {
-  default: async ({ request, cookies, platform }) => {
+  default: async ({ request, url, cookies, platform }) => {
     const data = await request.formData();
     const name = data.get('name') ?? undefined;
     const email = data.get('email');
     const password = data.get('password');
-    const confirmPassword = data.get('confirmPassword');
+    // A form with one password field, which can be shown, asks for it once.
+    const confirmPassword = data.get('confirmPassword') ?? password;
 
     // 1. Validate Input
     const result = authRegisterSchema.safeParse({
@@ -67,6 +69,7 @@ export const actions: Actions = {
         headers: {
           [HEADERS.CONTENT_TYPE]: MIME_TYPES.APPLICATION.JSON,
           Origin: forwardedOrigin,
+          ...joinedFrom(url, data.get('redirect')),
         },
         body: JSON.stringify({
           name: result.data.name,
@@ -126,8 +129,12 @@ export const actions: Actions = {
         )
       );
 
-      // 5. Redirect to verify email page (or library if no verification)
-      throw redirect(303, '/verify-email');
+      // 5. On to "check your email", which can send the link again: it keeps
+      // the page they came from too.
+      throw redirect(
+        303,
+        withReturn('/verify-email', safeReturnPath(data.get('redirect')))
+      );
     } catch (err) {
       if (isRedirect(err)) throw err;
 

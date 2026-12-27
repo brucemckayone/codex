@@ -12,18 +12,14 @@
   - Save says Saving and is disabled; a failure keeps what was typed and
     says so under the name.
 
-  One form, one Save (`saveYourProfile`: the picture first, then the name).
-  After a save the layout is read again, so the frame's name and picture
-  (the sidebar's foot, the top bar's You) follow.
+  What the form does is `$lib/you/edit-profile.svelte`, shared with the drawn
+  look; the markup is here.
 -->
 <script lang="ts">
-  import { invalidateAll } from '$app/navigation';
   import { AlertCircleIcon } from '$lib/components/ui/Icon';
-  import { toast } from '$lib/components/ui/Toast';
   import { saveYourProfile } from '$lib/remote/you-profile.remote';
-  import { sent } from '$lib/utils/remote-form';
   import type { LayoutUser } from '$lib/types';
-  import { getThumbnailUrl } from '$lib/utils/image';
+  import { createProfileEdit } from '$lib/you/edit-profile.svelte';
   import * as m from '$paraglide/messages';
   import '$lib/components/membership/membership.css';
 
@@ -36,100 +32,25 @@
 
   const uid = $props.id();
 
-  let editing = $state(false);
-  let failed = $state<'' | 'empty' | 'save'>('');
-  /** The picture shown while editing: the saved one, a new one, or none. */
-  let preview = $state<string | null>(null);
-  let removed = $state(false);
   let fileInput = $state<HTMLInputElement | null>(null);
   let nameInput = $state<HTMLInputElement | null>(null);
   let editButton = $state<HTMLButtonElement | null>(null);
 
-  const saved = $derived(user.image ? getThumbnailUrl(user.image, 'md') : null);
-  const shown = $derived(editing ? (removed ? null : (preview ?? saved)) : saved);
-  const initial = $derived((Array.from(user.name.trim())[0] ?? '').toUpperCase());
-  const busy = $derived(saveYourProfile.pending > 0);
-
-  function forget() {
-    if (preview) URL.revokeObjectURL(preview);
-    preview = null;
-  }
-
-  function startEditing() {
-    editing = true;
-    failed = '';
-    removed = false;
-    forget();
-    requestAnimationFrame(() => nameInput?.focus());
-  }
-
-  function stopEditing() {
-    editing = false;
-    failed = '';
-    removed = false;
-    forget();
-    requestAnimationFrame(() => editButton?.focus());
-  }
-
-  // Shrunk as it is picked, as every still upload is (Codex-kk9nv.12): the
-  // save then sends the redrawn photo, within what the server takes. Read
-  // when a picture is picked, so You's first load does not carry it.
-  async function picked(event: Event) {
-    const input = event.currentTarget as HTMLInputElement;
-    const { shrinkPhotoInput } = await import('$lib/utils/shrink-photo');
-    const file = await shrinkPhotoInput(input);
-    if (!file) return;
-    const had = shown !== null;
-    forget();
-    preview = URL.createObjectURL(file);
-    removed = false;
-    toast.info(had ? m.you_pic_changed() : m.you_pic_added());
-  }
-
-  function remove() {
-    const hadFile = preview;
-    removed = true;
-    if (fileInput) fileInput.value = '';
-    preview = null;
-    toast.add({
-      title: m.you_pic_removed(),
-      variant: 'neutral',
-      action: {
-        label: m.you_undo(),
-        onPress: () => {
-          removed = false;
-          if (hadFile) URL.revokeObjectURL(hadFile);
-        },
-      },
-    });
-  }
-
-  const enhanced = saveYourProfile.enhance(async ({ data, submit }) => {
-    const name = (data.name ?? '').trim();
-    if (!name) {
-      failed = 'empty';
-      nameInput?.focus();
-      return;
-    }
-    failed = '';
-    // Not sent: there is no result, which the form says below.
-    await sent(submit, () => {});
-    if (saveYourProfile.result?.ok) {
-      stopEditing();
-      toast.success(m.you_saved());
-      await invalidateAll();
-      return;
-    }
-    failed = 'save';
-    nameInput?.focus();
+  const edit = createProfileEdit({
+    user: () => user,
+    file: () => fileInput,
+    toName: () => nameInput?.focus(),
+    toEdit: () => editButton?.focus(),
+    removed: m.you_pic_removed,
   });
+  const initial = $derived((Array.from(user.name.trim())[0] ?? '').toUpperCase());
 </script>
 
-{#if !editing}
+{#if !edit.editing}
   <header class="you-id">
     <span class="you-face" aria-hidden="true">
-      {#if shown}
-        <img src={shown} alt="" />
+      {#if edit.shown}
+        <img src={edit.shown} alt="" />
       {:else}
         {initial}
       {/if}
@@ -145,7 +66,7 @@
         data-v="quiet"
         aria-expanded="false"
         bind:this={editButton}
-        onclick={startEditing}
+        onclick={edit.start}
       >
         {m.you_edit_profile()}
       </button>
@@ -157,25 +78,25 @@
     aria-labelledby="{uid}-h"
     enctype="multipart/form-data"
     novalidate
-    aria-busy={busy}
-    {...enhanced}
+    aria-busy={edit.busy}
+    {...edit.form}
   >
     <h1 class="mem-edit__h" id="{uid}-h">{m.you_profile()}</h1>
     <div class="mem-edit__pic">
       <span class="you-face" aria-hidden="true">
-        {#if shown}
-          <img src={shown} alt="" />
+        {#if edit.shown}
+          <img src={edit.shown} alt="" />
         {:else}
           {initial}
         {/if}
       </span>
       <div class="mem-edit__picacts">
         <span>
-          <label class="mem-more" class:you-off={busy} for="{uid}-pic">
-            {shown ? m.you_pic_change() : m.you_pic_add()}
+          <label class="mem-more" class:you-off={edit.busy} for="{uid}-pic">
+            {edit.shown ? m.you_pic_change() : m.you_pic_add()}
           </label>
-          {#if shown}
-            <button type="button" class="mem-more" disabled={busy} onclick={remove}>{m.you_pic_remove()}</button>
+          {#if edit.shown}
+            <button type="button" class="mem-more" disabled={edit.busy} onclick={edit.remove}>{m.you_pic_remove()}</button>
           {/if}
         </span>
         <p class="mem-quiet">{m.you_pic_hint()}</p>
@@ -185,11 +106,11 @@
         id="{uid}-pic"
         class="sr-only"
         accept="image/jpeg,image/png,image/webp,image/gif"
-        disabled={busy}
+        disabled={edit.busy}
         bind:this={fileInput}
-        onchange={picked}
+        onchange={edit.picked}
       />
-      <input {...saveYourProfile.fields.removeAvatar.as('checkbox')} checked={removed} hidden />
+      <input {...saveYourProfile.fields.removeAvatar.as('checkbox')} checked={edit.removed} hidden />
     </div>
     <label class="mem-field">
       <span class="mem-field__label">{m.you_name()}</span>
@@ -199,23 +120,23 @@
         value={user.name}
         autocomplete="name"
         maxlength="255"
-        readonly={busy}
-        aria-invalid={failed ? 'true' : undefined}
-        aria-describedby={failed ? `${uid}-err` : undefined}
+        readonly={edit.busy}
+        aria-invalid={edit.failed ? 'true' : undefined}
+        aria-describedby={edit.failed ? `${uid}-err` : undefined}
         bind:this={nameInput}
       />
     </label>
     <p class="mem-quiet">{m.you_name_line({ org: orgName })}</p>
-    {#if failed}
+    {#if edit.failed}
       <p class="mem-err" id="{uid}-err" role="alert">
-        <AlertCircleIcon /><span>{failed === 'empty' ? m.you_name_needed() : m.you_save_failed()}</span>
+        <AlertCircleIcon /><span>{edit.failed === 'empty' ? m.you_name_needed() : m.you_save_failed()}</span>
       </p>
     {/if}
     <p class="mem-acts">
-      <button type="submit" class="mem-btn" data-v="primary" disabled={busy}>
-        {#if busy}<span class="mem-spin" aria-hidden="true"></span>{m.you_saving()}{:else}{m.you_save()}{/if}
+      <button type="submit" class="mem-btn" data-v="primary" disabled={edit.busy}>
+        {#if edit.busy}<span class="mem-spin" aria-hidden="true"></span>{m.you_saving()}{:else}{m.you_save()}{/if}
       </button>
-      <button type="button" class="mem-btn" data-v="quiet" disabled={busy} onclick={stopEditing}>{m.you_cancel()}</button>
+      <button type="button" class="mem-btn" data-v="quiet" disabled={edit.busy} onclick={edit.stop}>{m.you_cancel()}</button>
     </p>
   </form>
 {/if}

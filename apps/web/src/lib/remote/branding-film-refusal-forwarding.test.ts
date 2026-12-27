@@ -63,6 +63,7 @@ const remote = (await import('./branding.remote')) as unknown as {
   updateBrandingCommand: (input: {
     orgId: string;
     tokenOverrides?: string;
+    look?: 'today' | 'drawn';
   }) => Promise<unknown>;
 };
 
@@ -154,5 +155,26 @@ describe('the brand save command (Codex-403d3)', () => {
       body: { message: 'Invalid request data' },
     });
     expect(queryErrorMessage(err, 'fallback')).toBe('Invalid request data');
+  });
+
+  it('sends the look when the tab changed it, and says nothing of it otherwise', async () => {
+    // Absent is what keeps the stored look, so it must never be sent as null
+    // or as the look this tab happens to hold.
+    // The command reads the settings again once it has saved, so only the
+    // writes are looked at.
+    const saves: unknown[] = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (_url: string, init?: RequestInit) => {
+        if (init?.method === 'PUT') saves.push(JSON.parse(String(init.body)));
+        return new Response(JSON.stringify({ data: { branding: {} } }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      })
+    );
+    await remote.updateBrandingCommand({ orgId: ORG_ID, look: 'drawn' });
+    await remote.updateBrandingCommand({ orgId: ORG_ID, tokenOverrides: '{}' });
+    expect(saves).toEqual([{ look: 'drawn' }, { tokenOverrides: '{}' }]);
   });
 });

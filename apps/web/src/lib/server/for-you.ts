@@ -23,7 +23,7 @@ import type {
   ForYouPortal,
   ForYouRead,
 } from '$lib/for-you/types';
-import { newSinceFrom, portalsInOrder } from '$lib/for-you/yours';
+import { newSinceFrom } from '$lib/for-you/yours';
 import { logger } from '$lib/observability';
 import type { createServerApi } from './api';
 
@@ -37,12 +37,6 @@ const PURCHASES_LIMIT = 100;
  * recently but acquired long ago (as `getContinueWatching`).
  */
 export const CONTINUE_POOL = 100;
-/**
- * Your portal's paths (stages and next practice): one dashboard read per
- * portal, for the first four in Your portal's order (the sidebar's four
- * too). The rest show their card without stages.
- */
-export const FOR_YOU_PATHS_LIMIT = 4;
 /** Org roles on the team itself (a subscriber's role is the membership). */
 const TEAM_ROLES: ReadonlySet<string> = new Set(['owner', 'admin', 'creator']);
 
@@ -116,77 +110,55 @@ export async function readBought(api: Api): Promise<string[]> {
 }
 
 /** What opens the cards for this person (5.4): a label, never a gate. */
-export function accessOf(viewer: Viewer, bought: string[]): ForYouAccess {
+export function accessOf(
+  viewer: Viewer,
+  bought: string[],
+  inPortals: string[]
+): ForYouAccess {
   return {
     team: viewer.team,
     tierId: viewer.member?.tier.id ?? null,
     following: viewer.following,
     bought,
+    inPortals,
   };
 }
 
 /**
  * What opens the cards, alone (Codex-4mxee.6: the kind views and a topic's
- * page say what each card takes, and filter by it). Both or nothing, as For
- * you's: a card must never price what was bought, nor say Members to a member.
+ * page say what each card takes, and filter by it). All or nothing, as For
+ * you's: a card must never price what was bought or what a portal of theirs
+ * opens, nor say Members to a member.
  */
 export async function readCardAccess(
   api: Api,
   orgId: string
 ): Promise<ForYouAccess> {
-  const [viewer, bought] = await Promise.all([
+  const [viewer, bought, inPortals] = await Promise.all([
     readViewer(api, orgId, false),
     readBought(api),
+    api.access.listPiecesOpenedByPortals(orgId),
   ]);
-  return accessOf(viewer, bought);
+  return accessOf(viewer, bought, inPortals);
 }
 
 /**
- * One portal's path, or why there is none (the card stays, and says so): a
- * null dashboard is the worker's answer that it no longer opens for them.
- */
-async function readPath(
-  api: Api,
-  orgId: string,
-  courseId: string
-): Promise<Pick<ForYouPortal, 'path' | 'noPath'>> {
-  try {
-    const dashboard = await api.access.courseDashboard(courseId);
-    return dashboard
-      ? { path: portalPathOf(dashboard) }
-      : { path: null, noPath: 'closed' };
-  } catch (error) {
-    logger.warn('For you: a portal path was not read', {
-      orgId,
-      courseId,
-      error: error instanceof Error ? error.message : String(error),
-    });
-    return { path: null, noPath: 'failed' };
-  }
-}
-
-/**
- * Your portal: the portals this person is in here, each with its path
- * (prototype H's path card: stages, how far in each, the next practice).
+ * Your portal: every portal this person is in here, each with its path
+ * (prototype H's path card: stages, how far in each, the next practice), in
+ * one read. One that has closed to them stays, and says so: its path is null.
  */
 export async function readYourPortals(
   api: Api,
   orgId: string
 ): Promise<ForYouPortal[]> {
-  const cards = (await api.access.listEnrolledJourneys(orgId)) ?? [];
-  const pathed = new Set(
-    portalsInOrder(cards)
-      .slice(0, FOR_YOU_PATHS_LIMIT)
-      .map((card) => card.courseId)
-  );
-  return Promise.all(
-    cards.map(async (card) => ({
-      ...card,
-      ...(pathed.has(card.courseId)
-        ? await readPath(api, orgId, card.courseId)
-        : { path: null }),
-    }))
-  );
+  const cards =
+    (await api.access.listEnrolledJourneys(orgId, { paths: true })) ?? [];
+  return cards.map(({ path, ...card }) => ({
+    ...card,
+    path: path ? portalPathOf(path) : null,
+    // Absent is an older worker's, which says nothing of why.
+    ...(path === null ? { noPath: 'closed' as const } : {}),
+  }));
 }
 
 /**

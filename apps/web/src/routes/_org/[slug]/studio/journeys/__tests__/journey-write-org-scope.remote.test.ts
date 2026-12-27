@@ -72,6 +72,7 @@ const access = vi.hoisted(() => ({
   deleteJourneyHeroImage: vi.fn(),
   deleteJourneySignatureImage: vi.fn(),
   uploadJourneyCover: vi.fn(),
+  uploadCoverEngraving: vi.fn(),
   uploadJourneyHeroImage: vi.fn(),
   uploadJourneySignatureImage: vi.fn(),
   saveCourseCurriculum: vi.fn(),
@@ -176,6 +177,7 @@ beforeEach(() => {
   access.deleteJourneyHeroImage.mockResolvedValue(null);
   access.deleteJourneySignatureImage.mockResolvedValue(null);
   access.uploadJourneyCover.mockResolvedValue({ coverImageUrl: '/c.webp' });
+  access.uploadCoverEngraving.mockResolvedValue({ coverEngraving: null });
   access.uploadJourneyHeroImage.mockResolvedValue({ heroImageUrl: '/h.webp' });
   access.uploadJourneySignatureImage.mockResolvedValue({
     signatureImageUrl: '/s.webp',
@@ -266,6 +268,19 @@ const COMMAND_CASES: ReadonlyArray<{
     input: { pageId: PAGE_ID },
     spy: () => access.deleteJourneyCover,
     rest: [PAGE_ID],
+  },
+  {
+    // An upload, but a command: the page draws the pictures, so there is no
+    // form, and they cross as data URLs.
+    remote: 'uploadCoverEngraving',
+    input: {
+      pageId: PAGE_ID,
+      coverKey: 'courses/c/cover/1400x933-0a1b2c3d',
+      inks: 'ink1',
+      paper: 'data:image/png;base64,iVBORw0KGgo=',
+      dark: 'data:image/png;base64,iVBORw0KGgo=',
+    },
+    spy: () => access.uploadCoverEngraving,
   },
   {
     remote: 'deleteJourneyHeroImage',
@@ -510,9 +525,13 @@ describe('completeness', () => {
    */
   const EXEMPT_OR_PROVEN_ELSEWHERE: Record<string, string> = {
     markPracticeCompleted: 'session-scoped member write — no org dimension',
+    unmarkPracticeCompleted: 'its reverse, scoped the same way',
     setJourneyStatus: 'proven in portals-lifecycle.remote.test.ts',
     duplicateJourney: 'proven in portals-manage.remote.test.ts',
     deleteJourney: 'proven in portals-manage.remote.test.ts',
+    uploadPortalPictureForm:
+      'proven in lib/remote/portal-pictures.remote.test.ts',
+    removePortalPicture: 'proven in lib/remote/portal-pictures.remote.test.ts',
     // A command because each call mints a fresh token, but a PUBLIC read, not
     // a studio write: the worker answers null unless the course is that org's.
     requestCourseFilm:

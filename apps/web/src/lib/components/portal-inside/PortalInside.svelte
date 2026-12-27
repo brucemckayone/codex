@@ -19,40 +19,22 @@
     rewrites the address in place, so Back leaves to where you came from.
   - Mark as done is on your next practice only; a film or recording also
     counts as done when it plays to its end. The done line has its Undo
-    until you move on: the completion is written when you leave the
-    practice (a move, Back, the page hidden or closed), so Undo never has to
-    take a write back.
+    until you move on.
+
+  What it does (what is done and next, each practice's part, Mark as done and
+  its Undo, moving, Back) is the walk's: `$lib/portals/inside/walk.svelte.ts`.
+  This draws it, and keeps its own focus, scroll, words and drawer.
 -->
 <script lang="ts">
   import { onMount, tick, untrack } from 'svelte';
   import { MediaQuery } from 'svelte/reactivity';
-  import { browser } from '$app/environment';
-  import { afterNavigate, goto, replaceState } from '$app/navigation';
   import '$lib/styles/prose.css';
-  import {
-    loadCourseCompletionsFromServer,
-    markPracticeComplete,
-    type PlaybackProgress,
-    progressCollection,
-    useLiveQuery,
-  } from '$lib/collections';
-  import { player } from '$lib/components/player/global-player.svelte';
   import { resolveWorld } from '$lib/components/ui/PortalWorld';
   import { stageArc, type WorldArc } from '$lib/components/ui/PortalWorld/world-model';
-  import type { CourseDashboardData } from '$lib/journeys/types';
-  import { AT_HOME, insideHref, practiceKey } from '$lib/portals/inside/address';
-  import {
-    daysAway,
-    doneLine,
-    type InsidePractice,
-    type InsideView,
-    insidePathOf,
-    partOf,
-  } from '$lib/portals/inside/model';
   import { groundUnderHold } from '$lib/portals/inside/held-ground';
-  import type { InsideAbout, InsidePracticePart, InsideRead } from '$lib/portals/inside/types';
+  import { doneLine } from '$lib/portals/inside/model';
+  import { createWalk, type WalkOpened } from '$lib/portals/inside/walk.svelte';
   import { takeOverPage } from '$lib/portals/take-over';
-  import { readPracticeInside } from '$lib/remote/inside.remote';
   import { getThumbnailUrl } from '$lib/utils/image';
   import InsideHome from './InsideHome.svelte';
   import InsideIcon from './InsideIcon.svelte';
@@ -62,123 +44,30 @@
   import './inside-frame.css';
   import './inside.css';
 
-  type Read = InsideRead<InsidePracticePart>;
+  const props: WalkOpened = $props();
 
-  interface Props {
-    course: { id: string; slug: string; title: string; lede: string | null };
-    dashboard: CourseDashboardData;
-    /** Where it opens. */
-    view: InsideView;
-    /** Your next practice's part, and the one on screen's when it is not your next. */
-    nextRead: Promise<Read> | null;
-    viewRead: Promise<Read> | null;
-    about: Promise<InsideRead<InsideAbout>>;
-    /** ISO: the load's time, so Welcome back reads the same here as on the server. */
-    now: string;
-    orgId: string | null;
-    /** Where Back goes when the page was opened from outside the app. */
-    backHref: string;
-  }
-
-  const { course, dashboard, view: opened, nextRead, viewRead, about: aboutRead, now, orgId, backHref }: Props =
-    $props();
+  const walk = createWalk(props, {
+    moved() {
+      if (sideOpen) shut(true);
+      void tick().then(() => {
+        main?.scrollTo({ top: 0, behavior: 'instant' });
+        root?.querySelector<HTMLElement>('#insTitle')?.focus({ preventScroll: true });
+        sideToHere();
+      });
+    },
+    marked(n) {
+      const { path } = walk;
+      tell(`${doneLine(path, path.list[n])}${path.next ? ` Next: ${path.next.title}.` : ''}`);
+      void tick().then(() => root?.querySelector<HTMLElement>('#insMain [data-ins="undo"]')?.focus({ preventScroll: true }));
+    },
+    unmarked(n) {
+      tell(`Undone. ${walk.path.list[n]?.title ?? ''} is next again.`);
+      void tick().then(() => root?.querySelector<HTMLElement>(`#insMain [data-ins="done:${n}"]`)?.focus({ preventScroll: true }));
+    },
+  });
+  const path = $derived(walk.path);
 
   const wide = new MediaQuery('min-width: 64rem');
-
-  // ── What is done: the server's, then this browser's own (the progress store) ──
-  let hydrated = $state(false);
-  const progress = useLiveQuery((q) => q.from({ item: progressCollection }), undefined, {
-    ssrData: [] as PlaybackProgress[],
-  });
-  const rows = $derived((progress.data ?? []) as PlaybackProgress[]);
-  const ids = $derived(new Set(dashboard.stages.flatMap((s) => s.practices.map((p) => p.contentId))));
-
-  /** Marked done here and not yet written: Undo takes it back (written when you move on). */
-  let just = $state<{ contentId: string; n: number; source: 'manual' | 'auto'; fresh: boolean } | null>(null);
-
-  const doneIds = $derived.by(() => {
-    const out = new Set(
-      hydrated
-        ? rows.filter((r) => r.practiceCompletedAt && ids.has(r.contentId)).map((r) => r.contentId)
-        : dashboard.completions.map((c) => c.contentId)
-    );
-    if (just) out.add(just.contentId);
-    return out;
-  });
-  const path = $derived(insidePathOf(dashboard, doneIds));
-
-  // ── Each practice's part: the load's two, then one per move, kept for the visit ──
-  let reads = $state<Record<string, Read>>({});
-  const asked = new Map<string, Promise<Read>>();
-  function keep(contentId: string, read: Promise<Read>) {
-    asked.set(contentId, read);
-    read.then((value) => {
-      if (asked.get(contentId) === read) reads = { ...reads, [contentId]: value };
-    });
-  }
-  if (browser) {
-    untrack(() => {
-      // (the path as the load read it: its next is the one `nextRead` is about)
-      const atLoad = insidePathOf(dashboard, new Set(dashboard.completions.map((c) => c.contentId)));
-      if (nextRead && atLoad.next) keep(atLoad.next.contentId, nextRead);
-      if (viewRead && opened.kind === 'practice') keep(atLoad.list[opened.n].contentId, viewRead);
-    });
-  }
-  function want(x: InsidePractice, again = false) {
-    if (!again && asked.has(x.contentId)) return;
-    if (again) {
-      const { [x.contentId]: _gone, ...rest } = reads;
-      reads = rest;
-    }
-    keep(
-      x.contentId,
-      readPracticeInside({ courseId: course.id, practice: practiceKey(x) }).catch((): Read => ({ ok: false }))
-    );
-  }
-
-  // ── Where you are in your next practice: playing it now, else where you left it ──
-  const nextRow = $derived(
-    hydrated && path.next ? rows.find((r) => r.contentId === path.next?.contentId) : undefined
-  );
-  const position = $derived.by(() => {
-    const x = path.next;
-    if (!x) return 0;
-    // The live player's place once it has one: a stream that failed (or not
-    // yet seeked to your place) reads 0, and must not lose the place you had.
-    if (player.piece?.id === x.contentId && player.started && player.time > 0) return player.time;
-    const read = reads[x.contentId];
-    if (read?.ok) return read.value.initialProgressSeconds;
-    return nextRow?.positionSeconds ?? 0;
-  });
-  const part = $derived(partOf(path, position));
-
-  // ── Welcome back: days away, until a practice is marked done here (H `backOf`) ──
-  let first = $state(true);
-  const away = daysAway(untrack(() => dashboard.enrollment.lastActivityAt), new Date(untrack(() => now)));
-  const back = $derived(first ? away : null);
-
-  // ── What the page says about the portal (streamed) ──
-  let about = $state<InsideAbout | null>(null);
-  let aboutSettled = $state(false);
-  $effect(() => {
-    const read = aboutRead;
-    let live = true;
-    read.then((r) => {
-      if (!live) return;
-      about = r.ok ? r.value : null;
-      aboutSettled = true;
-    });
-    return () => {
-      live = false;
-    };
-  });
-
-  // ── The view, and moving ──
-  let view = $state<InsideView>(untrack(() => opened));
-  const viewX = $derived(view.kind === 'practice' ? (path.list[view.n] ?? null) : null);
-  const atOf = (v: InsideView) => (v.kind === 'home' ? AT_HOME : practiceKey(path.list[v.n]));
-  const hrefOf = (v: InsideView) => insideHref(course.slug, atOf(v));
-  const portalHref = (slug: string) => insideHref(slug);
 
   let root: HTMLElement | undefined = $state();
   let main: HTMLElement | undefined = $state();
@@ -197,32 +86,6 @@
     if (text) sayTimer = window.setTimeout(() => (say = text), 100);
   }
 
-  /** Write the done line's completion: it belonged to the page it was said on. */
-  function commit() {
-    const j = just;
-    if (!j) return;
-    just = null;
-    markPracticeComplete(j.contentId, j.source);
-  }
-
-  const plainClick = (e?: MouseEvent) =>
-    !e || !(e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0);
-
-  function go(next: InsideView, e?: MouseEvent) {
-    if (!plainClick(e)) return;
-    e?.preventDefault();
-    commit();
-    view = next;
-    replaceState(hrefOf(next), {});
-    if (next.kind === 'practice') want(path.list[next.n]);
-    if (sideOpen) shut(true);
-    void tick().then(() => {
-      main?.scrollTo({ top: 0, behavior: 'instant' });
-      root?.querySelector<HTMLElement>('#insTitle')?.focus({ preventScroll: true });
-      sideToHere();
-    });
-  }
-
   /** The side's row for where you are, brought into its view (H `sideToHere`). */
   function sideToHere() {
     const list = stages;
@@ -237,55 +100,6 @@
     }
     sideView?.edges();
   }
-
-  // ── Mark as done, Undo, and a film played to its end ──
-  function markDone(n: number, source: 'manual' | 'auto' = 'manual') {
-    const x = path.list[n];
-    if (!x || path.next?.n !== n) return;
-    commit();
-    just = { contentId: x.contentId, n, source, fresh: true };
-    first = false;
-    // (`path` reads the done line's practice as done now)
-    tell(`${doneLine(path, path.list[n])}${path.next ? ` Next: ${path.next.title}.` : ''}`);
-    void tick().then(() => root?.querySelector<HTMLElement>('#insMain [data-ins="undo"]')?.focus({ preventScroll: true }));
-  }
-  function undo() {
-    const j = just;
-    if (!j) return;
-    just = null;
-    tell(`Undone. ${path.list[j.n]?.title ?? ''} is next again.`);
-    void tick().then(() => root?.querySelector<HTMLElement>(`#insMain [data-ins="done:${j.n}"]`)?.focus({ preventScroll: true }));
-  }
-  $effect(() => {
-    // The fresh line draws its tick once; drawn again later, it is still.
-    if (just?.fresh) {
-      const j = just;
-      const t = setTimeout(() => {
-        if (just === j) just = { ...j, fresh: false };
-      }, 900);
-      return () => clearTimeout(t);
-    }
-  });
-  let endedFor: string | null = null;
-  // The piece that has played to its end, or null: read on every playback tick, but
-  // the effect below runs only when it changes, never per tick.
-  const endedPiece = $derived.by(() => {
-    const id = player.piece?.id;
-    const ended = player.started && player.paused && player.duration > 0 && player.time >= player.duration - 1;
-    return id && ended ? id : null;
-  });
-  $effect(() => {
-    // A film or recording of this portal played to its end counts as done when it is your next.
-    const id = endedPiece;
-    if (!id) return;
-    untrack(() => {
-      if (endedFor === id) return;
-      const x = path.list.find((p) => p.contentId === id);
-      if (!x) return;
-      endedFor = id;
-      if (path.next?.n === x.n) markDone(x.n, 'auto');
-    });
-  });
 
   // ── The path on a phone: a drawer from the left ──
   function open(byKey: boolean) {
@@ -307,34 +121,15 @@
     if (wide.current) untrack(() => (sideOpen = false));
   });
 
-  // ── Back: to where you came from (its own step in history), else For you ──
-  let cameFrom: URL | null = null;
-  afterNavigate(({ from }) => {
-    if (from) cameFrom = from.url;
-  });
-  function goBack(e?: MouseEvent) {
-    if (!plainClick(e)) return;
-    e?.preventDefault();
-    commit();
-    if (cameFrom && cameFrom.origin === location.origin) history.back();
-    else void goto(backHref);
-  }
-  function toPortal(slug: string, e: MouseEvent) {
-    if (!plainClick(e)) return;
-    e.preventDefault();
-    commit();
-    void goto(portalHref(slug), { replaceState: true });
-  }
-
   // ── The world: at the depth of the stage you are in ──
   const stageNow = $derived(
-    viewX ? path.stages[viewX.stage] : path.finished ? path.stages[path.stages.length - 1] : (path.next ? path.stages[path.next.stage] : path.stages[0])
+    walk.here ? path.stages[walk.here.stage] : path.finished ? path.stages[path.stages.length - 1] : (path.next ? path.stages[path.next.stage] : path.stages[0])
   );
   const arc = $derived<WorldArc>(
     stageNow ? { travel: stageNow.i, ...stageArc(stageNow.i, path.stages.length) } : { travel: 0, ...stageArc(0, 1) }
   );
-  const world = $derived(resolveWorld(about?.world ?? null));
-  const cover = $derived(about?.cover ? getThumbnailUrl(about.cover, 'md') : null);
+  const world = $derived(resolveWorld(walk.about?.world ?? null));
+  const cover = $derived(walk.about?.cover ? getThumbnailUrl(walk.about.cover, 'md') : null);
   let drawn = $state(false);
   /**
    * Its ground's colours, until its world paints its own: those the held
@@ -360,8 +155,6 @@
   }
 
   onMount(() => {
-    loadCourseCompletionsFromServer(dashboard.completions);
-    hydrated = true;
     // The keys meant for what it covers do not reach it (H round P8b): the
     // search's / and Cmd/Ctrl+K, the sidebar's [. Escape is the page's: its
     // path first (a phone), then Back. The frame listens on window as the
@@ -373,7 +166,7 @@
         if ((e.target as Element | null)?.closest?.('dialog, [role="dialog"]')) return;
         e.stopImmediatePropagation();
         if (sideOpen) shut();
-        else goBack();
+        else walk.goBack();
         return;
       }
       if ((e.key === '/' && !mod) || (mod && e.key.toLowerCase() === 'k') || (e.key === '[' && !mod)) {
@@ -384,18 +177,9 @@
     };
     // Out of reach, and the background still, under it while it is open (H).
     const restore = takeOverPage(root, { mark: 'data-ins-open', onKey });
-    // The done line's completion is written as you leave, whichever way.
-    const onHide = () => {
-      if (document.visibilityState === 'hidden') commit();
-    };
-    addEventListener('pagehide', commit);
-    document.addEventListener('visibilitychange', onHide);
     requestAnimationFrame(sideToHere);
     return () => {
-      commit();
       restore();
-      removeEventListener('pagehide', commit);
-      document.removeEventListener('visibilitychange', onHide);
       clearTimeout(sayTimer);
     };
   });
@@ -406,18 +190,18 @@
   id="ins"
   class="ins"
   data-theme="dark"
-  data-view={view.kind}
+  data-view={walk.view.kind}
   data-canvas={drawn ? '' : undefined}
   data-side-open={sideOpen ? '' : undefined}
   aria-labelledby="insTitle"
 >
   <div class="ins-in" data-org-brand {style}>
-    {#if aboutSettled}
+    {#if walk.aboutSettled}
       {#key `${world}|${cover ?? ''}`}
         <InsideWorld
           {world}
           {cover}
-          name={`A portal's inside: ${course.title}`}
+          name={`A portal's inside: ${props.course.title}`}
           {arc}
           {words}
           onpaint={(next) => (vars = next)}
@@ -428,7 +212,7 @@
     <div class="ins-glow" aria-hidden="true"></div>
 
     <header class="ins-top" inert={sideOpen && !wide.current}>
-      <a class="ins-icon" href={backHref} aria-label="Back" data-ins="back" onclick={goBack}><InsideIcon name="back" /></a>
+      <a class="ins-icon" href={props.backHref} aria-label="Back" data-ins="back" onclick={walk.goBack}><InsideIcon name="back" /></a>
       <button
         bind:this={where}
         class="ins-where"
@@ -439,7 +223,7 @@
         onclick={(e) => (sideOpen ? shut() : open(e.detail === 0))}
       >
         <span class="ins-where__n">{path.finished ? 'All walked' : `${path.done} of ${path.total}`}</span>
-        <span class="ins-where__name">{course.title}</span>
+        <span class="ins-where__name">{props.course.title}</span>
         <InsideIcon name="down" />
       </button>
     </header>
@@ -457,50 +241,50 @@
           bind:this={sideView}
           bind:list={stages}
           {path}
-          {part}
-          {view}
-          title={course.title}
-          {backHref}
-          {hrefOf}
-          onGo={go}
-          onBack={goBack}
+          part={walk.part}
+          view={walk.view}
+          title={props.course.title}
+          backHref={props.backHref}
+          hrefOf={walk.hrefOf}
+          onGo={walk.go}
+          onBack={walk.goBack}
           onShut={() => shut()}
         />
       </nav>
       <main bind:this={main} class="ins-main" id="insMain" tabindex="-1" inert={sideOpen && !wide.current}>
-        {#if view.kind === 'practice' && viewX}
-          {#key viewX.contentId}
+        {#if walk.here}
+          {#key walk.here.contentId}
             <InsidePracticeView
               {path}
-              n={viewX.n}
-              {part}
-              {back}
-              title={course.title}
-              selfHref={hrefOf(view)}
-              read={reads[viewX.contentId] ?? null}
-              just={just ? { n: just.n, fresh: just.fresh } : null}
-              {orgId}
-              byMembership={about?.byMembership ?? false}
-              {hrefOf}
-              onGo={go}
-              onDone={(n) => markDone(n)}
-              onUndo={undo}
-              onRetry={() => viewX && want(viewX, true)}
+              n={walk.here.n}
+              part={walk.part}
+              back={walk.back}
+              title={props.course.title}
+              selfHref={walk.hrefOf(walk.view)}
+              read={walk.read}
+              just={walk.just}
+              orgId={props.orgId}
+              byMembership={walk.about?.byMembership ?? false}
+              hrefOf={walk.hrefOf}
+              onGo={walk.go}
+              onDone={(n) => walk.markDone(n)}
+              onUndo={walk.undo}
+              onRetry={walk.readAgain}
             />
           {/key}
         {:else}
           <InsideHome
             {path}
-            {part}
-            back={back != null}
-            title={course.title}
-            lede={course.lede}
-            {about}
-            {orgId}
-            {hrefOf}
-            {portalHref}
-            onGo={go}
-            onPortal={toPortal}
+            part={walk.part}
+            back={walk.back != null}
+            title={props.course.title}
+            lede={props.course.lede}
+            about={walk.about}
+            orgId={props.orgId}
+            hrefOf={walk.hrefOf}
+            portalHref={walk.portalHref}
+            onGo={walk.go}
+            onPortal={walk.toPortal}
           />
         {/if}
       </main>

@@ -97,13 +97,17 @@ class WatchingObserver {
   }
 }
 
-function scroll(selector: string, inView: boolean) {
+/** What the browser says of an element: how it stood, and now stands, in one go. */
+function scroll(selector: string, ...inView: boolean[]) {
   const el = document.querySelector(selector);
   const callbacks = el ? watching.get(el) : undefined;
   if (!el || !callbacks) throw new Error(`nothing observes ${selector}`);
   for (const callback of callbacks) {
     callback(
-      [{ isIntersecting: inView, target: el } as IntersectionObserverEntry],
+      inView.map(
+        (isIntersecting) =>
+          ({ isIntersecting, target: el }) as IntersectionObserverEntry
+      ),
       {} as IntersectionObserver
     );
   }
@@ -199,6 +203,19 @@ describe('pricing — the sticky call-to-action is a banner offer', () => {
 
     scroll('.trust', true);
 
+    expect(currentDockBanner()).toBeNull();
+  });
+
+  test('told several things at once, it goes by the last: how it stands now', () => {
+    mountPage();
+    // Past the plans and back at them, as when a phone is turned.
+    scroll('.tier-stage', false, true);
+    expect(currentDockBanner()).toBeNull();
+
+    scroll('.tier-stage', true, false);
+    expect(currentDockBanner()).not.toBeNull();
+
+    scroll('.trust', false, true);
     expect(currentDockBanner()).toBeNull();
   });
 

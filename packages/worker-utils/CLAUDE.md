@@ -6,11 +6,11 @@ Hono worker factory, `procedure()` handler, and shared middleware stack. This is
 
 - **`createWorker(config)`** — Creates Hono app with full middleware stack (request tracking → logging → CORS → security headers → auth)
 - **`procedure(config)`** — tRPC-style handler: policy enforcement, input validation, service injection, error handling, response envelope
-- **`multipartProcedure(config)`** — Extension of `procedure()` for file upload endpoints (FormData + file validation)
+- **`multipartProcedure(config)`** — `procedure()` for FormData uploads, with file validation
 - **`binaryUploadProcedure(config)`** — For raw binary uploads (non-FormData)
 - **`PaginatedResult`** — Marker class; `procedure()` checks `instanceof` to emit list envelope
-- **`createServiceRegistry(env, obs?, orgId?, executionCtx?, cachePreset?, background?)`** — Lazy-loaded service factory (called internally by `procedure()`; `executionCtx` wires `waitUntil` so VersionedCache writes survive the response; `background` is procedure()'s tracker, and every service hook that defers **DB** work after the response — ownership/agreement emails, tier and course-plan price fan-outs — goes through it so `pool.end()` waits. Plain `waitUntil` is for KV/fetch only.)
-- **`sendEmailToWorker(env, executionCtx, params)`** — Worker-to-worker email trigger helper (fire-and-forget via `executionCtx.waitUntil`)
+- **`createServiceRegistry(env, obs?, orgId?, executionCtx?, cachePreset?, background?)`** — Lazy-loaded service factory (`executionCtx` wires `waitUntil` so VersionedCache writes survive the response; `background` is procedure()'s tracker, and every service hook that defers **DB** work after the response — ownership/agreement emails, tier and course-plan price fan-outs — goes through it so `pool.end()` waits. Plain `waitUntil` is for KV/fetch only.)
+- **`sendEmailToWorker(env, executionCtx, params)`** — Worker-to-worker email (fire-and-forget)
 - **`createHealthCheckHandler(options)`** — Standard health endpoint (DB/KV/R2 checks)
 - **`sequence(...middleware)`** — Compose middleware in order
 
@@ -73,10 +73,11 @@ app.post('/path',
 |---|---|---|
 | Plain object | 200/201 | `{ data: T }` |
 | `new PaginatedResult(items, pagination)` | 200 | `{ items: T[], pagination: { page, limit, total, totalPages } }` |
+| `new FileResult(bytes, { contentType, keep })` | 200 | the bytes alone |
 | `null` + `successStatus: 204` | 204 | empty |
 | Thrown error | 4xx/5xx | `{ error: { code, message, details? } }` |
 
-NEVER manually construct `{ data: T }` or `{ items: [] }` in handlers. NEVER return `c.json(...)` from handlers.
+NEVER construct `{ data: T }` or `{ items: [] }`, and NEVER return `c.json(...)`, in handlers.
 
 ## multipartProcedure() — File Uploads
 

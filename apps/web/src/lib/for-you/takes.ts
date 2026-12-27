@@ -37,8 +37,27 @@ export interface TakesItem extends ContentAccessPolicyLike {
   includedInTierIds?: readonly string[] | null;
 }
 
-/** What one piece takes, for this person. */
+/** Somebody we know nothing of: what is open to them is open to everyone. */
+export const HOLDS_NOTHING: ForYouAccess = {
+  team: false,
+  tierId: null,
+  following: false,
+  bought: [],
+};
+
+/**
+ * What one piece takes, for this person. Nothing, when a portal of theirs
+ * opens it: its card would ask them for what they already have.
+ */
 export function takesOf(item: TakesItem, access: ForYouAccess): Takes {
+  const alone = takesAlone(item, access);
+  return alone.kind !== 'bought' && access.inPortals?.includes(item.id)
+    ? { kind: 'open' }
+    : alone;
+}
+
+/** What it takes by itself, whatever portals they are in. */
+function takesAlone(item: TakesItem, access: ForYouAccess): Takes {
   if (access.team) return { kind: 'open' };
   if (access.bought.includes(item.id)) return { kind: 'bought' };
 
@@ -176,6 +195,8 @@ export function accessLineOf(
   access: ForYouAccess
 ): string | null {
   if (takesOf(item, access).kind !== 'open') return null;
+  // Open to them by a portal alone: "Included with membership" would be wrong.
+  if (takesAlone(item, access).kind !== 'open') return m.card_access_portal();
   const kind = deriveContentAccessKind(item);
   if (kind === 'free') return m.content_price_free();
   if (kind === 'followers') return m.card_access_followers();

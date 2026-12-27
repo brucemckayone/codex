@@ -55,6 +55,7 @@ import {
 } from 'drizzle-orm';
 import { resolvePracticeThumbnail } from '../practice-thumbnail';
 import { type PurchaseVerifier, resolveDisputePause } from './access-decision';
+import { coursesOpenTo } from './entitlements-resolver';
 
 /**
  * Is this content on offer to a subscription whose current period began at
@@ -189,7 +190,21 @@ export type UserLibraryItem = {
      * this field existed lack it; read it as truthy or not.
      */
     dismissedAt: string | null;
+    /**
+     * How often this person has started the piece again. A browser that knows
+     * a lower count holds a place from before that, and takes this one. Rows
+     * stored before this field existed, and an older worker's, lack it.
+     */
+    restarts?: number;
   } | null;
+  /**
+   * When this person marked it done, or `null`: the same date as
+   * `progress.practiceCompletedAt`, on the row itself, because a practice can
+   * be ticked and never played, and then it has no `progress`. (None is made
+   * up for it: a place at 0 would be a place.) Rows the browser stored before
+   * this field existed, and an older worker's, lack it.
+   */
+  practiceCompletedAt?: string | null;
   /**
    * The portal(s) this practice sits inside, resolved through
    * `stage_practices → course_stages → courses`. Empty when the practice
@@ -334,6 +349,16 @@ export async function listUserLibrary(
           ),
         });
 
+  // ── Step 1c: The portals open to them, for the free and followers arms ──
+  // A free piece taken into a portal keeps its free mark and opens only inside
+  // one, so it is listed to the people inside and to nobody else.
+  const openCourses =
+    input.accessType === 'all' ||
+    input.accessType === 'free' ||
+    input.accessType === 'followers'
+      ? [...(await coursesOpenTo(db, userId))]
+      : [];
+
   // ── Step 2: Build shared filter conditions ────────────────────────
   const buildContentFilters = () => {
     // A deleted organisation's content is gone to every arm (owner decision,
@@ -368,10 +393,21 @@ export async function listUserLibrary(
     return conditions;
   };
 
+  // A practice this person marked done is finished, however far its playback
+  // got, and with none at all (Codex-bvctn). Correlated on `content.id`, which
+  // every arm joins, so it holds in each arm's rows and count alike.
+  const markedDone = sql`EXISTS (
+    SELECT 1 FROM ${practiceCompletions}
+    WHERE ${practiceCompletions.userId} = ${userId}
+      AND ${practiceCompletions.contentId} = ${content.id}
+  )`;
+
   const buildProgressFilters = () => {
     const conditions: SQL[] = [];
     if (input.filter === 'completed') {
-      conditions.push(eq(videoPlayback.completed, true));
+      conditions.push(
+        sql`(${videoPlayback.completed} IS TRUE OR ${markedDone})`
+      );
     } else if (input.filter === 'in_progress') {
       conditions.push(gt(videoPlayback.positionSeconds, 0));
       const notCompleted = or(
@@ -379,14 +415,7 @@ export async function listUserLibrary(
         eq(videoPlayback.completed, false)
       );
       if (notCompleted) conditions.push(notCompleted);
-      // A practice this person marked done is finished, however far its
-      // playback got (Codex-bvctn). Correlated on `content.id`, which every
-      // arm joins, so it holds in each arm's rows and count alike.
-      conditions.push(sql`NOT EXISTS (
-        SELECT 1 FROM ${practiceCompletions}
-        WHERE ${practiceCompletions.userId} = ${userId}
-          AND ${practiceCompletions.contentId} = ${content.id}
-      )`);
+      conditions.push(sql`NOT ${markedDone}`);
     } else if (input.filter === 'not_started') {
       const noProgress = or(
         isNull(videoPlayback.positionSeconds),
@@ -398,6 +427,7 @@ export async function listUserLibrary(
         eq(videoPlayback.completed, false)
       );
       if (notCompleted) conditions.push(notCompleted);
+      conditions.push(sql`NOT ${markedDone}`);
     }
     return conditions;
   };
@@ -461,6 +491,7 @@ export async function listUserLibrary(
     progressCompleted: boolean | null;
     progressUpdatedAt: Date | null;
     progressDismissedAt: Date | null;
+    progressRestarts: number | null;
   }): UserLibraryItem['progress'] => {
     if (!row.progressUpdatedAt) return null;
     const pos = row.progressPositionSeconds ?? 0;
@@ -471,9 +502,10 @@ export async function listUserLibrary(
       completed: row.progressCompleted ?? false,
       percentComplete: dur > 0 ? Math.round((pos / dur) * 100) : 0,
       updatedAt: toIso(row.progressUpdatedAt),
-      // Set by `attachPracticeCompletions` once the page is final.
+      // Set by `finishPage` once the page is final.
       practiceCompletedAt: null,
       dismissedAt: toIso(row.progressDismissedAt),
+      restarts: row.progressRestarts ?? 0,
     };
   };
 
@@ -604,6 +636,7 @@ export async function listUserLibrary(
         progressCompleted: videoPlayback.completed,
         progressUpdatedAt: videoPlayback.updatedAt,
         progressDismissedAt: videoPlayback.dismissedAt,
+        progressRestarts: videoPlayback.restarts,
         historyClearedAt: orgVisits.historyClearedAt,
       })
       .from(acquired)
@@ -752,6 +785,7 @@ export async function listUserLibrary(
         progressCompleted: videoPlayback.completed,
         progressUpdatedAt: videoPlayback.updatedAt,
         progressDismissedAt: videoPlayback.dismissedAt,
+        progressRestarts: videoPlayback.restarts,
         historyClearedAt: orgVisits.historyClearedAt,
       })
       .from(content)
@@ -930,6 +964,7 @@ export async function listUserLibrary(
         progressCompleted: videoPlayback.completed,
         progressUpdatedAt: videoPlayback.updatedAt,
         progressDismissedAt: videoPlayback.dismissedAt,
+        progressRestarts: videoPlayback.restarts,
         historyClearedAt: orgVisits.historyClearedAt,
       })
       .from(content)
@@ -999,7 +1034,8 @@ export async function listUserLibrary(
   // Free and followers buckets are both gated by *relationship*, not
   // engagement. The relationship is "user has a follower row OR an active
   // in-period subscription to the org" — i.e. the user has explicitly opted
-  // in to seeing this org's content. Differences between the two buckets:
+  // in to seeing this org's content — or, for the pieces it holds, a portal
+  // that is open to them. Differences between the two buckets:
   //
   //   - free arm:        content.accessType = 'free'
   //   - followers arm:   content.accessType = 'followers'
@@ -1014,7 +1050,7 @@ export async function listUserLibrary(
   // that "I follow this org → its content shows in my library."
   //
   // Volume guard: relationship-bound — if you don't follow / subscribe to
-  // any org, both buckets are empty for non-management orgs.
+  // any org and are in no portal, both buckets are empty for non-management orgs.
   //
   // THE PERIOD BOUND IS A PARAMETER, NOT `NOW()`, AND THE REASON IS NOT STYLE.
   // Hyperdrive decides whether a query may be cached by TEXT-MATCHING it for
@@ -1074,6 +1110,27 @@ export async function listUserLibrary(
                   AND ${subscriptions.currentPeriodEnd} > ${asOf}
                   AND ${content.offSaleAt} >= ${subscriptions.currentPeriodStart}))`;
 
+  // In a portal open to them, as the decision has it: in a stage that is still
+  // there, of one that is not deleted (`contentInOpenPortal`), or of any when
+  // the piece opens only in portals (`contentReachableViaOwnedCourse`).
+  const inTheirPortal =
+    openCourses.length === 0
+      ? sql`false`
+      : sql`EXISTS (
+          SELECT 1 FROM ${stagePractices}
+          INNER JOIN ${courseStages} ON ${courseStages.id} = ${stagePractices.stageId}
+          INNER JOIN ${courses} ON ${courses.id} = ${courseStages.courseId}
+          WHERE ${stagePractices.contentId} = ${content.id}
+            AND ${courseStages.deletedAt} IS NULL
+            AND ${inArray(courseStages.courseId, openCourses)}
+            AND (${content.courseOnly} OR ${courses.deletedAt} IS NULL)
+        )`;
+  const notShutInAPortal = sql`(${content.courseOnly} = false OR ${inTheirPortal})`;
+  // Being in a portal that holds the piece is a relationship too: somebody who
+  // bought one may have stopped following the space, and what they are part-way
+  // through in it is still theirs to carry on with.
+  const theirs = sql`(${relationshipPredicate} OR ${inTheirPortal})`;
+
   const buildRelationshipQuery = async (
     bucketAccessType:
       | typeof CONTENT_ACCESS_TYPE.FREE
@@ -1084,12 +1141,13 @@ export async function listUserLibrary(
       bucketAccessType === CONTENT_ACCESS_TYPE.FREE
         ? eq(content.isFree, true)
         : eq(content.isFollowerGated, true),
+      notShutInAPortal,
       // Free content is on offer only while published. Follower-gated content
       // is also on offer to a subscriber while it is off sale within their
       // period (see `offSaleWithinSubscribedPeriod`).
       bucketAccessType === CONTENT_ACCESS_TYPE.FREE
-        ? sql`(${content.status} = ${CONTENT_STATUS.PUBLISHED} AND ${relationshipPredicate})`
-        : sql`((${content.status} = ${CONTENT_STATUS.PUBLISHED} AND ${relationshipPredicate}) OR ${offSaleWithinSubscribedPeriod})`,
+        ? sql`(${content.status} = ${CONTENT_STATUS.PUBLISHED} AND ${theirs})`
+        : sql`((${content.status} = ${CONTENT_STATUS.PUBLISHED} AND ${theirs}) OR ${offSaleWithinSubscribedPeriod})`,
       isNull(content.deletedAt),
       sql`${content.organizationId} IS NOT NULL`,
       // Cross-arm exclusion — see `notAcquired`. Defensive here:
@@ -1141,6 +1199,7 @@ export async function listUserLibrary(
         progressCompleted: videoPlayback.completed,
         progressUpdatedAt: videoPlayback.updatedAt,
         progressDismissedAt: videoPlayback.dismissedAt,
+        progressRestarts: videoPlayback.restarts,
         historyClearedAt: orgVisits.historyClearedAt,
       })
       .from(content)
@@ -1299,14 +1358,12 @@ export async function listUserLibrary(
   // ── Step 5c: Practice completions for the FINAL page ─────────────
   //
   // When this person marked each practice done (Codex-bvctn), one
-  // `IN (page ids)` lookup for the page, as provenance above. Only rows with
-  // progress carry the field. Sets it on each item's own `progress` object,
-  // which provenance's `{ ...item }` copy shares, so the two run in parallel.
-  const attachPracticeCompletions = async (
+  // `IN (page ids)` lookup for the page, as provenance above. Answered as a
+  // map: `finishPage` puts the date on the row, and on its progress if any.
+  const readPracticeCompletions = async (
     pageItems: UserLibraryItem[]
-  ): Promise<void> => {
-    const withProgress = pageItems.filter((i) => i.progress);
-    if (withProgress.length === 0) return;
+  ): Promise<ReadonlyMap<string, string>> => {
+    if (pageItems.length === 0) return new Map();
 
     const rows = await db
       .select({
@@ -1319,18 +1376,14 @@ export async function listUserLibrary(
           eq(practiceCompletions.userId, userId),
           inArray(
             practiceCompletions.contentId,
-            withProgress.map((i) => i.content.id)
+            pageItems.map((i) => i.content.id)
           )
         )
       );
 
-    const completedAt = new Map(
+    return new Map(
       rows.map((row) => [row.contentId, row.completedAt.toISOString()])
     );
-    for (const { content: item, progress } of withProgress) {
-      if (progress)
-        progress.practiceCompletedAt = completedAt.get(item.id) ?? null;
-    }
   };
 
   // ── Step 5d: Topics for the FINAL page (Codex-4mxee.3.5) ─────────
@@ -1378,12 +1431,19 @@ export async function listUserLibrary(
   const finishPage = async (
     pageItems: UserLibraryItem[]
   ): Promise<UserLibraryItem[]> => {
-    const [items] = await Promise.all([
+    const [items, doneAt] = await Promise.all([
       attachJourneyProvenance(pageItems),
-      attachPracticeCompletions(pageItems),
+      readPracticeCompletions(pageItems),
       attachTopicSlugs(pageItems),
     ]);
-    return items;
+    return items.map((item) => {
+      const practiceCompletedAt = doneAt.get(item.content.id) ?? null;
+      return {
+        ...item,
+        practiceCompletedAt,
+        progress: item.progress && { ...item.progress, practiceCompletedAt },
+      };
+    });
   };
 
   // ── Step 6: Merge, sort, and paginate ─────────────────────────────

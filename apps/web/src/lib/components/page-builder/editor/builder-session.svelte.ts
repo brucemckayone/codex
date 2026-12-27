@@ -775,6 +775,49 @@ export function createBuilderSession(options: {
     return { ok: false };
   }
 
+  /** The page may go live once its creator can be paid: said with the way there. */
+  function refusedOverPayouts(message: string | undefined): PublishResult {
+    toastedError = message ?? null;
+    toast.add({
+      title: m.studio_page_editor_publish_blocked(),
+      description: message,
+      variant: 'error',
+      action: {
+        label: m.studio_builder_publish_payouts(),
+        href: '/studio/monetisation',
+      },
+    });
+    return { ok: false };
+  }
+
+  /**
+   * A page can go live with no way in, and its visitors are told it is not
+   * open yet, so its creator is told as well. Only from an offer that was
+   * read: one that was not says nothing of what is on sale. It stays until it
+   * is closed, or is no longer true of the page in hand.
+   */
+  let noWayIn = $state.raw<string | null>(null);
+  function sayIfNobodyCanJoin(): void {
+    if (offerRead !== 'read' || !offer || offer.paths.length > 0) return;
+    noWayIn = toast.add(
+      {
+        title: m.studio_builder_published_no_way_in(),
+        description: m.studio_builder_published_no_way_in_do(),
+        variant: 'warning',
+      },
+      { closeDelay: 0 }
+    ).id;
+  }
+  function takeBackNoWayIn(): void {
+    if (noWayIn) toast.dismiss(noWayIn);
+    noWayIn = null;
+  }
+  $effect(() => {
+    if (noWayIn && (!isPublished || (offer && offer.paths.length > 0)))
+      takeBackNoWayIn();
+  });
+  $effect(() => () => untrack(takeBackNoWayIn));
+
   /** The shape errors a live page must not have, surfaced and focused. */
   function blockedBy(): PublishResult | null {
     const blockers = kitPage
@@ -799,9 +842,12 @@ export function createBuilderSession(options: {
     const result = await setLive('published');
     if (result.ok) {
       toast.success(m.studio_builder_toast_published());
+      sayIfNobodyCanJoin();
       return { ok: true };
     }
     if (result.code === 'MEDIA_DELETED') return refusedOverDeletedMedia(result);
+    if (result.code === 'CREATOR_CONNECT_REQUIRED')
+      return refusedOverPayouts(result.message);
     reportFailure(result.message);
     return { ok: false };
   }

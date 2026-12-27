@@ -34,12 +34,14 @@
  * tampered one only changes a highlight.
  */
 import { publicContentSlugSchema } from '@codex/validation';
+import { lookOf } from '$lib/look/look';
 import { PORTALS_PAGE_LIMIT } from '$lib/org-copy/sets';
 import { createServerApi } from '$lib/server/api';
 import { CACHE_HEADERS } from '$lib/server/cache';
 import { logReadFailure } from '$lib/server/read-failure';
 import { getDisplayThumbnail } from '$lib/utils/thumbnail';
 import type { PageServerLoad } from './$types';
+import { readGives } from './gives.server';
 
 /**
  * The catalogue band needs enough items to fill a marquee track twice over
@@ -76,7 +78,7 @@ export const load: PageServerLoad = async ({
   // Your plan is this load's own: bought, moved or cancelled in another tab,
   // the layout's version check re-reads it here (`applyVersions`).
   depends('cache:standing');
-  const { org } = await parent();
+  const { org, inside } = await parent();
 
   // Auth-varying HTML: the payload carries the viewer's subscription state and
   // the layout injects `user`. Shared caches key by URL, NOT by Cookie, so a
@@ -87,8 +89,16 @@ export const load: PageServerLoad = async ({
 
   const api = createServerApi(platform, cookies);
 
-  const [tiers, currentSubscription] = await Promise.all([
-    api.tiers.list(org.id).catch(() => []),
+  const [{ tiers, tiersFailed }, currentSubscription] = await Promise.all([
+    // Not read is not none: a space whose plans could not be read must not be
+    // told of as one that has none. The page says so, and can be asked again.
+    api.tiers
+      .list(org.id)
+      .then((tiers) => ({ tiers, tiersFailed: false }))
+      .catch((error: unknown) => {
+        logReadFailure('Pricing plans not loaded', { orgId: org.id }, error);
+        return { tiers: [], tiersFailed: true };
+      }),
     // Tagged discriminator so a subscribed user doesn't see "Subscribe" CTA
     // when getCurrent errors transiently — the UI renders a retry alert and
     // disables the CTA until we actually know the state.
@@ -131,8 +141,21 @@ export const load: PageServerLoad = async ({
           })
       : Promise.resolve(null);
 
+  // Null when they were not read. `portals` below does not tell that apart,
+  // and `portalsFailed` says it to the one page that asks.
+  // Its type is written out: a bare null in what a load returns is `any` here.
+  const portalsRead: ReturnType<typeof api.access.listPublishedJourneys> =
+    api.access
+      .listPublishedJourneys(org.id, { limit: PORTALS_PAGE_LIMIT })
+      .then((result) => result ?? [])
+      .catch((error: unknown) => {
+        logReadFailure('Pricing portals not loaded', { orgId: org.id }, error);
+        return null;
+      });
+
   return {
     tiers,
+    tiersFailed,
     currentSubscription,
     isAuthenticated: !!locals.user,
 
@@ -169,10 +192,23 @@ export const load: PageServerLoad = async ({
     // why the portals rail is interactive while the catalogue band is not.
     // The Portals page's own list, so each card says how many stages and
     // practices the portal has.
-    portals: api.access
-      .listPublishedJourneys(org.id, { limit: PORTALS_PAGE_LIMIT })
-      .then((result) => result ?? [])
-      .catch(() => []),
+    portals: portalsRead.then((portals) => portals ?? []),
+
+    // Whether that list is empty because it could not be read (streamed), where
+    // the org's look draws this page: it says so. Every other space's page is
+    // told nothing new, and its rail is simply absent, as before.
+    portalsFailed:
+      lookOf(org) === 'drawn'
+        ? portalsRead.then((portals) => portals === null)
+        : null,
+
+    // What each plan opens (streamed), for a visitor where the org's look
+    // draws this page. Somebody inside has it in the frame's sets, and every
+    // other space reads nothing more than before.
+    gives:
+      !inside && lookOf(org) === 'drawn'
+        ? readGives(api, org.id, tiers, portalsRead)
+        : null,
 
     // Org stats for content preview overlay. Categories are normalised to
     // {name, count} so the template never faces the legacy string[] shape

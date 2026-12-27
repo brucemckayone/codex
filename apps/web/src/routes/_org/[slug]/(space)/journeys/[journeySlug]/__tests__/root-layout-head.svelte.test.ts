@@ -55,8 +55,9 @@ import {
 // `page.data` is the ONE input under test: it is the merged data of every load
 // for the current route, so a page-level load's `pageMeta` is visible here. A
 // getter (not a captured value) so each case can re-point it before mounting.
-const { dataRef } = vi.hoisted(() => ({
+const { dataRef, routeRef } = vi.hoisted(() => ({
   dataRef: { current: {} as Record<string, unknown> },
+  routeRef: { id: '/' as string | null },
 }));
 
 vi.mock('$app/state', () => ({
@@ -69,7 +70,9 @@ vi.mock('$app/state', () => ({
     },
     // SvelteKit's page always has a route (its id may be null). The layout
     // reads it to leave the platform's manifest off org routes (10.5).
-    route: { id: '/' },
+    get route() {
+      return { id: routeRef.id };
+    },
   },
 }));
 
@@ -197,11 +200,32 @@ describe('root layout <svelte:head>', () => {
     expect(metas('og:type')).toHaveLength(1);
   });
 
-  it('keeps og:site_name a literal — it names the platform, not the page', () => {
-    // Deliberately NOT page-overridable, and `ContentDetailView` relies on this
-    // layout owning it. A page-supplied `pageMeta` must not disturb it.
-    render({ pageMeta: { description: 'Anything.', ogType: 'product' } });
+  // Deliberately NOT page-overridable, and `ContentDetailView` relies on this
+  // layout owning it. A page-supplied `pageMeta` must not disturb it.
+  it.each([
+    ['a space’s page', '/_org/[slug]/(space)/explore', 'Of Blood & Bones'],
+    ['a space’s studio', '/_org/[slug]/studio', 'Of Blood & Bones'],
+    ['signing in at a space', '/(auth)/login', 'The space signed in to'],
+    ['the platform', '/(platform)/about', 'Revelations'],
+    ['no page at all', null, 'Revelations'],
+  ])('og:site_name is whose site it is: %s', (_what, route, name) => {
+    routeRef.id = route;
+    render({
+      org: { name: 'Of Blood & Bones' },
+      branding: { name: 'The space signed in to' },
+      pageMeta: { description: 'Anything.', ogType: 'product' },
+    });
+    routeRef.id = '/';
+    expect(metas('og:site_name')).toEqual([name]);
+  });
 
+  it.each([
+    '/_org/[slug]/(space)/explore',
+    '/(auth)/login',
+  ])('og:site_name is the platform’s when the space was not read (%s)', (route) => {
+    routeRef.id = route;
+    render({ branding: null });
+    routeRef.id = '/';
     expect(metas('og:site_name')).toEqual(['Revelations']);
   });
 

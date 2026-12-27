@@ -923,26 +923,34 @@ describe('loadWithdrawnDetail (Codex-ov2ii)', () => {
     );
   });
 
-  // A public-looking policy forces `hasAccess` open in fetchAccess, so such a
-  // row would render whatever /stream said. No arm that outlives
-  // unpublication grants one, so it is refused, logged, and never rendered.
-  it('refuses a row that passes the public policy, and logs it', async () => {
-    const publicRow = {
+  // A free practice taken down stays open to people in its portal. Its policy
+  // still says "open to everybody", which must not open it: only /stream does.
+  describe('a free one, taken down', () => {
+    const freeRow = {
       ...paidRow,
       isFree: true,
       isPurchasable: false,
       priceCents: null,
     };
-    const { getStreamingUrl } = reads(() =>
-      Promise.resolve({ content: publicRow, held })
-    );
+    const inPortal = { by: 'course', until: null } as const;
 
-    expect(await loadWithdrawnDetail(key, undefined, cookies)).toBeNull();
-    expect(getStreamingUrl).not.toHaveBeenCalled();
-    expect(mockLogger.error).toHaveBeenCalledWith(
-      'Withdrawn content passed the public policy',
-      { contentId: 'c1' }
-    );
+    it('opens when /stream grants it', async () => {
+      const { getStreamingUrl } = reads(() =>
+        Promise.resolve({ content: freeRow, held: inPortal })
+      );
+      const detail = await loadWithdrawnDetail(key, undefined, cookies);
+      expect(detail?.held).toEqual(inPortal);
+      expect(detail?.access.hasAccess).toBe(true);
+      expect(getStreamingUrl).toHaveBeenCalledTimes(1);
+    });
+
+    it('is the 404 when /stream refuses it', async () => {
+      reads(
+        () => Promise.resolve({ content: freeRow, held: inPortal }),
+        () => Promise.reject(new ApiError(403, 'denied', 'ACCESS_DENIED'))
+      );
+      expect(await loadWithdrawnDetail(key, undefined, cookies)).toBeNull();
+    });
   });
 
   it('is null when /stream denies after the row was found', async () => {

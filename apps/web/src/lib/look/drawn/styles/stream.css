@@ -1,0 +1,40 @@
+/*
+  One stream, and what hangs from it (`../explore/Stream.svelte`): a topic's
+  page, and Explore when there is next to nothing on the shelves.
+*/
+
+.tp{position:relative;overflow-x:clip}.tp-s{position:absolute;left:0;top:0;width:100%;pointer-events:none;overflow:hidden;z-index:2}
+.tp-s .on{fill:var(--color-line)}.tp-s .off{fill:var(--color-line-faint)}.tp-s .lit{fill:var(--color-glow)}.tp-s .deep path{fill:var(--tp-deep)}
+.tp-s .bd{fill:var(--color-line);stroke:var(--color-background);stroke-width:3;paint-order:stroke}.tp-s .bd--later{fill:var(--color-line-faint)}.tp-s .bd--here{fill:var(--color-interactive)}
+.tp-s.flow{animation:tp-flow 1.5s cubic-bezier(.3,.2,.3,1) both}@keyframes tp-flow{from{clip-path:inset(0 0 100% 0)}to{clip-path:inset(0 0 0 0)}}
+.tp-b{margin-top:var(--gap-4);font-size:var(--text-lg);line-height:1.5}.tp-b+p,.tp-f{margin-top:var(--gap-3)}.tp-h h1+p:not(.tp-b){margin-top:var(--gap-4);font-size:var(--text-lg)}.tp-f a{text-decoration-thickness:1px}.tp-sh{display:inline-flex;align-items:center;gap:.55rem;min-height:var(--tap);margin-top:var(--gap-3);padding:0;border:0;background:none;color:inherit;cursor:pointer}.tp-sh .ink-i{width:1.25rem;height:1.25rem;color:var(--color-heading)}.tp-sh .ink-under::after{bottom:-.42em}.tp-sh:is(:hover,[aria-expanded=true]) .ink-under::after{clip-path:inset(0)}
+.tp-l{list-style:none;margin:0;padding:0}.tp-k{font-weight:600;margin-bottom:.35rem}
+/* no portal goes deeper: the stream comes apart, and the page ends in the paper */
+.tp-e{position:relative;z-index:3;padding-top:6.5rem;padding-bottom:var(--gap-6);text-align:center}.tp-e>p{color:var(--color-text-secondary)}.tp-e .tp-o{margin-top:2.5rem}.tp-e .tp-o ul{justify-content:center}.tp-n .tp-fx{margin-left:auto}
+@media (max-width:63.99rem){.tp-e{padding-top:3rem;padding-left:calc(var(--space-page) + min(2.9rem,14vw));text-align:left}.tp-n .tp-fx{margin-left:0}}
+/* everything in it: two plain columns, with the stream going on down between them */
+.tp-a header{display:flex;flex-direction:column;gap:.2rem}.tp-a>header h2{font-size:var(--text-h2)}.tp-ah{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:0 1.6rem}.tp-n{display:flex;flex-wrap:wrap;gap:0 1.4rem}.tp-n a{display:inline-flex;align-items:center;gap:.35rem;min-height:var(--tap);color:inherit;white-space:nowrap}.tp-n a[aria-current]{color:var(--color-heading)}.tp-n a::after{bottom:.35rem}.tp-n small{font-size:var(--text-sm);color:var(--color-text-secondary)}.tp-a .list{margin-top:.8rem}
+@media (min-width:64rem){
+ .tp-a{padding-bottom:7.5rem}.tp-a header{width:calc(50% - 4.75rem)}.tp-a .list{grid-template-columns:repeat(2,minmax(0,1fr));gap:.5rem 9.5rem}
+ .tp-g{display:grid;grid-template-columns:minmax(0,1fr) 9.5rem minmax(0,1fr);grid-auto-rows:minmax(10.4rem,auto);row-gap:1.3rem;padding-bottom:7.5rem}.tp-l{display:contents}.tp-h{grid-column:1;grid-row:1/span 2}
+ .tp-i{grid-row:var(--tp-row);width:min(21rem,100%)}.tp-i[data-small]{width:min(15rem,100%)}.tp-i[data-side=l]{grid-column:1;justify-self:end}.tp-i[data-side=r]{grid-column:3}.tp-i[data-now]:not([data-small]){width:min(26rem,100%)}.tp-i[data-now]{padding-top:calc(var(--gap-6) + 1rem)}.tp-i:first-child:not([data-now]){padding-top:calc(var(--gap-6) + 1rem)}
+}
+/* Up next stands at the right */
+@media (min-width:64rem) and (max-width:99.99rem){.org-layout[data-look='drawn'][data-up-next] .tp-h h1{font-size:clamp(2.1rem,3.3vw,3rem)}}
+@media (min-width:64rem) and (max-width:79.99rem){.org-layout[data-up-next] .tp-g{grid-template-columns:minmax(0,1fr) 6.5rem minmax(0,1fr)}.org-layout[data-up-next] .tp-a .list{column-gap:6.5rem}.org-layout[data-up-next] .tp-a header{width:calc(50% - 3.25rem)}.org-layout[data-up-next] .tp-a .it__a{grid-template-columns:minmax(0,1fr)}.org-layout[data-up-next] .tp-a .it__p{display:none}}
+@media (max-width:63.99rem){
+ .tp-a{padding-left:calc(var(--space-page) + min(2.9rem,14vw));padding-bottom:4.5rem}.tp-a .it__a{grid-template-columns:min(5.4rem,26vw) minmax(0,1fr);gap:.9rem}
+ .org-layout[data-look='drawn'] .tp-h h1{font-size:min(var(--text-h1),12.5vw)}.tp-g{padding-left:calc(var(--space-page) + min(2.9rem,14vw));padding-bottom:4.5rem}.tp-h{padding-bottom:1.7rem}.dr-topic .tp-h{padding-bottom:.5rem}.tp-sh{margin-top:.35rem}.tp-l{display:grid;gap:1.5rem;max-width:34rem}
+ .tp-i:not([data-now]) .cd{--more:-.75rem;display:grid;grid-template-columns:min(8rem,50vw - 4.4rem) minmax(0,1fr);grid-template-rows:auto auto auto 1fr;column-gap:1rem}.tp-i:not([data-now]) .cd>*{grid-column:2}.tp-i:not([data-now]) .cd>.cd__p{grid-column:1;grid-row:1/5;margin:0;align-self:start}.tp-i:not([data-now]) .cd>.cd__at{order:9}.tp-i:not([data-now]) .cd__t{margin-top:0;overflow-wrap:break-word;padding-right:1.3rem}
+ .tp-i[data-now]{margin-bottom:.6rem}
+}
+/* The ground. The page ends in it: it covers the room the frame keeps under a page, and the land that is drawn there. */
+.tp-u{margin-bottom:calc(-1*(var(--dock) + var(--gap-8) + env(safe-area-inset-bottom,0px)))}.org-layout[data-land] .tp-u{margin-bottom:calc(-1*(max(var(--land-h),var(--dock)) + var(--gap-8) + env(safe-area-inset-bottom,0px)))}
+.tp-u{position:relative;background:var(--color-deep);color:var(--color-text);padding:5.6rem 0 calc(var(--dock) + var(--gap-8) + env(safe-area-inset-bottom,0px));overflow:hidden;clip-path:polygon(0 1.5rem,7% 1.1rem,15% 1.7rem,24% 1.2rem,31% 1.9rem,39% 1.3rem,45% .7rem,50% .2rem,55% .8rem,62% 1.4rem,70% 1rem,78% 1.8rem,86% 1.2rem,94% 1.7rem,100% 1.1rem,100% 100%,0 100%)}
+.tp-u .dr-wrap{position:relative;z-index:3}.tp-ua{position:absolute;right:0;top:0;width:min(58%,46rem);aspect-ratio:3/2;-webkit-mask:linear-gradient(90deg,transparent,#000 42%);mask:linear-gradient(90deg,transparent,#000 42%)}.tp-ua img{width:100%;height:100%;object-fit:cover}
+.tp-uw{max-width:25rem}.tp-uw h2{font-size:var(--text-h1);line-height:var(--leading-tight);margin-top:.4rem}.tp-ul{font-size:var(--text-lg);line-height:1.5;margin:var(--gap-4) 0 var(--gap-3)}.tp-uw .dr-btn{margin-top:var(--gap-5)}
+.tp-o{margin-top:5.5rem}.tp-o h2{font-size:var(--text-base);font-weight:600;letter-spacing:0;line-height:1.4;color:var(--color-text)}.tp-o ul{list-style:none;margin:.3rem 0 0;padding:0;display:flex;flex-wrap:wrap;gap:0 2rem}.tp-o a{display:inline-flex;align-items:center;min-height:var(--tap);color:var(--color-heading);font-size:var(--text-lg)}.tp-o a::after{bottom:.3rem}
+@media (max-width:63.99rem){.tp-u{padding-top:3.6rem}.tp-ua{position:relative;width:auto;aspect-ratio:3/2;margin-bottom:-.6rem;-webkit-mask:linear-gradient(#000 60%,transparent);mask:linear-gradient(#000 60%,transparent)}.tp-u .dr-wrap{padding-left:calc(var(--space-page) + min(2.9rem,14vw))}.tp-o{margin-top:3.5rem}.tp-o ul{display:block}}
+@media (prefers-reduced-motion:reduce){.tp-s.flow{animation:none}}
+/* a long blurb folds on a phone */
+.tp-more{min-height:var(--tap);padding:0;border:0;background:none;color:var(--color-heading);font-weight:600;cursor:pointer}@media (min-width:64rem){.tp-more{display:none}}@media (max-width:63.99rem){.tp-b[data-folded]{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:4;overflow:hidden}}

@@ -526,6 +526,7 @@ export interface SalesInput {
     | 'kicker'
     | 'heroImageUrl'
     | 'coverImageUrl'
+    | 'coverEngraving'
     | 'filmsAttached'
   >;
   stages: readonly JourneyStageView[];

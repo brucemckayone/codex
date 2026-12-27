@@ -19,10 +19,15 @@
  * ```
  */
 
+import {
+  R2_IMMUTABLE_OBJECT_CACHE_CONTROL,
+  R2_OVERWRITTEN_OBJECT_CACHE_CONTROL,
+} from '@codex/constants';
 import type { ObservabilityClient } from '@codex/observability';
 import { mapErrorToResponse } from '@codex/service-errors';
 import type { HonoEnv } from '@codex/shared-types';
 import type { Context } from 'hono';
+import { FileResult } from './file-result';
 import {
   enforcePolicyInline,
   resolveCacheControl,
@@ -200,6 +205,18 @@ export function procedure<
       // `organizations.ts` would have stamped `public` on eight authenticated
       // responses. Declare `cache` on the route instead.
       c.header('Cache-Control', resolveCacheControl(policy));
+
+      if (result instanceof FileResult) {
+        const { contentType, keep } = result.options;
+        c.header('Content-Type', contentType);
+        c.header(
+          'Cache-Control',
+          keep === 'year'
+            ? R2_IMMUTABLE_OBJECT_CACHE_CONTROL
+            : R2_OVERWRITTEN_OBJECT_CACHE_CONTROL
+        );
+        return c.body(result.body, 200);
+      }
 
       if (successStatus === 204) {
         return c.body(null, 204);

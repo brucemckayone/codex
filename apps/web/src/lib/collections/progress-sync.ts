@@ -103,10 +103,13 @@ export function sendUnsyncedProgressNow(): void {
   if (unsynced.length === 0) return;
 
   const payload = unsynced.map(
-    ({ contentId, positionSeconds, durationSeconds }) => ({
+    ({ contentId, positionSeconds, durationSeconds, restarts }) => ({
       contentId,
       positionSeconds,
       durationSeconds,
+      // As the save it stands in for: without it a place from before the piece
+      // was started again would be kept.
+      restarts: restarts ?? 0,
     })
   );
 

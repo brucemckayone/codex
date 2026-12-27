@@ -11,6 +11,7 @@
  * Universal module (no server-only imports) so both the server seam and the
  * client components / progress store can import it.
  */
+import type { CoverEngraving } from '@codex/shared-types';
 
 /**
  * Practice content type (SPEC §14.3). Drives the D-E completion boundary:
@@ -58,6 +59,8 @@ export interface ContentCourseLinks {
  */
 export interface ContentCourseLink extends JourneyCourseSummary {
   coverImageUrl: string | null;
+  /** That cover drawn as an engraving, or null. OPTIONAL-additive. */
+  coverEngraving?: CoverEngraving | null;
   stage: { number: number; name: string } | null;
   position: number | null;
   total: number;
@@ -103,8 +106,32 @@ export interface JourneyEnrollment {
   courseId: string;
   enrolledAt: string;
   lastActivityAt: string | null;
-  /** Stamped when every required practice is complete. */
+  /** The day of the tick that finished it; it stays when practices are added. */
   completedAt: string | null;
+  /**
+   * On the dashboard's read only: going in would write something, because
+   * nobody has recorded this person in the portal yet, or because everything
+   * in it is done and it has no finished day. The inside asks for the entry
+   * when this is true, once it is on screen. Absent: an older worker, or
+   * another read. Do not ask.
+   */
+  needsEntry?: boolean;
+}
+
+/** A portal somebody has just finished, and the day of their last tick in it. */
+export interface FinishedPortal {
+  courseId: string;
+  title: string;
+  completedAt: string;
+}
+
+/** What going into a portal answers. */
+export interface PortalEntry {
+  enrolledAt: string;
+  /** True once: this was the first time they went in. */
+  first: boolean;
+  /** This portal, when going in is what settled that it was finished. */
+  finished: FinishedPortal[];
 }
 
 /**
@@ -116,6 +143,14 @@ export interface PracticeCompletionRecord {
   contentId: string;
   completedAt: string;
   source: CompletionSource;
+}
+
+/** What ticking a practice off answers. An older worker sends neither field. */
+export interface PracticeTick extends PracticeCompletionRecord {
+  /** False for a repeat: it was ticked already, here or on another device. */
+  first?: boolean;
+  /** The portals this tick has just finished: none for a repeat. */
+  finished?: FinishedPortal[];
 }
 
 /**
@@ -158,6 +193,12 @@ export interface InCoursePracticeData {
   waveformUrl: string | null;
   /** Rendered body HTML for `written` practices; null for media. */
   bodyHtml: string | null;
+  /** For the team, or a film not ready to play: no text and no stream. */
+  shut?: 'team' | 'notReady' | null;
+  /** The piece's description, as stored; an older worker omits it. */
+  description?: string | null;
+  /** The live topics of its own space it is in; an older worker omits it. */
+  topics?: { name: string; slug: string }[];
   /**
    * The practice has stored text that did not render (the render failed and
    * logged why). The pane says so, rather than "no written guidance", and
@@ -166,6 +207,8 @@ export interface InCoursePracticeData {
   bodyUnavailable: boolean;
   /** Resume position for media (seconds). */
   initialProgressSeconds: number;
+  /** How often they started it again; an older worker omits it. */
+  restarts?: number;
   /** The whole course sequence, for the playlist rail + prev/next. */
   playlist: PlaylistEntry[];
   /** Server-known completions across the course (hydrates the store). */
@@ -201,6 +244,17 @@ export interface EnrolledCourseProgress {
 export type CourseDisputeHold = 'purchase_dispute' | 'subscription_dispute';
 
 /**
+ * What `paths` adds to each card of the enrolled list (`listEnrolledJourneys`):
+ * whether it is open to them now, and then its stages and their
+ * ticks, as its own page reads them. Null when it is closed to them; absent
+ * when not asked for, and from an older worker.
+ */
+export interface PortalOnTheShelf {
+  open?: boolean;
+  path?: Pick<CourseDashboardData, 'stages' | 'completions'> | null;
+}
+
+/**
  * One enrolled course as the member LIBRARY "Your journeys" shelf reads it
  * (SPEC §8.4). FE-facing twin of `@codex/shared-types`' `EnrolledCourseSummary`
  * (the content-api serialises the structurally-identical shape). Strictly
@@ -223,6 +277,8 @@ export interface EnrolledCourseSummary {
      * surface permanently stuck on the typographic fallback.
      */
     coverImageUrl: string | null;
+    /** That cover drawn as an engraving, or null. OPTIONAL-additive. */
+    coverEngraving?: CoverEngraving | null;
   };
   enrollment: JourneyEnrollment;
   /** `course_enrollments.source` (e.g. `course_purchase`) → access badge. */
@@ -235,4 +291,13 @@ export interface EnrolledCourseSummary {
    * course's lessons show the dispute notice. The kind only. `null` otherwise.
    */
   disputeHold: CourseDisputeHold | null;
+  /**
+   * May they go in now? False once the membership or the plan that let them in
+   * has ended: the card stays, with their progress. An older worker omits it:
+   * claim nothing.
+   */
+  open?: boolean;
+  /** The way back in: its price, and the plans that include it. */
+  priceCents?: number | null;
+  includedInTierIds?: string[];
 }

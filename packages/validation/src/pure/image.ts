@@ -60,3 +60,53 @@ export function readStillFolderName(
   if (!match) return null;
   return { width: Number(match[1]), height: Number(match[2]) };
 }
+
+/**
+ * The widest a shared link's picture is made: Open Graph's 1200. A narrower
+ * picture keeps its own width.
+ */
+export const SHARE_PICTURE_WIDTH = 1200;
+
+/** The things a link to which shows a picture: a piece, a portal (its course), a topic. */
+export const SHARED_KINDS = ['piece', 'portal', 'topic'] as const;
+export type SharedKind = (typeof SHARED_KINDS)[number];
+
+/**
+ * What a shared link's picture is called when its folder's name records no
+ * size: a frame of the film, or an upload from before Codex-kk9nv.5. Such a
+ * folder can be written again, so its address says nothing of which picture it
+ * is, and may be kept for an hour only.
+ */
+export const UNSIZED_SHARE_NAME = 'picture';
+
+/**
+ * The name a shared link's picture goes by: its folder's own, so a new picture
+ * is a new address, or {@link UNSIZED_SHARE_NAME}.
+ */
+export function sharePictureName(folder: string): string {
+  const name = folder.slice(folder.lastIndexOf('/') + 1);
+  return readStillFolderName(name) ? name : UNSIZED_SHARE_NAME;
+}
+
+/** Where content-api answers with it, from the folder its picture is in. */
+export function sharePicturePath(
+  kind: SharedKind,
+  id: string,
+  folder: string
+): string {
+  return `/api/content/public/share/${kind}/${id}/${sharePictureName(folder)}.jpg`;
+}
+
+/**
+ * The size a shared link's picture has, read back from its address; null for
+ * one whose name records none.
+ */
+export function sharePictureSize(
+  path: string
+): { width: number; height: number } | null {
+  const name = path.slice(path.lastIndexOf('/') + 1).replace(/\.jpg$/, '');
+  const size = readStillFolderName(name);
+  if (!size) return null;
+  const width = Math.min(SHARE_PICTURE_WIDTH, size.width);
+  return { width, height: Math.round(width / (size.width / size.height)) };
+}

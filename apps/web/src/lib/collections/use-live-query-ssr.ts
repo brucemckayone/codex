@@ -74,6 +74,23 @@ function createSSRResult(
   };
 }
 
+/**
+ * A query that hands back nothing is switched off, as the library documents.
+ *
+ * But it first calls the function with no builder, to see whether it is a
+ * getter. Any other query throws there, on `q.from`, and is kept as it is. One
+ * that hands back nothing does not throw: the library took that nothing for
+ * the whole configuration, threw, and the page was left empty.
+ */
+function onlyWithABuilder<T>(
+  query: (q: InitialQueryBuilder) => T
+): (q: InitialQueryBuilder) => T {
+  return (q) => {
+    if (!q) throw new TypeError('A live query is asked with a builder');
+    return query(q);
+  };
+}
+
 // ============================================================================
 // Overload 1: Query function only
 // ============================================================================
@@ -135,12 +152,17 @@ export function useLiveQuerySSR(
     typeof queryFnOrConfigOrCollection === 'object' &&
     'state' in queryFnOrConfigOrCollection;
 
+  const asked =
+    typeof queryFnOrConfigOrCollection === 'function'
+      ? onlyWithABuilder(queryFnOrConfigOrCollection)
+      : queryFnOrConfigOrCollection;
+
   if (!isCollection && Array.isArray(depsOrOptions)) {
     // Overload 1 or 2: deps is second param, options is third
-    return baseUseLiveQuery(queryFnOrConfigOrCollection, depsOrOptions);
+    return baseUseLiveQuery(asked, depsOrOptions);
   } else {
     // Overload 3: collection is first param, options is second (or omitted)
     // Also handles overload 1/2 when deps are omitted
-    return baseUseLiveQuery(queryFnOrConfigOrCollection);
+    return baseUseLiveQuery(asked);
   }
 }

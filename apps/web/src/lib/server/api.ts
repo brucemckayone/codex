@@ -17,6 +17,7 @@ import type {
   MediaPreviewResponse,
   OrgFilmStreamResponse,
   PlaybackProgressResponse,
+  PortalPictureTarget,
   SavedItemsPage,
   StreamingUrlResponse,
   UpdatePlaybackProgressResponse,
@@ -91,6 +92,7 @@ import type {
   ContentWhereCounts,
   CourseOffer,
   CoursePlanBillingPreview,
+  CoverEngraving,
   FeatureSettingsResponse,
   MediaLibrarySummary,
   MediaUsage,
@@ -99,6 +101,7 @@ import type {
   PaginatedListResponse,
   PlanInvoicePage,
   PlanPaymentMethod,
+  PortalPracticeNames,
   PublicBrandingResponse,
   PublicContentCreator,
   PublicContentOrganization,
@@ -184,7 +187,9 @@ import type {
   EnrolledCourseSummary,
   InCoursePracticeData,
   JourneyCourseSummary,
-  PracticeCompletionRecord,
+  PortalEntry,
+  PortalOnTheShelf,
+  PracticeTick,
 } from '$lib/journeys/types';
 import { logger } from '$lib/observability';
 // Journey PUBLIC sales-page shapes (Codex-2pryk Round-D · WP-3). Same FE-mirror
@@ -234,6 +239,7 @@ import type {
 } from '../types';
 import { ApiError } from './errors';
 import { orLastGoodOrg } from './last-good-org';
+import { withShare } from './share-picture';
 
 /**
  * The session user's own Stripe balance, as Studio reads it (Codex-2hxff.29,
@@ -673,6 +679,20 @@ export interface CreatorOnboardingResponse {
   completedAt: string | null;
   createdAt: string;
   updatedAt: string;
+}
+
+/** The worker's address of one of a portal's own pictures. */
+function portalPicturePath(
+  organizationId: string,
+  pageId: string,
+  picture: PortalPictureTarget
+): string {
+  const query = new URLSearchParams({
+    organizationId,
+    for: picture.for,
+    ...(picture.for === 'stage' && { stageId: picture.stageId }),
+  });
+  return `/api/journeys/studio/journeys/${encodeURIComponent(pageId)}/pictures?${query}`;
 }
 
 /** How long `request()` waits on a worker before it aborts with a 408. */
@@ -1395,11 +1415,18 @@ export function createServerApi(
        * const content = await api.content.getPublicContent(params);
        * ```
        */
-      getPublicContent: (params?: URLSearchParams) =>
-        request<PaginatedListResponse<PublicContentListItem>>(
-          'content',
-          `/api/content/public${params ? `?${params}` : ''}`
-        ),
+      getPublicContent: async (params?: URLSearchParams) => {
+        const list = await request<
+          PaginatedListResponse<
+            PublicContentListItem & { sharePath?: string | null }
+          >
+        >('content', `/api/content/public${params ? `?${params}` : ''}`);
+        const base = serverApiUrl(platform, 'content');
+        return {
+          ...list,
+          items: list.items.map((item) => withShare(item, base, item.title)),
+        };
+      },
 
       /**
        * List an organization's published topic categories for the landing
@@ -1407,16 +1434,19 @@ export function createServerApi(
        * the curator's `sortOrder`; cover keys are already resolved to
        * md-variant CDN URLs server-side (raw R2 keys are never exposed).
        */
-      getPublicCategories: (orgId: string) =>
-        request<
+      getPublicCategories: async (orgId: string) => {
+        const topics = await request<
           Array<{
             id: string;
             name: string;
             slug: string;
             description: string | null;
+            /** Absent from an older content-api, or a CDN copy of its answer. */
+            leadIn?: string | null;
             icon: string | null;
             sortOrder: number;
             coverImageUrl: string | null;
+            sharePath?: string | null;
             /**
              * Published pieces in the topic. Optional because a content-api
              * deployed before the count, or a CDN copy of its response, sends
@@ -1427,7 +1457,10 @@ export function createServerApi(
         >(
           'content',
           `/api/content/public/categories?orgId=${encodeURIComponent(orgId)}`
-        ),
+        );
+        const base = serverApiUrl(platform, 'content');
+        return topics.map((topic) => withShare(topic, base, topic.name));
+      },
 
       /**
        * Get published content platform-wide (discover page).
@@ -1601,6 +1634,14 @@ export function createServerApi(
           }
         ),
 
+      /** Start a piece again: the person's place goes to 0 on every device. */
+      restartPlayback: (contentId: string) =>
+        request<{ restarts: number }>(
+          'access',
+          `/api/access/content/${contentId}/progress/restart`,
+          { method: 'POST' }
+        ),
+
       /**
        * Remove a piece from the person's Continue on every device, until they
        * next play it (Codex-4mxee.3.3). 404 when they have no progress on it.
@@ -1732,13 +1773,22 @@ export function createServerApi(
        * Public course SALES PAGE by org-scoped landing-page slug (null if no
        * published page/course). Fully public — no auth needed (WP-3 shell).
        */
-      coursePage: (organizationId: string, slug: string) =>
-        request<JourneyCoursePage | null>(
+      coursePage: async (organizationId: string, slug: string) => {
+        const found = await request<
+          (JourneyCoursePage & { course: { sharePath?: string | null } }) | null
+        >(
           'access',
           `/api/journeys/pages/by-slug?organizationId=${encodeURIComponent(
             organizationId
           )}&slug=${encodeURIComponent(slug)}`
-        ),
+        );
+        if (!found) return null;
+        const base = serverApiUrl(platform, 'content');
+        return {
+          ...found,
+          course: withShare(found.course, base, found.course.title),
+        };
+      },
 
       /**
        * Public 30s sell-preview clips (intro + reel) for a course (null if the
@@ -1816,18 +1866,31 @@ export function createServerApi(
           }${opts.q ? `&q=${encodeURIComponent(opts.q)}` : ''}`
         ),
 
+      /** The practices of each published portal, by name. Public. */
+      listPortalPracticeNames: (organizationId: string) =>
+        request<PortalPracticeNames[]>(
+          'access',
+          `/api/journeys/published/practice-names?organizationId=${encodeURIComponent(
+            organizationId
+          )}`
+        ),
+
       /**
        * The session user's ENROLLED journeys in this org, with a progress rollup
        * (the library "Your journeys" shelf + continue rail). Auth-scoped — the
        * content-api reads `userId` from the forwarded session; `organizationId`
-       * scopes results to the browsed space.
+       * scopes results to the browsed space. `paths` adds whether each is open
+       * to them now, and the path of those that are.
        */
-      listEnrolledJourneys: (organizationId: string) =>
-        request<EnrolledJourneyCard[]>(
+      listEnrolledJourneys: (
+        organizationId: string,
+        opts: { paths?: boolean } = {}
+      ) =>
+        request<(EnrolledJourneyCard & PortalOnTheShelf)[]>(
           'access',
           `/api/journeys/enrolled?organizationId=${encodeURIComponent(
             organizationId
-          )}`
+          )}${opts.paths ? '&paths=true' : ''}`
         ),
 
       /** Dashboard payload (enrollment + curriculum + progress rollup). */
@@ -1835,6 +1898,14 @@ export function createServerApi(
         request<CourseDashboardData | null>(
           'access',
           `/api/journeys/courses/${courseId}/dashboard`
+        ),
+
+      /** Go into a portal: the first time writes the caller down in it. */
+      enterPortal: (courseId: string) =>
+        request<PortalEntry>(
+          'access',
+          `/api/journeys/courses/${courseId}/entry`,
+          { method: 'POST' }
         ),
 
       /**
@@ -1850,6 +1921,18 @@ export function createServerApi(
           )}`
         ),
 
+      /**
+       * The pieces in this org that the caller's portals open to them (ids),
+       * of those a card would ask money, a membership or a follow for.
+       */
+      listPiecesOpenedByPortals: (organizationId: string) =>
+        request<string[]>(
+          'access',
+          `/api/journeys/user/opened-pieces?organizationId=${encodeURIComponent(
+            organizationId
+          )}`
+        ),
+
       /** In-course player payload (practice + playlist + signed stream URL). */
       inCoursePractice: (courseId: string, contentSlug: string) =>
         request<InCoursePracticeResponse | null>(
@@ -1859,19 +1942,27 @@ export function createServerApi(
           )}`
         ),
 
-      /** Record a practice completion (idempotent — repeat is a no-op). */
+      /** Take a practice's tick back (a repeat is a no-op). */
+      takeBackCompletion: (contentId: string) =>
+        request<null>(
+          'access',
+          `/api/journeys/practices/completions/${contentId}`,
+          { method: 'DELETE' }
+        ),
+
+      /**
+       * Record a practice completion (idempotent — repeat is a no-op).
+       * `completedAt` puts one that was taken back on the day it had.
+       */
       persistCompletion: (input: {
         contentId: string;
         source: CompletionSource;
+        completedAt?: string;
       }) =>
-        request<PracticeCompletionRecord>(
-          'access',
-          `/api/journeys/practices/completions`,
-          {
-            method: 'POST',
-            body: JSON.stringify(input),
-          }
-        ),
+        request<PracticeTick>('access', `/api/journeys/practices/completions`, {
+          method: 'POST',
+          body: JSON.stringify(input),
+        }),
 
       /**
        * Studio journey INSIGHTS (Codex-2pryk Round-D · WP-7): `live` (financial)
@@ -1983,6 +2074,10 @@ export function createServerApi(
             id: string | null;
             name: string;
             gloss: string | null;
+            /** Left out: what the stage has is kept. `null` clears it. */
+            about?: string | null;
+            /** As `about`. */
+            mediaId?: string | null;
             practices: Array<{ contentId: string }>;
           }>;
         }
@@ -2214,6 +2309,35 @@ export function createServerApi(
           failureMessage: 'Cover upload failed',
         }),
 
+      /**
+       * Keep a cover's two drawings, made in the studio from the cover whose
+       * stored key is `coverKey`: 409 when it has changed since.
+       */
+      uploadCoverEngraving: (
+        organizationId: string,
+        pageId: string,
+        drawing: { inks: string; coverKey: string; paper: File; dark: File }
+      ): Promise<{ coverEngraving: CoverEngraving | null }> =>
+        forwardMultipartParts<{ coverEngraving: CoverEngraving | null }>({
+          url: `${serverApiUrl(
+            platform,
+            'access'
+          )}/api/journeys/studio/journeys/${encodeURIComponent(
+            pageId
+          )}/cover/engraving?${new URLSearchParams({
+            organizationId,
+            inks: drawing.inks,
+            coverKey: drawing.coverKey,
+          })}`,
+          parts: (['paper', 'dark'] as const).map((field) => ({
+            fieldName: field,
+            file: drawing[field],
+            fallbackFilename: `${field}.webp`,
+          })),
+          sessionCookie,
+          failureMessage: 'The drawings could not be saved',
+        }),
+
       /** Clear the journey's cover — the card falls back to its typographic form. */
       deleteJourneyCover: (organizationId: string, pageId: string) =>
         request<void>(
@@ -2269,6 +2393,42 @@ export function createServerApi(
           `/api/journeys/studio/journeys/${encodeURIComponent(
             pageId
           )}/hero-image?organizationId=${encodeURIComponent(organizationId)}`,
+          { method: 'DELETE' }
+        ),
+
+      /**
+       * Upload one of a portal's own pictures: the guide's photograph, or a
+       * stage's. `fieldName` is the worker's `files` key (its `pictures`
+       * route); the re-forward goes this way for the hero's reason.
+       */
+      uploadPortalPicture: (
+        organizationId: string,
+        pageId: string,
+        picture: PortalPictureTarget,
+        file: File
+      ): Promise<{ pictureUrl: string }> =>
+        forwardMultipartUpload<{ pictureUrl: string }>({
+          url: `${serverApiUrl(platform, 'access')}${portalPicturePath(
+            organizationId,
+            pageId,
+            picture
+          )}`,
+          fieldName: 'picture',
+          file,
+          fallbackFilename: 'picture',
+          sessionCookie,
+          failureMessage: 'Picture upload failed',
+        }),
+
+      /** Take that picture away; the same answer when there is none. */
+      deletePortalPicture: (
+        organizationId: string,
+        pageId: string,
+        picture: PortalPictureTarget
+      ) =>
+        request<void>(
+          'access',
+          portalPicturePath(organizationId, pageId, picture),
           { method: 'DELETE' }
         ),
 

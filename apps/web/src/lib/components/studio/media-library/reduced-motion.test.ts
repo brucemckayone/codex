@@ -57,8 +57,9 @@ describe('Codex-71rf3: the media surfaces honour prefers-reduced-motion', () => 
     expect(source).toContain(
       "import { prefersReducedMotion } from 'svelte/motion'"
     );
+    // Asked for by the device, or here by "Less movement": either is enough.
     expect(source).toMatch(
-      /prefersReducedMotion\.current\s*\?\s*\{[^}]*duration:\s*0/
+      /prefersReducedMotion\.current\s*\|\|\s*lessMotion\.on\s*\?\s*\{[^}]*duration:\s*0/
     );
     expect(source).toMatch(/transition:fly=\{motion\}/);
   });

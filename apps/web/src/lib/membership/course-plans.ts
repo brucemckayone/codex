@@ -26,8 +26,14 @@ import type { UserCourseSubscription } from '$lib/types';
 import { formatPrice, formatSentenceDate } from '$lib/utils/format';
 import { spelled } from '$lib/you/place';
 import * as m from '$paraglide/messages';
-import { type Interval, type PlanOption, priceWords } from './plan';
+import {
+  type Interval,
+  type PlanOption,
+  priceWords,
+  type SayPrice,
+} from './plan';
 import type { CommandAnswer } from './plan-change.svelte';
+import type { NotDone } from './unconfirmed';
 
 /** What a plan offers to be pressed, by its state. */
 export type PlanActs =
@@ -90,7 +96,8 @@ export function planView(
     JourneyCardView,
     'coverImageUrl' | 'world' | 'stageCount' | 'practiceCount'
   > | null,
-  retryAt: string | null
+  retryAt: string | null,
+  say: SayPrice = formatPrice
 ): PlanView {
   const state = stateOf(plan);
   const status =
@@ -103,7 +110,7 @@ export function planView(
         : plan.waitingBilling?.interval === 'month'
           ? m.membership_pp_to_monthly({
               date: dateOf(plan.waitingBilling.effectiveAt),
-              price: formatPrice(plan.waitingBilling.amountCents),
+              price: say(plan.waitingBilling.amountCents),
             })
           : m.membership_status_renews({ date: dateOf(plan.currentPeriodEnd) });
   return {
@@ -112,7 +119,7 @@ export function planView(
     price:
       plan.amountCents === null
         ? ''
-        : priceWords(plan.amountCents, plan.billingInterval),
+        : priceWords(plan.amountCents, plan.billingInterval, say),
     status,
     opens:
       look && look.stageCount > 0
@@ -187,7 +194,8 @@ export function membershipChangeInput(
 
 /**
  * Stay yearly: call a waiting move to monthly off (nothing is charged). A
- * refusal changes nothing; the page says so and keeps the plan as it was.
+ * refusal changes nothing; the page says so and keeps the plan as it was. What
+ * was not answered may have been called off: `unconfirmed` tells them apart.
  */
 export async function stayYearly(
   plan: Pick<UserCourseSubscription, 'id'>,
@@ -196,13 +204,17 @@ export async function stayYearly(
     courseSubscriptionId: string;
     organizationId: string;
   }) => Promise<CommandAnswer<UserCourseSubscription>>
-): Promise<{ ok: true; plan: UserCourseSubscription } | { ok: false }> {
+): Promise<
+  { ok: true; plan: UserCourseSubscription } | ({ ok: false } & NotDone)
+> {
   try {
     const answer = await keep({
       courseSubscriptionId: plan.id,
       organizationId,
     });
-    return answer.success ? { ok: true, plan: answer.data } : { ok: false };
+    return answer.success === true
+      ? { ok: true, plan: answer.data }
+      : { ok: false, code: answer.code, status: answer.status };
   } catch {
     return { ok: false };
   }

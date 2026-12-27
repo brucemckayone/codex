@@ -152,7 +152,34 @@ describe('validateFiles — declared raster type must match the bytes (Codex-r85
 
     expect(error).toBeInstanceOf(ValidationError);
     expect((error as ValidationError).statusCode).toBe(400);
-    expect((error as Error).message).toContain("declared type 'image/png'");
+    // Words for the person; the field and the type for whoever looks into it.
+    expect((error as Error).message).toBe(
+      'This file is not a picture that can be read. Save it again as PNG, JPEG, WebP or SVG, and choose it once more.'
+    );
+    expect((error as ValidationError).context).toEqual({
+      field: 'logo',
+      declaredType: 'image/png',
+      reason: 'bytes-do-not-match-type',
+    });
+  });
+
+  it('refuses a document in the same words, naming only what the field takes', async () => {
+    const file = new File([new Uint8Array([0x25, 0x50, 0x44, 0x46])], 'a.pdf', {
+      type: 'application/pdf',
+    });
+
+    const error = await validateFiles(logoForm(file), {
+      logo: { required: true, allowedMimeTypes: ['image/webp', 'image/png'] },
+    }).catch((e: unknown) => e);
+
+    expect((error as Error).message).toBe(
+      'This file is not a picture that can be read. Save it again as WebP or PNG, and choose it once more.'
+    );
+    expect((error as ValidationError).context).toEqual({
+      field: 'logo',
+      declaredType: 'application/pdf',
+      reason: 'type-not-allowed',
+    });
   });
 
   it('rejects HTML bytes declared image/jpeg', async () => {

@@ -220,10 +220,11 @@ function toneWriters(source: string): number {
 }
 
 describe('the org layout’s shader gate', () => {
-  it('is the tokens’ claim corrected by what the fullpage shader reports', () => {
-    const gate = /data-hero-shader-active=\{(\w+) \? '' : undefined\}/.exec(
-      code
-    );
+  it('is the tokens’ claim corrected by what the fullpage shader reports, and never made under a look', () => {
+    // A look draws no fullpage shader, so there is nothing to see through to
+    // (what the layout then draws is mounted in layout-look.svelte.test.ts).
+    const gate =
+      /data-hero-shader-active=\{(\w+) && !look \? '' : undefined\}/.exec(code);
     expect(gate).not.toBeNull();
     const name = gate?.[1] ?? '';
     expect(code).toContain(

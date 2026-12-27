@@ -102,7 +102,7 @@ function createStubDb(): StubDb {
     purchases: { findFirst: vi.fn() },
   };
 
-  const tx = { query: mocks, select: emptySelect };
+  const tx = { query: mocks, select: emptySelect, selectDistinct: emptySelect };
 
   // Drizzle transaction signature: `transaction(callback, options?)`. We
   // only care about the callback — the isolationLevel/accessMode options
@@ -123,6 +123,7 @@ function buildService(stub: StubDb) {
     query: stub.mocks,
     transaction: stub.transaction,
     select: emptySelect,
+    selectDistinct: emptySelect,
   } as unknown as ServiceDb;
 
   const signer = {

@@ -39,6 +39,8 @@ function countingApi({ failFollowing = false } = {}) {
         items: [],
         pagination: { page: 1, limit: 1, total: 0, totalPages: 0 },
       })),
+      listPiecesOpenedByPortals: vi.fn(async () => []),
+      listPublishedJourneys: vi.fn(async () => []),
     },
     subscription: {
       getCurrent: vi.fn(async () => null),
@@ -51,6 +53,7 @@ function countingApi({ failFollowing = false } = {}) {
     content: {
       getPublicCategories: vi.fn(async () => []),
       getPublicContent: vi.fn(),
+      browse: vi.fn(),
     },
     account: {
       getPurchaseHistory: vi.fn(async (_params?: URLSearchParams) => ({
@@ -65,6 +68,25 @@ function countingApi({ failFollowing = false } = {}) {
 const locals = () => ({ user: { id: 'u1' } }) as unknown as App.Locals;
 
 describe('memoiseViewerReads', () => {
+  it('asks for one page of the list, and for the portals, once a request, and for another page again', async () => {
+    const { fake, api } = countingApi();
+    const request = locals();
+    const frame = memoiseViewerReads(api, request);
+    const page = memoiseViewerReads(api, request);
+    const ask = (n: number) =>
+      new URLSearchParams({ orgId: ORG, page: `${n}` });
+    await Promise.all([
+      frame.content.getPublicContent(ask(1)),
+      page.content.getPublicContent(ask(1)),
+      page.content.getPublicContent(ask(2)),
+      frame.access.listPublishedJourneys(ORG, { limit: 48 }),
+      page.access.listPublishedJourneys(ORG, { limit: 48 }),
+      page.access.listPublishedJourneys(ORG, { limit: 3 }),
+    ]);
+    expect(fake.content.getPublicContent).toHaveBeenCalledTimes(2);
+    expect(fake.access.listPublishedJourneys).toHaveBeenCalledTimes(2);
+  });
+
   it('sends a read once per request, and every caller shares its answer', async () => {
     const { fake, api } = countingApi();
     const request = locals();
@@ -123,7 +145,7 @@ describe('memoiseViewerReads', () => {
     const m = memoiseViewerReads(api, locals());
     expect(m.org.getBySlug).toBe(fake.org.getBySlug);
     expect(m.account.recordOrgVisit).toBe(fake.account.recordOrgVisit);
-    expect(m.content.getPublicContent).toBe(fake.content.getPublicContent);
+    expect(m.content.browse).toBe(fake.content.browse);
   });
 
   // Codex-4mxee.10.18 step 10: a piece's maker line and the sets read the same
@@ -172,8 +194,11 @@ describe('one request: the frame and a place ask once', () => {
       readViewerInside(place, ORG, { id: 'u1' }),
       frame.tiers.list(ORG),
       readCardAccess(place, ORG),
+      readCardAccess(frame, ORG),
       readViewer(place, ORG),
     ]);
+
+    expect(fake.access.listPiecesOpenedByPortals).toHaveBeenCalledTimes(1);
 
     expect(fake.org.isFollowing).toHaveBeenCalledTimes(1);
     expect(fake.org.getMyMembership).toHaveBeenCalledTimes(1);

@@ -3,7 +3,7 @@
 
   Owner/admin management surface for the org's topic taxonomy (the topics that
   power the landing page's "Browse by topic" rail). List + create + edit
-  (name/description/cover) + reorder + delete.
+  (name/words before it/description/cover) + reorder + delete.
 
   LAYOUT — a two-pane workspace, the same idiom as `studio/brand` and
   `studio/journeys/[id]/curriculum`: the topic list holds the left pane, and a
@@ -29,6 +29,7 @@
   owner|admin gate lives server-side in `+page.server.ts`.
 -->
 <script lang="ts">
+  import { TOPIC_LEAD_IN_MAX_LENGTH } from '@codex/validation/pure';
   import { untrack } from 'svelte';
   import {
     createCategoryForm,
@@ -50,6 +51,7 @@
     PageHeader,
   } from '$lib/components/ui';
   import { PlusIcon, UploadIcon } from '$lib/components/ui/Icon';
+  import { mayChooseLook } from '$lib/look/look';
   import { toast } from '$lib/components/ui/Toast/toast-store';
   import { keepPage, keepValuesOnSave, sayLost } from '$lib/utils/remote-form';
   import { shrinkPhotoInput } from '$lib/utils/shrink-photo';
@@ -57,6 +59,14 @@
   let { data } = $props();
 
   const orgId = $derived(data.orgId);
+
+  /**
+   * A topic's few words before its name ("To mend", before "Grief") are drawn
+   * only by the Drawn look, so only a space that may wear it is asked for them.
+   * Where the box is not shown the form leaves `leadIn` out, and the stored
+   * words are kept.
+   */
+  const asksLeadIn = $derived(mayChooseLook(data.org?.slug));
 
   // Reactive source: the remote query owns refresh-after-mutation; until it
   // resolves on the client we paint the server-load snapshot for instant first
@@ -78,10 +88,12 @@
   // ── Create form state (bind:value; cleared on success) ───────────────
   let createName = $state('');
   let createDescription = $state('');
+  let createLeadIn = $state('');
 
   // ── Edit form state (seeded when a row is selected) ──────────────────
   let editName = $state('');
   let editDescription = $state('');
+  let editLeadIn = $state('');
   /**
    * Preservation shim, not an input: carried in a hidden field so an update
    * round-trips whatever emoji the category already had. The form schema turns a
@@ -185,6 +197,7 @@
         // away in the list beside it.
         createName = '';
         createDescription = '';
+        createLeadIn = '';
       } else {
         toast.error(r.error ?? 'Failed to create category');
       }
@@ -234,6 +247,7 @@
     selectedId = cat.id;
     editName = cat.name;
     editDescription = cat.description ?? '';
+    editLeadIn = cat.leadIn ?? '';
     editIcon = cat.icon ?? '';
     revealInspector();
   }
@@ -411,6 +425,27 @@
                     required
                   />
                 </div>
+                {#if asksLeadIn}
+                  <div class="form-field">
+                    <label class="field-label" for="editLeadIn">
+                      Words before the name
+                      <span class="field-optional">optional</span>
+                    </label>
+                    <input
+                      id="editLeadIn"
+                      name="leadIn"
+                      class="field-input"
+                      bind:value={editLeadIn}
+                      maxlength={TOPIC_LEAD_IN_MAX_LENGTH}
+                      placeholder="e.g. To mend"
+                      aria-describedby="editLeadInHint"
+                    />
+                    <p class="cover-hint" id="editLeadInHint">
+                      “To mend”, for example, before “Grief”. Shown where your
+                      space is Drawn. {editLeadIn.length} of {TOPIC_LEAD_IN_MAX_LENGTH} letters.
+                    </p>
+                  </div>
+                {/if}
                 <div class="form-field">
                   <label class="field-label" for="editDescription">
                     Blurb
@@ -515,6 +550,27 @@
                     required
                   />
                 </div>
+                {#if asksLeadIn}
+                  <div class="form-field">
+                    <label class="field-label" for="createLeadIn">
+                      Words before the name
+                      <span class="field-optional">optional</span>
+                    </label>
+                    <input
+                      id="createLeadIn"
+                      name="leadIn"
+                      class="field-input"
+                      bind:value={createLeadIn}
+                      maxlength={TOPIC_LEAD_IN_MAX_LENGTH}
+                      placeholder="e.g. To mend"
+                      aria-describedby="createLeadInHint"
+                    />
+                    <p class="cover-hint" id="createLeadInHint">
+                      “To mend”, for example, before “Grief”. Shown where your
+                      space is Drawn. {createLeadIn.length} of {TOPIC_LEAD_IN_MAX_LENGTH} letters.
+                    </p>
+                  </div>
+                {/if}
                 <div class="form-field">
                   <label class="field-label" for="createDescription">
                     Blurb

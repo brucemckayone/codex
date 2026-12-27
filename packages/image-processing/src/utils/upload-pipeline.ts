@@ -52,6 +52,7 @@ import type {
   OrphanedFileService,
   RecordOrphanInput,
 } from '../orphaned-file-service';
+import { CALLER_OWNED_STILL_BASE } from '../still-bases';
 
 /** R2 keys for the three base sizes; every still also has `xl` ({@link StillKeys}). */
 export interface VariantKeys {
@@ -92,19 +93,54 @@ export function variantKeyList(keys: StillKeys): string[] {
   return [keys.sm, keys.md, keys.lg, keys.xl];
 }
 
+/**
+ * The JPEG a shared link shows, beside a still's own files. Made when somebody
+ * first asks for it (`sharePicture`), so it may not be there.
+ */
+export function stillShareKey(folder: string): string {
+  return `${folder}/share.jpg`;
+}
+
+/**
+ * Every file a still's folder may hold, for whatever clears it away: its four
+ * sizes, and the JPEG of a shared link. Deleting one that is not there is no
+ * error.
+ */
+export function stillFileList(folder: string): string[] {
+  return [...variantKeyList(stillVariantKeys(folder)), stillShareKey(folder)];
+}
+
+/** 8 hex characters no earlier upload has: what makes a new name new. */
+export function newNonce(): string {
+  return Array.from(crypto.getRandomValues(new Uint8Array(4)), (byte) =>
+    byte.toString(16).padStart(2, '0')
+  ).join('');
+}
+
 /** A new folder for one upload under `base`: `{base}/{w}x{h}-{8 hex}`. */
 export function newStillFolder(
   base: string,
   size: { width: number; height: number }
 ): string {
-  const nonce = Array.from(crypto.getRandomValues(new Uint8Array(4)), (byte) =>
-    byte.toString(16).padStart(2, '0')
-  ).join('');
-  return `${base}/${stillFolderName(size, nonce)}`;
+  return `${base}/${stillFolderName(size, newNonce())}`;
 }
 
 /** A variant's file name at the end of a stored URL. */
 const VARIANT_FILE = /\/(?:sm|md|lg|xl)\.webp$/;
+
+/**
+ * The folder of a stored file: its key, or, given `publicBase`, its URL there.
+ * Null for a URL on another host and for a file that is no size of a still.
+ */
+export function stillFolderOf(
+  address: string | null | undefined,
+  publicBase?: string
+): string | null {
+  if (!address || !VARIANT_FILE.test(address)) return null;
+  const prefix = publicBase === undefined ? '' : `${publicBase}/`;
+  if (!address.startsWith(prefix)) return null;
+  return address.slice(prefix.length).replace(VARIANT_FILE, '');
+}
 
 /**
  * The folder a stored address names, but only if it is one of `base`'s own:
@@ -121,14 +157,9 @@ export function ownedStillFolder(
   base: string,
   publicBase?: string
 ): string | null {
-  if (!address) return null;
-
-  let folder = address;
-  if (publicBase !== undefined) {
-    const prefix = `${publicBase}/`;
-    if (!folder.startsWith(prefix) || !VARIANT_FILE.test(folder)) return null;
-    folder = folder.slice(prefix.length).replace(VARIANT_FILE, '');
-  }
+  const folder =
+    publicBase === undefined ? address : stillFolderOf(address, publicBase);
+  if (!folder) return null;
 
   if (folder === base) return folder;
   if (!folder.startsWith(`${base}/`)) return null;
@@ -338,4 +369,26 @@ export async function recordOrphansOrLog(
       error: messageForLog(recordError),
     });
   }
+}
+
+/**
+ * The files of these stages' pictures, for the sweep: it deletes each once no
+ * stage holds it. A key that is not a folder of that stage's own gives none.
+ */
+export function stagePictureFiles(
+  stages: readonly { id: string; pictureKey: string | null }[]
+): RecordOrphanInput[] {
+  return stages.flatMap(({ id, pictureKey }) => {
+    const folder = ownedStillFolder(
+      pictureKey,
+      CALLER_OWNED_STILL_BASE.stage_picture(id)
+    );
+    if (!folder) return [];
+    return variantKeyList(stillVariantKeys(folder)).map((r2Key) => ({
+      r2Key,
+      imageType: 'stage_picture' as const,
+      entityId: id,
+      entityType: 'course_stage' as const,
+    }));
+  });
 }

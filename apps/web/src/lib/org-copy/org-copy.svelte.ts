@@ -252,6 +252,11 @@ export const orgCopy = {
     return { catalogue, standing, activity };
   },
 
+  /** When the server read the catalogue held (ms since 1970), or 0 with none. Reactive. */
+  readAt(orgId: string): number {
+    return catalogues[orgId]?.at ?? 0;
+  },
+
   /** Whether the browser holds any of this set for the org (a refresh then reads it again). */
   has(orgId: string, set: OrgSetName): boolean {
     return SHELVES[set]()[orgId] !== undefined;
