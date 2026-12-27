@@ -13,10 +13,16 @@
  *             (TIER_CHANGE_PREVIEW_EXPIRED): it is previewed again, and the
  *             confirm says the price moved. Nothing was charged.
  *   Refused → the refusal's own words; nothing changes.
+ *   No answer → it may have been made, and charged: `unconfirmed` reads the
+ *             plan again and says so. No confirm is left to press twice.
  *
- * A late answer to a choice since dropped (Not now, another Choose) is
- * ignored: each ask carries a turn, and only the newest may land.
+ * A late preview of a choice since dropped (Not now, another Choose) is
+ * ignored: each ask carries a turn, and only the newest may land. Once it is
+ * confirmed it cannot be put away until it is answered (`paying`): the money
+ * may be on its way, and the page must show what it bought.
  */
+
+import { wasAnswered } from './unconfirmed';
 
 /** A command's answer, as the subscription remotes return it. */
 export type CommandAnswer<T> =
@@ -40,8 +46,8 @@ export type MoveRefusal =
 export const PREVIEW_EXPIRED = 'TIER_CHANGE_PREVIEW_EXPIRED';
 
 /**
- * A command's answer; a throw (the network) is a refusal like any other. The
- * page compares `success === true`: the web app is not under strictNullChecks,
+ * A command's answer; a throw (the network) is a failure with no code, as one
+ * the server could not read an answer for. The page compares `success === true`: the web app is not under strictNullChecks,
  * where a truthy test on the flag does not narrow the answer.
  */
 async function answerOf<T>(
@@ -74,6 +80,8 @@ export interface PlanChangeDeps<Target, Preview, Result> {
   commit: (target: Target, preview: Preview) => Promise<CommandAnswer<Result>>;
   /** The change was made: the page takes the answer. */
   done: (result: Result, target: Target, preview: Preview) => void;
+  /** Nobody answered, so it may have been made: the page reads again, and says so. */
+  unconfirmed: (target: Target, preview: Preview) => Promise<void>;
 }
 
 export type ChangePhase = 'idle' | 'previewing' | 'ready' | 'paying' | 'failed';
@@ -95,8 +103,14 @@ export class PlanChange<Target extends { id: string }, Preview, Result> {
     this.#deps = deps;
   }
 
+  /** Confirmed, and not answered yet: every other press waits for that. */
+  get paying(): boolean {
+    return this.phase === 'paying';
+  }
+
   /** Choose a plan (again: put it away). */
   async choose(target: Target): Promise<void> {
+    if (this.paying) return;
     if (this.chosen?.id === target.id && this.phase !== 'failed') {
       this.notNow();
       return;
@@ -108,10 +122,14 @@ export class PlanChange<Target extends { id: string }, Preview, Result> {
 
   /** Ask for the preview again (Try again). */
   async retry(): Promise<void> {
-    if (this.chosen) await this.#ask(this.chosen);
+    if (this.chosen && !this.paying) await this.#ask(this.chosen);
   }
 
   notNow(): void {
+    if (!this.paying) this.#clear();
+  }
+
+  #clear(): void {
     this.#turn += 1;
     this.chosen = null;
     this.preview = null;
@@ -125,14 +143,17 @@ export class PlanChange<Target extends { id: string }, Preview, Result> {
     const target = this.chosen;
     const preview = this.preview;
     if (!target || !preview || this.phase !== 'ready') return;
-    const turn = ++this.#turn;
     this.phase = 'paying';
     this.refusal = null;
     const answer = await answerOf(() => this.#deps.commit(target, preview));
-    if (turn !== this.#turn) return;
     if (answer.success === true) {
-      this.notNow();
+      this.#clear();
       this.#deps.done(answer.data, target, preview);
+      return;
+    }
+    if (!wasAnswered(answer)) {
+      await this.#deps.unconfirmed(target, preview);
+      this.#clear();
       return;
     }
     const why = refusalOf(answer);

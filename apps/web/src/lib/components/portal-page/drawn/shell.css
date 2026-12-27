@@ -64,6 +64,11 @@
   box-shadow: none;
 }
 
+/* What the keyboard goes to comes clear of the bars at the top and the foot of the window. */
+.dp.dp :is(a, button, summary, input) {
+  scroll-margin-block: 6rem;
+}
+
 /* Room for a thumb, whatever a page makes of them. */
 .dp.dp :is(a, button, summary) {
   display: inline-flex;

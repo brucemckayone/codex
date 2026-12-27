@@ -1,7 +1,8 @@
 <!--
   @component Every other way in, for somebody who does not want to stay yet:
   free, one at a time, a portal to keep, and back to the price. A way the
-  space does not have, or that was not read, is not there.
+  space does not have is not there. Portals that could not be read are not a
+  space without any: their place says so, and nothing of a price.
 
   A portal has its price here only when it is known that they do not have it.
   Until then, and where what is theirs was not read, the way stands without
@@ -14,16 +15,17 @@
   import { formatPriceSaid } from '$lib/utils/format';
   import { buildJourneyUrl } from '$lib/utils/subdomain';
   import * as m from '$paraglide/messages';
+  import Failed from '../parts/Failed.svelte';
   import Join from '../visit/Join.svelte';
   import { doors } from '../visit/places';
-  import type { PlansRead } from './read';
+  import type { PlansPortals, PlansRead } from './read';
   import { portalsForSale, type Theirs } from './holds';
   import { fromPrice, portalsSold } from './words';
 
   interface Props {
     /** The plan the page is about. */
     tier: SubscriptionTier | null;
-    portals: PlansRead['portals'];
+    portals: PlansPortals;
     theirs: Promise<Theirs>;
     org: PlansRead['org'];
     signedIn: boolean;
@@ -78,7 +80,12 @@
     </div>
     <Awaits value={portals}>
       {#snippet children(all)}
-        {#if portalsSold(all).length > 0}
+        {#if !all}
+          <div data-way="portal">
+            <i class="pn-plant" data-plant="portal" aria-hidden="true"></i>
+            <Failed say={m.drawn_gates_failed()} />
+          </div>
+        {:else if portalsSold(all).length > 0}
           <Awaits value={theirs}>
             {#snippet waiting()}{@render keep(null)}{/snippet}
             {#snippet children(held)}{@render keep(portalsForSale(all, held))}{/snippet}

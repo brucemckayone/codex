@@ -8,15 +8,22 @@
  * (The kind view's reads, tested here before part 10.9 as `loadKindView`,
  * are now the catalogue's.)
  */
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { logger } from '$lib/observability';
+import { _resetOrgCopyForTest, orgCopy } from '$lib/org-copy/org-copy.svelte';
 import { KIND_READ_CAP } from './kind-view';
 import { orgVersionKeys, readCatalogue, readOrgSets } from './org-sets';
 
 vi.mock('$lib/observability', () => ({
   logger: { warn: vi.fn(), error: vi.fn(), info: vi.fn() },
 }));
+// The browser's copy takes what is read here, as it does over the wire.
+vi.mock('$app/environment', () => ({ browser: true, dev: false }));
+vi.mock('$lib/remote/org-sets.remote', () => ({ readOrgSetsNow: vi.fn() }));
 
 const ORG = { id: '11111111-1111-4111-8111-111111111111', slug: 'org' };
+/** The one space that may wear a look (`mayChooseLook`). */
+const MAY = { ...ORG, slug: 'of-blood-and-bones' };
 
 function row(i: number, contentType = 'video') {
   return {
@@ -307,29 +314,78 @@ describe('the catalogue sends what the places draw, once', () => {
       lettered: false,
       categorySlugs: ['ritual'],
     };
-    const stageNames = ['One', 'Two', 'Three'];
     api.access.listPublishedJourneys.mockResolvedValue([
       // Whatever a worker adds next is not drawn here, nor its stages' names.
-      { ...card, stageNames, addedLater: 1 },
+      { ...card, stageNames: ['One', 'Two', 'Three'], addedLater: 1 },
     ] as never);
     const { portals } = await readCatalogue(api as never, ORG);
     expect(portals).toEqual({ ok: true, value: [card] });
+  });
+});
 
-    // Except by a look whose card names them; not known is not sent.
-    const asked = (namesStages: () => Promise<boolean>) =>
-      readCatalogue(api as never, ORG, { namesStages });
-    expect((await asked(async () => true)).portals).toEqual({
+// A look names a portal's stages on its card, and finds by them. Whether this
+// space has it is a read of its own on a refresh, and can fail.
+describe('a portal’s stages by name, where the look draws them', () => {
+  const card = { pageId: 'p1', courseId: 'c1', title: 'Deep' };
+  const named = { ...card, stageNames: ['One', 'Two', 'Three'] };
+  const yes = async () => true;
+  const no = async () => false;
+  const down = vi.fn(async (): Promise<boolean> => {
+    throw new Error('worker down');
+  });
+  function names(org: typeof ORG, namesStages?: () => Promise<boolean>) {
+    const api = fakeApi({});
+    api.access.listPublishedJourneys.mockResolvedValue([named] as never);
+    return readOrgSets(api as never, org, ['catalogue'], { namesStages });
+  }
+  const without = { ok: true, value: [card] };
+  beforeEach(() => {
+    vi.clearAllMocks();
+    _resetOrgCopyForTest();
+  });
+
+  it('are sent with the look on, and not with it off', async () => {
+    expect((await names(MAY, yes)).catalogue?.portals).toEqual({
       ok: true,
-      value: [{ ...card, stageNames }],
+      value: [named],
     });
-    for (const no of [
-      async () => false,
-      async () => {
-        throw new Error('worker down');
-      },
-    ]) {
-      expect((await asked(no)).portals).toEqual({ ok: true, value: [card] });
+    expect((await names(MAY, no)).catalogue?.portals).toEqual(without);
+    expect((await names(MAY)).catalogue?.portals).toEqual(without);
+    expect(logger.warn).not.toHaveBeenCalled();
+  });
+
+  it('not known, the portals are not read: said in the log, and nothing else is lost', async () => {
+    const { catalogue } = await names(MAY, down);
+    expect(catalogue?.portals).toEqual({ ok: false });
+    expect(logger.warn).toHaveBeenCalledExactlyOnceWith(
+      'Org sets: whether the look names a portal’s stages was not read',
+      expect.objectContaining({ orgId: MAY.id, error: 'worker down' })
+    );
+    // The counts name nothing, and every other part answers for itself.
+    expect(catalogue?.portalCounts).toEqual({ ok: true, value: {} });
+    for (const part of ['topics', 'people', 'plans'] as const) {
+      expect(catalogue?.[part]?.ok).toBe(true);
     }
+  });
+
+  it('a good copy in the browser keeps its names, and the next good read is taken', async () => {
+    const held = () => orgCopy.sets(MAY.id)?.catalogue?.portals;
+    const taken = async (at: number, read: () => Promise<boolean>) =>
+      orgCopy.take({ ...(await names(MAY, read)), at });
+    await taken(1, yes);
+    await taken(2, down);
+    expect(held()).toEqual({ ok: true, value: [named] });
+    await taken(3, no);
+    expect(held()).toEqual(without);
+  });
+
+  it('no other space is asked, waits for it or loses its portals with it', async () => {
+    const never = vi.fn(() => new Promise<boolean>(() => {}));
+    expect((await names(ORG, down)).catalogue?.portals).toEqual(without);
+    expect((await names(ORG, never)).catalogue?.portals).toEqual(without);
+    expect(down).not.toHaveBeenCalled();
+    expect(never).not.toHaveBeenCalled();
+    expect(logger.warn).not.toHaveBeenCalled();
   });
 });
 
