@@ -12,16 +12,17 @@ export interface WhenOf {
   sheet: Sheet;
   parts: readonly Part[];
   boxes: Boxes;
-  /** How far the return stands still while it gets light, and how tall that part is with it. */
+  /** How far the return stands still while it gets light. */
   hold: number;
-  turn: number;
+  /** Where the line sets out for the button (`SceneOf`). */
+  ends: number;
 }
 
 /** How far below the middle of a block its line has come to rest, in screens: the block is whole by then. */
 const KEEP = 0.27;
 
 export function timesOf(of: WhenOf): Times {
-  const { sheet, parts, boxes, hold, turn } = of;
+  const { sheet, parts, boxes, hold, ends } = of;
   const { H, phone } = sheet;
   const { U } = scaled(sheet);
   const { before, whole, low, guide, price, go } = boxes;
@@ -92,9 +93,9 @@ export function timesOf(of: WhenOf): Times {
     M.dawn = hold
       ? [back.y + H * 0.82, back.y + H + hold * 0.97]
       : [back.y, back.y + 1];
-  if (price && last) {
+  if (price) {
     const end = go ?? { t: price.b - U(100), b: price.b - U(60) };
-    M.tail = [back ? back.y + turn : last.y + last.h - H * 0.1, end.t - U(40)];
+    M.tail = [back ? ends : ends - H * 0.1, end.t - U(40)];
     M.press = [end.t - U(40), end.b + H * 0.14];
   }
   return M;
