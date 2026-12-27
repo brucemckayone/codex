@@ -18,8 +18,8 @@ import type { JourneyCardView } from '$lib/page-builder';
 import { portalRows } from '$lib/piece/piece-page';
 import { portalStateOf, takeCounts } from '$lib/portals/page';
 import { type SearchHit, tagOf, whoOfHit } from '$lib/search/screen';
+import type { ForYouPick } from './org';
 import { HOLDS_NOTHING, pickWords, portalCardWords } from './takes';
-import type { ForYouPick } from './types';
 
 const row = (over: Partial<JourneyCardView> = {}) =>
   ({
