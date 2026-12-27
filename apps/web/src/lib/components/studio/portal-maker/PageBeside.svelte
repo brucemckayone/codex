@@ -22,6 +22,7 @@
 -->
 <script lang="ts">
   import { onMount, type Snippet } from 'svelte';
+  import { MediaQuery } from 'svelte/reactivity';
   import { DesktopIcon, SmartphoneIcon } from '$lib/components/ui/Icon';
   import {
     type PageLine,
@@ -62,6 +63,10 @@
   /** As long as a slow line may take. Then it is said, and can be tried again. */
   const PATIENCE_MS = 12_000;
 
+  /** On a phone it is the page at that phone's own width: no other to choose. */
+  const phone = new MediaQuery('(max-width: 47.9375rem)');
+  const own = $derived(whole || phone.current);
+
   // svelte-ignore state_referenced_locally
   let size = $state<Size>(start);
   let frame: HTMLIFrameElement | undefined = $state();
@@ -82,7 +87,7 @@
   }
 
   const fit = $derived.by(() => {
-    if (whole && room.w < 700) return { w: room.w, h: room.h, k: 1 };
+    if (own && room.w < 700) return { w: room.w, h: room.h, k: 1 };
     const w =
       size === 'phone' ? PHONE : Math.max(DESKTOP.least, Math.min(DESKTOP.most, room.w));
     const k = Math.min(1, room.w / w || 1);
@@ -137,7 +142,7 @@
 </script>
 
 <section class="beside" class:whole aria-label={m.portal_maker_beside()}>
-  {#if !whole}
+  {#if !own}
     <div class="beside__sizes" role="group" aria-label={m.portal_maker_beside_as()}>
       <button type="button" aria-pressed={size === 'phone'} onclick={() => (size = 'phone')}>
         <SmartphoneIcon size={16} />{m.portal_maker_beside_phone()}
@@ -246,6 +251,17 @@
   .whole iframe {
     border-radius: 0;
     box-shadow: none;
+  }
+
+  @media (--below-md) {
+    .beside {
+      grid-template-rows: minmax(0, 1fr);
+    }
+
+    iframe {
+      border-radius: 0;
+      box-shadow: none;
+    }
   }
 
   iframe[data-wait] {

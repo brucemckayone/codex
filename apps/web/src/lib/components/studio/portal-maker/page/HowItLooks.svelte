@@ -13,13 +13,14 @@
 -->
 <script lang="ts">
   import type { PortalDoc } from '@codex/shared-types';
-  import type { PortalPageCard } from '@codex/validation/pure';
+  import type { PortalPageCard, PortalPageField } from '@codex/validation/pure';
   import { tick } from 'svelte';
-  import { answer, cardOf, leftOutBy, misfitOf, offeredWith } from '$lib/portal-maker/page-cards';
+  import { answer, cardOf, leftOutBy, leftOutByAll, misfitOf, offeredWith } from '$lib/portal-maker/page-cards';
   import { looksOf } from '$lib/portal-maker/page-list';
-  import { leftOutWords, misfitWords, wordsOf } from '$lib/portal-maker/page-words';
+  import { leftOutWords, misfitWords, noneShowsWords, wordsOf } from '$lib/portal-maker/page-words';
   import * as m from '$paraglide/messages';
   import PageQuestion from './PageQuestion.svelte';
+  import PictureChoice from './PictureChoice.svelte';
 
   interface Props {
     doc: PortalDoc;
@@ -46,8 +47,13 @@
 
   let choosing = $state(false);
   let root: HTMLElement | undefined = $state();
-  const notes = (of: PortalPageCard) =>
-    [leftOutWords(leftOutBy(of, doc)), misfitWords(misfitOf(of, doc))].filter(Boolean);
+  /** Said once over them all: under each it would tell nobody them apart. */
+  const nowhere = $derived(leftOutByAll(offered, doc));
+  const notes = (of: PortalPageCard, but: readonly PortalPageField[] = []) =>
+    [
+      leftOutWords(leftOutBy(of, doc).filter((field) => !but.includes(field))),
+      misfitWords(misfitOf(of, doc)),
+    ].filter(Boolean);
 
   async function choose(on: boolean): Promise<void> {
     choosing = on;
@@ -67,24 +73,23 @@
     {#if many}
       <p>{m.portal_maker_page_look_help()}</p>
       {#if choosing}
+        {#if nowhere.length}<p>{noneShowsWords(nowhere)}</p>{/if}
         <div class="look__all" role="radiogroup" aria-labelledby={id}>
           {#each offered as one (one.id)}
-            <label>
-              <input
-                type="radio"
-                name="{id}-page"
-                value={one.id}
-                checked={one.id === card.id}
-                onchange={() =>
-                  edit((d) => {
-                    d.page = one.id;
-                  })}
-              />
-              <img src={stillOf(one.id)} width="480" height="300" alt="" loading="lazy" />
+            <PictureChoice
+              name="{id}-page"
+              value={one.id}
+              checked={one.id === card.id}
+              picture={{ src: stillOf(one.id), width: 480, height: 300 }}
+              onchoose={() =>
+                edit((d) => {
+                  d.page = one.id;
+                })}
+            >
               <b>{wordsOf(one).name()}</b>
               <span>{wordsOf(one).line()}</span>
-              {#each notes(one) as note (note)}<span>{note}</span>{/each}
-            </label>
+              {#each notes(one, nowhere) as note (note)}<span>{note}</span>{/each}
+            </PictureChoice>
           {/each}
         </div>
         <button type="button" onclick={() => void choose(false)}>
@@ -110,6 +115,7 @@
         </div>
       {/if}
     {/if}
+    {#if asks.length}<div class="look__asks">
     {#each asks as question (`${card.id}.${question.key}`)}
       <PageQuestion
         {card}
@@ -122,6 +128,7 @@
           )}
       />
     {/each}
+    </div>{/if}
   </section>
 {/if}
 
@@ -176,34 +183,16 @@
     gap: var(--space-1);
   }
 
+  .look__asks {
+    display: grid;
+    gap: var(--space-4);
+    padding-top: var(--space-4);
+  }
+
   .look__all {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(13rem, 1fr));
     gap: var(--space-5) var(--space-4);
-  }
-
-  .look__all label {
-    position: relative;
-    display: grid;
-    align-content: start;
-    gap: var(--space-1);
-    cursor: pointer;
-  }
-
-  /* The picture is what is pressed, and what says which is chosen. */
-  .look__all input {
-    position: absolute;
-    opacity: 0;
-  }
-
-  .look__all input:checked + img {
-    outline: var(--border-width-thick) solid var(--color-interactive);
-    outline-offset: var(--space-1);
-  }
-
-  .look__all input:focus-visible + img {
-    outline: var(--border-width-thick) solid var(--color-focus);
-    outline-offset: var(--space-1);
   }
 
   .look__all span {
@@ -230,7 +219,7 @@
 
   @media (--below-md) {
     .look__now {
-      grid-template-columns: minmax(0, 1fr);
+      grid-template-columns: 8rem minmax(0, 1fr);
     }
 
     .look__all {

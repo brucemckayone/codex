@@ -108,6 +108,19 @@ describe('the page', () => {
     expect(document.querySelector('[role="group"]')).toBeNull();
   });
 
+  it('is as wide as the phone it is opened on, with no other size to choose', () => {
+    vi.stubGlobal('matchMedia', (query: string) => ({
+      matches: query.includes('max-width'),
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    }));
+    room = { w: 430, h: 700 };
+    show();
+    expect(frame()?.style.width).toBe('430px');
+    expect(document.querySelector('[role="group"]')).toBeNull();
+    vi.unstubAllGlobals();
+  });
+
   it('passes on what is pressed and written there', () => {
     const on = show();
     says({ say: 'pressed', part: 'price' });

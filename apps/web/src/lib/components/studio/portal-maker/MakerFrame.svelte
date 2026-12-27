@@ -554,6 +554,17 @@
     height: 100%;
   }
 
+  /* The page itself, as wide as the phone, and close under what is written. */
+  @media (--below-md) {
+    .maker[data-step='page'] .maker__work {
+      padding-bottom: 0;
+    }
+
+    .maker__beside {
+      margin-inline: calc(-1 * var(--space-3));
+    }
+  }
+
   .maker :is(a, button):focus-visible {
     outline: var(--border-width-thick) solid var(--color-focus);
     outline-offset: var(--space-0-5);

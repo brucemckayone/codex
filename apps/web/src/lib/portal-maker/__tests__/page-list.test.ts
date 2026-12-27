@@ -9,6 +9,7 @@ import {
   answerOf,
   cardOf,
   leftOutBy,
+  leftOutByAll,
   misfitOf,
   offeredWith,
   questionOf,
@@ -83,6 +84,9 @@ describe('what a page leaves out', () => {
     expect(leftOutBy(today, doc({ needs: '  ' }))).toEqual([]);
     expect(leftOutBy(today, full)).toEqual(['needs', 'guidePicture']);
     expect(leftOutBy(through, full)).toEqual(['needs']);
+    expect(leftOutByAll([today, through], full)).toEqual(['needs']);
+    expect(leftOutByAll([today], full)).toEqual(['needs', 'guidePicture']);
+    expect(leftOutByAll([today, through], doc())).toEqual([]);
   });
 
   it('grows with the stages where a page has room for so many', () => {

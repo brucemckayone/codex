@@ -70,7 +70,15 @@ const ASKS: {
   >;
 } = {
   through: {
-    world: { label: m.portal_maker_page_ask_world, options: WORLDS },
+    world: {
+      label: m.portal_maker_page_ask_inside,
+      options: {
+        water: m.portal_maker_page_inside_water,
+        mist: m.portal_maker_page_inside_mist,
+        depths: m.portal_maker_page_inside_depths,
+        night: m.portal_maker_page_inside_night,
+      },
+    },
   },
   [TODAY_PAGE]: {
     over: {
@@ -148,6 +156,10 @@ const said = (fields: readonly PortalPageField[]): string =>
 /** What this page leaves out of what is filled in; '' when it is nothing. */
 export const leftOutWords = (fields: readonly PortalPageField[]): string =>
   fields.length ? m.portal_maker_page_leaves_out({ what: said(fields) }) : '';
+
+/** Of all the pages there are to choose between. */
+export const noneShowsWords = (fields: readonly PortalPageField[]): string =>
+  m.portal_maker_page_none_shows({ what: said(fields) });
 
 /** The same of the stages' own words and pictures, on the path. */
 export function unshownOnPath(fields: readonly PortalPageField[]): string {

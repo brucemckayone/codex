@@ -12,13 +12,14 @@
 <script lang="ts">
   import type { PortalChoice, PortalDoc } from '@codex/shared-types';
   import type { PortalPageCard, PortalPageQuestion } from '@codex/validation/pure';
-  import { Switch } from '$lib/components/ui';
   import MediaPickerDialog from '$lib/components/studio/media-library/MediaPickerDialog.svelte';
   import { LIMIT } from '$lib/portal-maker/limits';
   import { answerOf } from '$lib/portal-maker/page-cards';
   import { askOf } from '$lib/portal-maker/page-words';
   import * as m from '$paraglide/messages';
+  import RoomySwitch from '../RoomySwitch.svelte';
   import WordBox from '../WordBox.svelte';
+  import PictureChoice from './PictureChoice.svelte';
   import WordRows from './WordRows.svelte';
 
   interface Props {
@@ -32,6 +33,13 @@
   const id = $props.id();
   const words = $derived(askOf(card, question.key));
   const label = $derived(words.label());
+  /** What each option looks like, where the page has pictures of them. */
+  const STILLS = import.meta.glob<string>('./stills/*.webp', {
+    eager: true,
+    query: '?url',
+    import: 'default',
+  });
+  const stillOf = (option: string) => STILLS[`./stills/${card.id}-${option}.webp`];
   /** More than a line or two is said in lines of its own. */
   const LONG = 200;
 </script>
@@ -40,27 +48,41 @@
   {@const now = answerOf(doc, card, question)}
   <!-- What it starts as is one of them, though some lists leave it out. -->
   {@const options = [...new Set([question.start, ...question.options])]}
+  {@const pictured = options.every(stillOf)}
   <fieldset>
     <legend>{label}</legend>
-    <div class="ask__options">
+    <div class={pictured ? 'ask__pictures' : 'ask__options'}>
       {#each options as option (option)}
-        <label>
-          <input
-            type="radio"
+        {@const said = words.options?.[option]?.() ?? option}
+        {#if pictured}
+          <PictureChoice
             name={id}
             value={option}
             checked={option === now}
-            onchange={() => onanswer(option)}
-          />
-          {words.options?.[option]?.() ?? option}
-        </label>
+            picture={{ src: stillOf(option), width: 320, height: 320 }}
+            onchoose={() => onanswer(option)}
+          >
+            {said}
+          </PictureChoice>
+        {:else}
+          <label>
+            <input
+              type="radio"
+              name={id}
+              value={option}
+              checked={option === now}
+              onchange={() => onanswer(option)}
+            />
+            {said}
+          </label>
+        {/if}
       {/each}
     </div>
   </fieldset>
 {:else if question.kind === 'switch'}
   <div class="ask__switch">
     <span {id}>{label}</span>
-    <Switch
+    <RoomySwitch
       checked={answerOf(doc, card, question)}
       aria-labelledby={id}
       onCheckedChange={(on) => onanswer(on)}
@@ -131,6 +153,14 @@
     color: var(--color-text);
   }
 
+  .ask__pictures {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 11rem));
+    gap: var(--space-4);
+    padding-top: var(--space-2);
+    font-size: var(--text-sm);
+  }
+
   .ask__options {
     display: flex;
     flex-wrap: wrap;
@@ -165,5 +195,11 @@
     gap: var(--space-4);
     min-height: var(--space-11);
     color: var(--color-text);
+  }
+
+  @media (--below-md) {
+    .ask__pictures {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
   }
 </style>

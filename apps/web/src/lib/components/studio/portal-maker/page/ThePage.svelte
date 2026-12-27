@@ -15,13 +15,13 @@
 <script lang="ts">
   import { tick } from 'svelte';
   import { MediaQuery } from 'svelte/reactivity';
-  import { Switch } from '$lib/components/ui';
   import type { Maker } from '$lib/portal-maker/maker.svelte';
   import { answerOf, cardOf, leftOutBy, offeredWith } from '$lib/portal-maker/page-cards';
   import { letOn, looksOf, type PagePlace, placeAt, placesOf } from '$lib/portal-maker/page-list';
   import type { PagePart } from '$lib/portal-maker/page-talk';
   import { askOf, wordsOf } from '$lib/portal-maker/page-words';
   import * as m from '$paraglide/messages';
+  import RoomySwitch from '../RoomySwitch.svelte';
   import PartWords from './PartWords.svelte';
 
   interface Props {
@@ -83,7 +83,7 @@
 
 {#snippet toggle(place: PagePlace)}
   {#if place.on !== null}
-    <Switch
+    <RoomySwitch
       checked={place.on}
       aria-label={m.portal_maker_page_show({ part: place.name })}
       onCheckedChange={(on) => turn(place, on)}
@@ -104,7 +104,10 @@
 {/snippet}
 
 <div class="page" bind:this={root}>
-  <p class="page__intro">{m.portal_maker_page_intro()}</p>
+  <p class="page__intro">
+    {m.portal_maker_page_intro()}
+    {#if beside.current}{m.portal_maker_page_intro_more()}{/if}
+  </p>
 
   <ol class="page__parts" aria-label={m.portal_maker_page_parts()}>
     {#each places as place (place.id)}
@@ -137,8 +140,9 @@
   {/if}
 
   {#if kept.length}
-    <section aria-labelledby="{id}-kept">
-      <h2 id="{id}-kept">{m.portal_maker_page_kept()}</h2>
+    <!-- Folded on a phone, where the page itself comes next. -->
+    <details open={beside.current}>
+      <summary>{m.portal_maker_page_kept()}</summary>
       <p>{m.portal_maker_page_kept_help()}</p>
       <PartWords
         {maker}
@@ -146,7 +150,7 @@
         place={{ id: 'kept', fields: kept, asks: [], step: null, on: null }}
         ongo={() => {}}
       />
-    </section>
+    </details>
   {/if}
 </div>
 
@@ -159,12 +163,6 @@
   p {
     margin: 0;
     color: var(--color-text-secondary);
-  }
-
-  .page h2 {
-    margin: 0;
-    font-size: var(--text-base);
-    color: var(--color-text);
   }
 
   .page__parts {
@@ -264,18 +262,32 @@
     cursor: pointer;
   }
 
-  section {
-    display: grid;
-    gap: var(--space-2);
-    padding-top: var(--space-4);
+  summary {
+    min-height: var(--space-11);
+    align-content: center;
+    font-weight: var(--font-medium);
+    color: var(--color-text);
+    cursor: pointer;
   }
 
-  button:focus-visible {
+  details p {
+    margin-bottom: var(--space-3);
+  }
+
+  .page__intro {
+    font-size: var(--text-sm);
+  }
+
+  :is(button, summary):focus-visible {
     outline: var(--border-width-thick) solid var(--color-focus);
     outline-offset: calc(-1 * var(--space-0-5));
   }
 
   @media (--breakpoint-lg) {
+    .page__intro {
+      font-size: inherit;
+    }
+
     .page__parts {
       display: block;
       overflow: visible;

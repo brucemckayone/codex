@@ -311,6 +311,7 @@ describe('the words', () => {
 
   it('this page has no place for are kept, and can still be written', async () => {
     const { doc } = show({ needs: 'A candle' });
+    expect(document.querySelector('details')?.open).toBe(true);
     expect(said()).toContain('Not shown on this page');
     type(box('What to have ready'), 'A quiet room');
     expect(doc().needs).toBe('A quiet room');
@@ -372,7 +373,7 @@ describe('today’s page', () => {
       },
       OTHER
     );
-    expect(document.querySelector('section')?.textContent).toContain(
+    expect(document.querySelector('details')?.textContent).toContain(
       'Their photograph'
     );
   });
@@ -388,6 +389,15 @@ describe('on a phone', () => {
     expect(labels()[0]).toBe('Their name');
     await press(switchOf('Who leads it'));
     expect(doc().off).toEqual(['guide']);
+  });
+
+  it('what is kept for another page is folded, so the page comes next', () => {
+    wide = false;
+    show({ needs: 'A candle' });
+    const kept = document.querySelector('details');
+    expect(text(kept?.querySelector('summary'))).toBe('Not shown on this page');
+    expect(kept?.open).toBe(false);
+    expect(said()).not.toContain('Stages, lengths and prices');
   });
 });
 
@@ -446,7 +456,12 @@ describe('how the page looks', () => {
       .querySelector('input[value=light]')
       ?.closest('label');
     expect(text(light)).not.toContain('suits');
-    expect(text(light)).toContain('Doesn’t show what to have ready.');
+    // What none of them shows is said once, and tells no page apart.
+    expect(text(light)).not.toContain('Doesn’t show');
+    expect(said().split('what to have ready')).toHaveLength(2);
+    expect(said()).toContain(
+      'None of them shows what to have ready yet. You keep it all.'
+    );
   });
 
   it('asks what only that page asks', async () => {
@@ -455,7 +470,14 @@ describe('how the page looks', () => {
       [...document.querySelectorAll<HTMLInputElement>('fieldset input')].map(
         (i) => `${text(i.closest('label'))}${i.checked ? ' *' : ''}`
       );
-    expect(worlds()).toEqual(['Water *', 'Mist', 'Depths', 'Night']);
+    expect(worlds()).toEqual([
+      'Water on the floor *',
+      'Mist along the floor',
+      'Each room a step lower',
+      'Night, with a growing moon',
+    ]);
+    const pictures = [...document.querySelectorAll('fieldset img')];
+    expect(new Set(pictures.map((i) => i.getAttribute('src'))).size).toBe(4);
     await press(
       document.querySelector<HTMLElement>('fieldset input[value=night]')
     );
@@ -480,6 +502,7 @@ describe('how the page looks', () => {
     expect(said()).toContain(
       'What light is behind it? None Mist Depths Water Night'
     );
+    expect(document.querySelector('fieldset img')).toBeNull();
     expect(said()).toContain('My picture has its own lettering');
   });
 });

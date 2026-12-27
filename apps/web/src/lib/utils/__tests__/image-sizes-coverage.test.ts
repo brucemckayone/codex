@@ -92,8 +92,20 @@ const SIZED_AT_DECLARATION: Record<
   },
   // The same stills, where the portal maker offers the pages.
   'lib/components/studio/portal-maker/page/HowItLooks.svelte': {
-    'stillOf(one.id)': [/const STILLS = import\.meta\.glob<string>\(/],
     'stillOf(card.id)': [/const STILLS = import\.meta\.glob<string>\(/],
+  },
+  // One of a few to choose between: those stills, and small ones of its own.
+  'lib/components/studio/portal-maker/page/PictureChoice.svelte': {
+    'picture.src': [
+      {
+        in: 'lib/components/studio/portal-maker/page/HowItLooks.svelte',
+        is: /const STILLS = import\.meta\.glob<string>\(/,
+      },
+      {
+        in: 'lib/components/studio/portal-maker/page/PageQuestion.svelte',
+        is: /const STILLS = import\.meta\.glob<string>\(/,
+      },
+    ],
   },
   // You's face (Codex-4mxee.10.7), in today's look and in the drawn one: the
   // saved picture is sized where it is declared, in the module both share;

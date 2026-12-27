@@ -11,7 +11,7 @@
 -->
 <script lang="ts">
   import type { Snippet } from 'svelte';
-  import { Switch } from '$lib/components/ui';
+  import RoomySwitch from '../RoomySwitch.svelte';
 
   interface Props {
     title: string;
@@ -31,7 +31,7 @@
       <p>{sub}</p>
     </div>
     {#if onswitch}
-      <Switch checked={on} aria-labelledby={id} onCheckedChange={onswitch} />
+      <RoomySwitch checked={on} aria-labelledby={id} onCheckedChange={onswitch} />
     {/if}
   </div>
   {#if on || !onswitch}
@@ -52,13 +52,6 @@
     align-items: flex-start;
     justify-content: space-between;
     gap: var(--space-5);
-  }
-
-  /* A finger needs more room than the switch takes up. */
-  .way__head :global(.switch)::after {
-    position: absolute;
-    inset: calc(-1 * var(--space-3));
-    content: '';
   }
 
   /* With its class: the brand has a rule for headings as strong as `h2` alone. */
