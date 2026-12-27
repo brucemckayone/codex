@@ -122,6 +122,8 @@ export interface EditorCurriculum {
    * claimed.
    */
   joinable?: boolean;
+  /** As {@link JourneyPageRecord.inMaker}. */
+  inMaker?: true;
   stages: EditorStageView[];
 }
 
@@ -221,6 +223,11 @@ export interface JourneyPageRecord extends PageBuilderState {
    * never part of the editable {@link PageBuilderState}.
    */
   revision?: string;
+  /**
+   * It was published from the portal maker, and is changed there from then on:
+   * today's builder is refused, so it is never shown for this one.
+   */
+  inMaker?: true;
 }
 
 /** Progress rollup = `practice_completions ⋈ stage_practices`, scoped to the enrollment (§11). */

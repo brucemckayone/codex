@@ -1160,6 +1160,13 @@ describe('another device on the same page', () => {
     expect(remotes.saveJourneyPage).toHaveBeenCalledTimes(1);
   });
 
+  it('opens nothing of a portal that is changed in the maker, and keeps nothing of it here', () => {
+    const session = start(record({ inMaker: true }));
+    expect(session.load).toBe('maker');
+    expect(pageBuilder.isOpen).toBe(false);
+    expect(sessionStorage.getItem(STORAGE_KEY)).toBeNull();
+  });
+
   it('stays editable when a save meets a slug in use (409), which editing fixes', async () => {
     vi.useFakeTimers();
     remotes.saveJourneyPage.mockRejectedValueOnce(

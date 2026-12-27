@@ -66,7 +66,8 @@ import { queryErrorMessage } from '$lib/remote/query-result';
 import * as m from '$paraglide/messages';
 import { panelSlotsNamed } from '../page-media-slots';
 
-export type SessionLoad = 'loading' | 'error' | 'missing' | 'ready';
+/** `maker`: it is changed in the portal maker, and nothing is opened here. */
+export type SessionLoad = 'loading' | 'error' | 'missing' | 'maker' | 'ready';
 export type SessionBusy = 'publishing' | 'unpublishing' | null;
 
 export interface PublishResult {
@@ -264,6 +265,7 @@ export function createBuilderSession(options: {
     !!draftQuery && !draftQuery.loading && draftQuery.current === null
   );
   const load = $derived.by<SessionLoad>(() => {
+    if (record?.inMaker) return 'maker';
     if (pageBuilder.isOpen && pageBuilder.pageId === pageId) return 'ready';
     if (draftError) return 'error';
     if (draftMissing) return 'missing';
@@ -344,7 +346,7 @@ export function createBuilderSession(options: {
     const id = pageId;
     const loaded = record;
     if (!id || !loaded || loaded.id !== id || pageBuilder.pageId === id) return;
-    untrack(() => openStores(id, loaded));
+    if (!loaded.inMaker) untrack(() => openStores(id, loaded));
   });
 
   function openStores(id: string, loaded: JourneyPageRecord): void {
