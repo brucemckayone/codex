@@ -257,7 +257,7 @@ export async function isStillFolderReferenced(
     )
     .limit(1);
   if (references.length > 0) return true;
-  return isKeptByDraft(db, imageType, folder);
+  return isKeptByPortal(db, imageType, folder);
 }
 
 /** The pictures a portal's draft can name. An avatar is never looked for in one. */
@@ -270,17 +270,32 @@ const MAKER_STILLS: ReadonlySet<OrphanedImageType> = new Set([
 ]);
 
 /**
- * Whether a portal somebody is writing names this picture. A draft holds each
- * by its stored key, so it is looked for as text: also in answers of a page
- * that is not in use now, which are kept for when it is.
+ * Whether any portal names this picture, whoever's folder it sits in: one that
+ * somebody is writing, or a live one. A copy goes on naming the pictures of the
+ * portal it was made from, so that one's own row isn't all there is to ask.
+ *
+ * A draft holds each by its stored key, so it is looked for as text: also in
+ * answers of a page that is not in use now, which are kept for when it is.
  */
-export async function isKeptByDraft(
+export async function isKeptByPortal(
   db: DatabaseClient,
   imageType: OrphanedImageType,
   key: string
 ): Promise<boolean> {
   if (!MAKER_STILLS.has(imageType)) return false;
-  const { courses, portalDrafts } = schema;
+  const { courses, courseStages, portalDrafts } = schema;
+  // By the whole key, as a portal published from the maker holds it.
+  const live = await db
+    .select({ id: courses.id })
+    .from(courses)
+    .where(
+      and(
+        whereNotDeleted(courses),
+        sql`(${key} IN (${courses.coverImageKey}, ${courses.heroImageKey}, ${courses.guidePictureKey}) OR EXISTS (SELECT 1 FROM ${courseStages} WHERE ${courseStages.courseId} = ${courses.id} AND ${courseStages.deletedAt} IS NULL AND ${courseStages.pictureKey} = ${key}))`
+      )
+    )
+    .limit(1);
+  if (live.length > 0) return true;
   const drafts = await db
     .select({ courseId: portalDrafts.courseId })
     .from(portalDrafts)
@@ -310,15 +325,15 @@ export async function isCoverEngravingReferenced(
   orphan: Pick<OrphanedFileRecord, 'r2Key' | 'originalEntityId'>
 ): Promise<boolean | null> {
   const drawing = coverEngravingOfObject(orphan.r2Key);
-  const courseId = uuidSchema.safeParse(orphan.originalEntityId);
-  if (!drawing || !courseId.success) return null;
+  if (!drawing || !uuidSchema.safeParse(orphan.originalEntityId).success)
+    return null;
   const { courses } = schema;
   const references = await db
     .select({ id: courses.id })
     .from(courses)
     .where(
       and(
-        eq(courses.id, courseId.data),
+        // Whichever has that cover: a copy has the first one's.
         whereNotDeleted(courses),
         eq(courses.coverImageKey, drawing.coverImageKey),
         eq(courses.coverEngraving, drawing.word)

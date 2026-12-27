@@ -47,7 +47,7 @@ import {
 } from '@codex/validation';
 import {
   isCoverEngravingReferenced,
-  isKeptByDraft,
+  isKeptByPortal,
   isStillFolderReferenced,
   type OrphanedFileService,
 } from './orphaned-file-service';
@@ -284,7 +284,7 @@ export class ImageProcessingService extends BaseService {
     context: string
   ): Promise<void> {
     try {
-      if (await isKeptByDraft(this.db, target.imageType, folder)) {
+      if (await isKeptByPortal(this.db, target.imageType, folder)) {
         // Not one from before sized folders: the sweep can't place those.
         if (readStillFolderName(folder.slice(folder.lastIndexOf('/') + 1)))
           await this.orphanedFileService?.recordForDraft(

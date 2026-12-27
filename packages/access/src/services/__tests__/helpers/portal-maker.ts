@@ -1,4 +1,5 @@
 /** The portal maker's service, and a document to give it. */
+import { stripeConnectAccounts } from '@codex/database/schema';
 import { OrphanedFileService } from '@codex/image-processing';
 import type { PortalDoc, PortalDocStage } from '@codex/shared-types';
 import type { Database } from '@codex/test-utils';
@@ -17,6 +18,8 @@ export const makerOn = (
     environment: 'test',
     orphanedFileService: new OrphanedFileService({ db, environment: 'test' }),
     feeFor: async () => FEE,
+    plans: null,
+    offers: undefined,
     ...over,
   });
 
@@ -38,6 +41,22 @@ export const stageOf = (
   practices: pieces.map((content) => ({ content, tryIt: false })),
   ...over,
 });
+
+/** Whoever makes the portals of a world can be paid, so they can be sold. */
+export const canBePaid = async (
+  db: Database,
+  userId: string,
+  orgId: string
+) => {
+  await db.insert(stripeConnectAccounts).values({
+    userId,
+    organizationId: orgId,
+    stripeAccountId: `acct_${userId}`,
+    status: 'active',
+    chargesEnabled: true,
+    payoutsEnabled: true,
+  });
+};
 
 export type TestTx = Parameters<Parameters<Database['transaction']>[0]>[0];
 /**
