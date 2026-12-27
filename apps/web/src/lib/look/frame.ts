@@ -63,7 +63,7 @@ export interface LookAlone {
 }
 export type Look = LookInside | LookOfVisit | LookAlone;
 
-/** Each read once, and then the same object: a move redraws nothing. A read that failed is asked again at the next move. */
+/** Read once, and then the same object: a move redraws nothing. A read that failed is asked again at the next move. */
 function once<T>(read: () => Promise<T>): () => Promise<T> {
   let kept: Promise<T> | null = null;
   return () => {
@@ -74,8 +74,9 @@ function once<T>(read: () => Promise<T>): () => Promise<T> {
     return kept;
   };
 }
-const inside = once(async () => (await import('./drawn/inside')).inside());
-const visit = once(async () => (await import('./drawn/visit')).visit());
+/** These two keep their own, and ask at every move whether their stylesheets are still in the page (`./drawn/dressed`). */
+const inside = async () => (await import('./drawn/inside')).inside();
+const visit = async () => (await import('./drawn/visit')).visit();
 const alone = once(async () => ({
   fonts: (await import('./drawn/fonts')).FONTS,
 }));

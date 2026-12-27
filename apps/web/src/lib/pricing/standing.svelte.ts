@@ -8,7 +8,10 @@
  * and a change of plan flip it before the server has answered.
  */
 import { untrack } from 'svelte';
+import { invalidateAll } from '$app/navigation';
 import { paysNow } from '$lib/membership/plan';
+import { type NotDone, wasAnswered } from '$lib/membership/unconfirmed';
+import { logger } from '$lib/observability';
 import { openBillingPortal } from '$lib/remote/account.remote';
 import {
   reactivateSubscription,
@@ -24,6 +27,7 @@ import type {
   SubscriptionTier,
 } from '$lib/types';
 import { scheduledElsewhereLine } from '$lib/utils/scheduled-elsewhere';
+import * as m from '$paraglide/messages';
 import type { BillingInterval } from './offer';
 import { failureOf } from './refusal';
 import { tellTheRest } from './tell-the-rest';
@@ -167,6 +171,33 @@ export function createStanding(deps: StandingDeps) {
   );
 
   /**
+   * Nobody answered, so it may be done all the same (`keep.svelte` says why):
+   * the page reads its plan again, and what is said is that it could not be
+   * confirmed. Never the error's own words.
+   */
+  async function unconfirmed(
+    what: string,
+    why: Error | NotDone
+  ): Promise<string> {
+    const said = (e: unknown) => (e instanceof Error ? e.message : String(e));
+    logger.warn(
+      `pricing: ${what} got no answer`,
+      why instanceof Error
+        ? { error: why.message }
+        : { code: why.code, status: why.status }
+    );
+    try {
+      await invalidateAll();
+      return m.pricing_refusal_change_unconfirmed();
+    } catch (refreshError) {
+      logger.warn(`pricing: re-reading the plan after ${what} failed`, {
+        error: said(refreshError),
+      });
+      return m.pricing_refusal_change_unconfirmed_reload();
+    }
+  }
+
+  /**
    * Take up again a plan that was set to end. Flipped at once and put back if
    * it is refused. Echo guard: an early return if it is active already, so a
    * second press asks nothing.
@@ -192,9 +223,11 @@ export function createStanding(deps: StandingDeps) {
       if (!result.success) {
         status = previousStatus;
         cancelAtPeriodEnd = previousCancelAtPeriodEnd;
-        reactivateError =
-          scheduledElsewhereLine(failureOf(result)) ??
-          (messageOf(result) || 'Failed to reactivate subscription');
+        const failure = failureOf(result);
+        reactivateError = wasAnswered(failure)
+          ? (scheduledElsewhereLine(failure) ??
+            (messageOf(result) || 'Failed to reactivate subscription'))
+          : await unconfirmed('reactivate', failure);
         return;
       }
       await tellTheRest();
@@ -202,10 +235,7 @@ export function createStanding(deps: StandingDeps) {
       // Rollback
       status = previousStatus;
       cancelAtPeriodEnd = previousCancelAtPeriodEnd;
-      reactivateError =
-        err instanceof Error
-          ? err.message
-          : 'Failed to reactivate subscription';
+      reactivateError = await unconfirmed('reactivate', err as Error);
     } finally {
       reactivating = false;
     }
@@ -228,15 +258,17 @@ export function createStanding(deps: StandingDeps) {
       const result = await resumeSubscription({ organizationId: deps.orgId() });
       if (!result.success) {
         status = previousStatus;
-        resumeError = messageOf(result) || 'Failed to resume subscription';
+        const failure = failureOf(result);
+        resumeError = wasAnswered(failure)
+          ? messageOf(result) || 'Failed to resume subscription'
+          : await unconfirmed('resume', failure);
         return;
       }
       await tellTheRest();
     } catch (err) {
       // Rollback
       status = previousStatus;
-      resumeError =
-        err instanceof Error ? err.message : 'Failed to resume subscription';
+      resumeError = await unconfirmed('resume', err as Error);
     } finally {
       resuming = false;
     }

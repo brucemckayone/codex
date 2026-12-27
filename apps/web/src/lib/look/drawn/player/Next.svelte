@@ -9,6 +9,7 @@
   import { flip } from 'svelte/animate';
   import { MediaQuery } from 'svelte/reactivity';
   import { fly } from 'svelte/transition';
+  import { preloadData } from '$app/navigation';
   import { page } from '$app/state';
   import { type PlayablePiece, player } from '$lib/components/player/global-player.svelte';
   import { reducedMotion } from '$lib/motion/view-transition';
@@ -62,6 +63,18 @@
       const back = from instanceof HTMLElement && from !== document.body && from.isConnected ? from : button();
       back?.focus({ preventScroll: true });
     };
+  });
+
+  // Its page is fetched while it is announced: it is there as it begins.
+  $effect(() => {
+    if (player.coming && player.big) preloadData(player.coming.href).catch(() => {});
+  });
+  // Between two pages the whole screen waits for the next one's film. It does
+  // not come where that is refused, where its page failed, or on another page.
+  $effect(() => {
+    const { waits } = room;
+    const { url, error } = page;
+    if (waits && url && (player.refusal || error || location.pathname !== waits)) room.set(null);
   });
 
   function onkeydowncapture(event: KeyboardEvent) {

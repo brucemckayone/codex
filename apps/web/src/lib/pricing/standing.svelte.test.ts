@@ -11,6 +11,7 @@ const server = vi.hoisted(() => ({
   resumeSubscription: vi.fn(),
   openBillingPortal: vi.fn(),
   invalidate: vi.fn(async () => {}),
+  invalidateAll: vi.fn(async () => {}),
   invalidateCollection: vi.fn(async () => {}),
 }));
 vi.mock('$lib/remote/subscription.remote', () => ({
@@ -20,12 +21,16 @@ vi.mock('$lib/remote/subscription.remote', () => ({
 vi.mock('$lib/remote/account.remote', () => ({
   openBillingPortal: server.openBillingPortal,
 }));
-vi.mock('$app/navigation', () => ({ invalidate: server.invalidate }));
+vi.mock('$app/navigation', () => ({
+  invalidate: server.invalidate,
+  invalidateAll: server.invalidateAll,
+}));
 vi.mock('$lib/collections', () => ({
   invalidateCollection: server.invalidateCollection,
 }));
 
 import type { SubscriptionTier } from '$lib/types';
+import * as m from '$paraglide/messages';
 import {
   createStanding,
   type Standing,
@@ -80,6 +85,8 @@ function answerLater() {
 
 beforeEach(() => {
   for (const ask of Object.values(server)) ask.mockClear();
+  // An answer one test had ready and did not use is not the next one's.
+  server.invalidateAll.mockReset();
 });
 afterEach(() => stop());
 
@@ -211,20 +218,71 @@ describe.each([
     expect(server[ask]).not.toHaveBeenCalled();
   });
 
-  it.each([
-    [
-      'it is refused',
-      () => Promise.resolve({ success: false, message: 'No.' }),
-    ],
-    ['nothing answers', () => Promise.reject(new Error('No.'))],
-  ])('puts the plan back, and says why, when %s', async (__, answer) => {
+  it('puts the plan back, and says why, when it is refused', async () => {
     open(before);
-    server[ask].mockImplementation(answer);
+    server[ask].mockResolvedValue({
+      success: false,
+      code: 'CONFLICT',
+      message: 'No.',
+    });
     await standing[act]();
     expect(standing.effective).toBe(was);
     expect(error()).toBe('No.');
     expect(busy()).toBe(false);
     expect(server.invalidate).not.toHaveBeenCalled();
+    expect(server.invalidateAll).not.toHaveBeenCalled();
+  });
+
+  const NOBODY = [
+    ['the line drops', () => Promise.reject(new Error('Failed to fetch'))],
+    [
+      'what came back could not be read',
+      () =>
+        Promise.resolve({
+          success: false,
+          code: undefined,
+          message: 'An unexpected error occurred',
+        }),
+    ],
+    [
+      'the server broke on it',
+      () =>
+        Promise.resolve({
+          success: false,
+          code: 'INTERNAL_ERROR',
+          status: 500,
+          message: 'An unexpected error occurred',
+        }),
+    ],
+  ] as const;
+
+  it.each(
+    NOBODY
+  )('when %s it may be done: the plan is read again, and shown as it is', async (__, answer) => {
+    open(before);
+    server[ask].mockImplementation(answer);
+    server.invalidateAll.mockImplementationOnce(async () => {
+      // Until it is known there is no second press.
+      expect(busy()).toBe(true);
+      envelope = held();
+      flushSync();
+    });
+    await standing[act]();
+    expect(standing.effective).toBe('active');
+    expect(error()).toBe(m.pricing_refusal_change_unconfirmed());
+    expect(busy()).toBe(false);
+  });
+
+  it.each(
+    NOBODY
+  )('when %s and it cannot be read again either, a reload is asked for', async (__, answer) => {
+    open(before);
+    server[ask].mockImplementation(answer);
+    server.invalidateAll.mockRejectedValueOnce(new Error('down'));
+    await standing[act]();
+    expect(standing.effective).toBe(was);
+    expect(error()).toBe(m.pricing_refusal_change_unconfirmed_reload());
+    expect(busy()).toBe(false);
   });
 });
 

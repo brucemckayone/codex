@@ -3,6 +3,7 @@
  * real one; only the element and the layout that holds it stand in.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { preloadData } from '$app/navigation';
 import { AUTO_PICTURE, type Face } from '$lib/components/player/face';
 import {
   type PieceStream,
@@ -27,8 +28,21 @@ vi.mock('$lib/remote/library.remote', () => ({
 
 /** Who is here; nobody we know, until a test says so. */
 const who = vi.hoisted(() => ({ user: null as null | { id: string } }));
+const place = $state<{ url: URL; error: { message: string } | null }>({
+  url: new URL('http://marrow.test/content/a'),
+  error: null,
+});
 vi.mock('$app/state', () => ({
-  page: { url: new URL('http://marrow.test/content/a'), state: {}, data: who },
+  page: {
+    get url() {
+      return place.url;
+    },
+    get error() {
+      return place.error;
+    },
+    state: {},
+    data: who,
+  },
   navigating: { to: null },
 }));
 vi.mock('$app/navigation', async () =>
@@ -318,6 +332,24 @@ describe('while it plays', () => {
     expect(player.big).toBe(true);
   });
 
+  it('stays on the whole screen when its page hears more of it, as with each new link', () => {
+    const props = $state({
+      piece: piece('a'),
+      stream: stream('a') as PieceStream | null,
+      step: STEP,
+    });
+    component = mount(Stage, { target: document.body, props });
+    flushSync();
+    plays();
+    key('f');
+    expect(document.documentElement.dataset.room).toBe('full');
+    props.piece = piece('a');
+    props.stream = { ...stream('a'), src: 'https://cdn.test/a-again' };
+    flushSync();
+    expect(document.documentElement.dataset.room).toBe('full');
+    key('Escape');
+  });
+
   it('leaves cinema and the whole screen for good, and stands where it stood', () => {
     open();
     plays();
@@ -420,6 +452,52 @@ describe('at its end', () => {
     expect(media.currentTime).toBe(0);
     plays();
     expect(one('.fin')).toBeNull();
+  });
+});
+
+describe('from one to the next', () => {
+  /** It has ended on the whole screen, and the next one's page is on its way. */
+  function goesOn() {
+    beside.push(mount(Next, { target: document.body }));
+    open();
+    plays();
+    key('f');
+    dispatchEvent(new CustomEvent('player:follow', { detail: '/content/b' }));
+    history.replaceState({}, '', '/content/b');
+    if (component) unmount(component);
+    component = null;
+    flushSync();
+    expect(document.documentElement.dataset.room).toBe('full');
+  }
+  afterEach(() => {
+    room.set(null);
+    place.error = null;
+    history.replaceState({}, '', '/');
+  });
+
+  it('has the next one’s page fetched while it is announced', () => {
+    vi.mocked(preloadData).mockClear();
+    beside.push(mount(Next, { target: document.body }));
+    open({ queue: [piece('b')] });
+    plays();
+    expect(preloadData).not.toHaveBeenCalled();
+    player.onEnded();
+    flushSync();
+    expect(preloadData).toHaveBeenCalledExactlyOnceWith('/content/b');
+  });
+
+  it('keeps the whole screen for it, but not where its page failed', () => {
+    goesOn();
+    place.error = { message: 'It could not be read.' };
+    flushSync();
+    expect(document.documentElement.dataset.room).toBeUndefined();
+  });
+
+  it('nor where it is refused', () => {
+    goesOn();
+    player.refusal = 'members';
+    flushSync();
+    expect(document.documentElement.dataset.room).toBeUndefined();
   });
 });
 

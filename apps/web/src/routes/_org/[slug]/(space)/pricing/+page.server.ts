@@ -141,13 +141,17 @@ export const load: PageServerLoad = async ({
           })
       : Promise.resolve(null);
 
-  // Null when they were not read, which `portals` below does not tell apart.
+  // Null when they were not read. `portals` below does not tell that apart,
+  // and `portalsFailed` says it to the one page that asks.
   // Its type is written out: a bare null in what a load returns is `any` here.
   const portalsRead: ReturnType<typeof api.access.listPublishedJourneys> =
     api.access
       .listPublishedJourneys(org.id, { limit: PORTALS_PAGE_LIMIT })
       .then((result) => result ?? [])
-      .catch(() => null);
+      .catch((error: unknown) => {
+        logReadFailure('Pricing portals not loaded', { orgId: org.id }, error);
+        return null;
+      });
 
   return {
     tiers,
@@ -189,6 +193,14 @@ export const load: PageServerLoad = async ({
     // The Portals page's own list, so each card says how many stages and
     // practices the portal has.
     portals: portalsRead.then((portals) => portals ?? []),
+
+    // Whether that list is empty because it could not be read (streamed), where
+    // the org's look draws this page: it says so. Every other space's page is
+    // told nothing new, and its rail is simply absent, as before.
+    portalsFailed:
+      lookOf(org) === 'drawn'
+        ? portalsRead.then((portals) => portals === null)
+        : null,
 
     // What each plan opens (streamed), for a visitor where the org's look
     // draws this page. Somebody inside has it in the frame's sets, and every

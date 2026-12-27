@@ -151,33 +151,83 @@ describe('the page goes', () => {
     expect(inert()).toEqual([]);
   });
 
-  it('but Up next keeps it for its own page', () => {
+  /** Up next takes the page along, and the next one's is still to come. */
+  const follows = () => {
+    dispatchEvent(new CustomEvent('player:follow', { detail: '/content/b' }));
+    // The address is the next page's before this one's stage goes.
+    history.replaceState({}, '', '/content/b');
+    leave();
+  };
+  const comes = (path: string) => {
+    history.replaceState({}, '', path);
+    page();
+  };
+  afterEach(() => history.replaceState({}, '', '/'));
+
+  it('but Up next keeps it for its own page, however slow that is', () => {
     page();
     room.set('cinema');
-    dispatchEvent(new CustomEvent('player:follow', { detail: '/content/b' }));
-    leave();
+    follows();
+    vi.advanceTimersByTime(8000);
     expect(room.is).toBe('cinema');
+    comes('/content/b');
+    vi.advanceTimersByTime(20_000);
+    expect(room.is).toBe('cinema');
+  });
+
+  it('and for no other: they have gone somewhere themselves', () => {
     page();
-    vi.advanceTimersByTime(5000);
-    expect(room.is).toBe('cinema');
+    room.set('cinema');
+    follows();
+    comes('/content/c');
+    expect(room.is).toBeNull();
+  });
+
+  it('and Escape ends the waiting', () => {
+    page();
+    room.set('full');
+    follows();
+    dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    expect(room.is).toBeNull();
+    comes('/content/b');
+    expect(room.is).toBeNull();
   });
 
   it('and once that has it, the room goes with it as with any other', () => {
     page();
     room.set('cinema');
-    dispatchEvent(new CustomEvent('player:follow', { detail: '/content/b' }));
+    follows();
+    comes('/content/b');
     leave();
+    expect(room.is).toBeNull();
+  });
+
+  it('Back while it is still loading, to a page with nothing that plays', () => {
     page();
+    room.set('cinema');
+    dispatchEvent(new CustomEvent('player:follow', { detail: '/content/b' }));
+    history.replaceState({}, '', '/explore');
     leave();
+    expect(room.is).toBeNull();
+    expect(html.dataset.room).toBeUndefined();
+  });
+
+  it('Back while the room is empty and waits', () => {
+    page();
+    room.set('full');
+    dispatchEvent(new CustomEvent('player:follow', { detail: '/content/b' }));
+    history.replaceState({}, '', '/content/b');
+    leave();
+    history.replaceState({}, '', '/explore');
+    dispatchEvent(new PopStateEvent('popstate'));
     expect(room.is).toBeNull();
   });
 
   it('and does not keep it for ever', () => {
     page();
     room.set('cinema');
-    dispatchEvent(new CustomEvent('player:follow', { detail: '/content/b' }));
-    leave();
-    vi.advanceTimersByTime(5000);
+    follows();
+    vi.advanceTimersByTime(10_000);
     expect(room.is).toBeNull();
     expect(html.dataset.room).toBeUndefined();
   });

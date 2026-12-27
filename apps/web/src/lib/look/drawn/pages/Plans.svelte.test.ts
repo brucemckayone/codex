@@ -668,6 +668,39 @@ describe('their own price', () => {
   });
 });
 
+describe('portals that were not read', () => {
+  const places = () =>
+    ['.pn-gives', '.pn-ways [data-way="portal"]'].map((place) =>
+      root.querySelector(place)
+    );
+  const none = Promise.resolve([]);
+
+  it('are not a space with none: what a plan gives and the ways in say so', async () => {
+    await show({ portals: none, portalsFailed: Promise.resolve(true) });
+    for (const place of places()) {
+      expect(place?.textContent).toContain(m.drawn_gates_failed());
+      const again = place?.querySelector('[role="status"] a');
+      expect(again?.textContent).toBe(m.drawn_try_again());
+    }
+    // Nothing is counted, sold or priced on a read that failed.
+    expect(root.querySelector('.pn-list')).toBeNull();
+    expect(places()[0]?.textContent).toContain(
+      m.drawn_plans_gives_all({ plan: 'Soul Path' })
+    );
+    expect(places()[1]?.textContent).not.toMatch(/£|\d/);
+    expect(places()[1]?.querySelector('h3, li, .pn-btn')).toBeNull();
+  });
+
+  it.each([
+    ['was read', Promise.resolve(false)],
+    ['is an older answer', undefined],
+  ])('is not said of a space that has none, where that %s', async (_how, portalsFailed) => {
+    await show({ portals: none, portalsFailed });
+    expect(text()).not.toContain(m.drawn_gates_failed());
+    expect(places()[1]).toBeNull();
+  });
+});
+
 describe('a portal to keep', () => {
   const way = () => root.querySelector('[data-way="portal"]');
   const named = () =>
@@ -813,7 +846,10 @@ describe('what waits under "What you get"', () => {
     for (const row of rows) {
       const [what, holds] = letters(row);
       expect(what).toBeGreaterThan(80);
-      expect(holds).toBeGreaterThan(30);
+      // As many lines as "Portal. Four practices, in three stages." takes at
+      // every width it was measured at. At 40 it took one more on a phone.
+      expect(holds).toBeGreaterThan(34);
+      expect(holds).toBeLessThan(38);
     }
   });
 

@@ -108,6 +108,7 @@ describe('MembershipPlan', () => {
         choose: null,
         onplan,
         onpaid,
+        reread: vi.fn(async () => true),
       },
     });
     flushSync();
@@ -123,6 +124,29 @@ describe('MembershipPlan', () => {
     if (component) unmount(component);
     component = null;
     document.body.innerHTML = '';
+  });
+
+  test('while a payment is out Not now waits with it, and what was paid for is handed on', async () => {
+    remote.previewSubscriptionTierChange.mockResolvedValue({
+      success: true,
+      data: PREVIEW,
+    });
+    let land: (answer: unknown) => void = () => {};
+    remote.changeSubscriptionTier.mockReturnValue(
+      new Promise((done) => {
+        land = done;
+      })
+    );
+    show(member());
+    await press(/^Switch to yearly$/);
+    await press(/^Pay £48\.14 and move to yearly$/);
+    expect((button(/^Not now$/) as HTMLButtonElement).disabled).toBe(true);
+    await press(/^Not now$/);
+    const moved = current({ billingInterval: 'year', amountCents: 5030 });
+    land({ success: true, data: moved });
+    await settle();
+    expect(onplan).toHaveBeenCalledExactlyOnceWith(moved);
+    expect(onpaid).toHaveBeenCalledTimes(1);
   });
 
   test('Switch to yearly previews, and Pay sends the preview back unchanged', async () => {

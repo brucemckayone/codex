@@ -7,10 +7,13 @@ import { refusalWord } from '$lib/components/player/refusal';
 import { clock } from '$lib/utils/format';
 import * as m from '$paraglide/messages';
 
-/** It does not play, in words; null while it does, or may. */
+/**
+ * It does not play, in words; null while it does, or may. In few, whatever
+ * went wrong: its buttons stand under them. Its page says all of it.
+ */
 export function wrong(): string | null {
-  if (player.refusal) return refusalWord(player.refusal);
-  return player.face?.failed ?? null;
+  const why = player.refusal ?? (player.face?.failed ? 'failed' : null);
+  return why && refusalWord(why);
 }
 
 export function saying(): string {

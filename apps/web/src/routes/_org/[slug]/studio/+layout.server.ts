@@ -16,10 +16,10 @@ import { ApiError } from '$lib/api/errors';
 import { logger } from '$lib/observability';
 import { getMyOrganizations } from '$lib/remote/org.remote';
 import { createServerApi } from '$lib/server/api';
-import { forgetSession } from '$lib/server/auth-utils';
 import { CACHE_HEADERS } from '$lib/server/cache';
 import { resolveMembershipWithRetry } from '$lib/server/membership-retry';
 import { logSignedInReadFailure } from '$lib/server/read-failure';
+import { takeCookies } from '$lib/server/session-cookies';
 import type { LayoutServerLoad } from './$types';
 
 /**
@@ -59,6 +59,7 @@ export const load: LayoutServerLoad = async ({
   depends,
   platform,
   cookies,
+  request,
   setHeaders,
   url,
 }) => {
@@ -129,7 +130,7 @@ export const load: LayoutServerLoad = async ({
         error: String(err),
       });
       if (status === 401) {
-        forgetSession(cookies, platform, url);
+        takeCookies({ cookies, platform, request });
         redirect(
           302,
           `/login?redirect=${encodeURIComponent(_safeStudioRedirect(url))}`

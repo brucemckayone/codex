@@ -45,10 +45,12 @@
     onchangecard: () => void;
     /** Money moved today (into yearly): the page reads its receipts again. */
     onpaid: () => void;
+    /** A write got no answer: the page reads the plans again. */
+    reread: () => Promise<boolean>;
     cardOpening: boolean;
   }
 
-  const { plans, looks, cards, member, orgId, onchangecard, onpaid, cardOpening }: Props = $props();
+  const { plans, looks, cards, member, orgId, onchangecard, onpaid, reread, cardOpening }: Props = $props();
 
   const uid = $props.id();
 
@@ -56,6 +58,7 @@
     plans: () => plans,
     orgId: () => orgId,
     onpaid: () => onpaid(),
+    reread: () => reread(),
   });
   const { change, toggle, stay, cancel, keep } = held;
 
@@ -224,7 +227,7 @@
                                   : m.membership_moving()
                                 : words.button}
                             </button>
-                            <button type="button" class="mem-btn" data-v="quiet" onclick={() => change.notNow()}>{m.membership_not_now()}</button>
+                            <button type="button" class="mem-btn" data-v="quiet" disabled={change.paying} onclick={() => change.notNow()}>{m.membership_not_now()}</button>
                           </p>
                         {:else}
                           {#if change.phase === 'previewing'}

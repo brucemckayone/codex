@@ -40,14 +40,6 @@
     "src/routes/(platform)/become-creator/+page.svelte": {
       "TS2322": 1
     },
-    "src/routes/_org/[slug]/(space)/pricing/+page.svelte": {
-      "TS2322": 1,
-      "TS2339": 2,
-      "TS2345": 1
-    },
-    "src/routes/_org/[slug]/studio/categories/__tests__/serial-topic-entry.svelte.test.ts": {
-      "TS2322": 1
-    },
     "src/routes/_org/[slug]/studio/customers/+page.svelte": {
       "TS2305": 1
     },

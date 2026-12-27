@@ -226,8 +226,17 @@ describe('a practice for followers that is out', () => {
     expect(await access.canView(null, film.contentId)).toBe(false);
   });
 
-  it('says a dispute over the portal is why it is shut', async () => {
+  it.each([
+    ['on offer', 'followers_only', 'a follow opens it'],
+    ['taken down', 'purchase_dispute', 'only the portal would'],
+  ] as const)('%s, and the portal in dispute: says %s, for %s', async (state, reason) => {
     const film = await out();
+    if (state === 'taken down') {
+      await db
+        .update(content)
+        .set({ status: 'archived' })
+        .where(eq(content.id, film.contentId));
+    }
     const buyer = await person('none');
     await db.insert(purchases).values({
       customerId: buyer,
@@ -249,7 +258,7 @@ describe('a practice for followers that is out', () => {
           contentId: film.contentId,
           expirySeconds: 600,
         })
-      ).rejects.toMatchObject({ context: { reason: 'purchase_dispute' } });
+      ).rejects.toMatchObject({ context: { reason } });
     } finally {
       await db.delete(purchases).where(eq(purchases.customerId, buyer));
     }
