@@ -18,6 +18,14 @@ export interface PortalAround {
   memberships: ReadonlySet<string>;
   payoutsReady: boolean;
   /**
+   * What people pay for it by the month and by the year now, both null when
+   * nobody can, and whether a publish can change that.
+   */
+  plan: {
+    now: Pick<PortalDoc['price'], 'monthly' | 'yearly'>;
+    ready: boolean;
+  };
+  /**
    * The fields its page can't do without and that are empty. The web works it
    * out, for only it knows the pages. None for a portal on its old page.
    */
@@ -75,7 +83,7 @@ export function priceFaults({
  */
 export function portalNeeds(
   doc: PortalDoc,
-  { there, open, memberships, payoutsReady, pageLacks }: PortalAround
+  { there, open, memberships, payoutsReady, plan, pageLacks }: PortalAround
 ): PortalNeed[] {
   const pieces = doc.stages.flatMap(({ practices }) =>
     practices.map(({ content }) => content)
@@ -94,6 +102,11 @@ export function portalNeeds(
     doc.price.memberships.some((id) => memberships.has(id));
   if (!sold) needs.push('way_in');
   if (priceFaults(doc.price).length) needs.push('price');
+  else if (
+    !plan.ready &&
+    (monthly !== plan.now.monthly || yearly !== plan.now.yearly)
+  )
+    needs.push('plan');
   if (sold && !payoutsReady) needs.push('payouts');
   for (const field of pageLacks) needs.push(`page:${field}`);
   return needs;

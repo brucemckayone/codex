@@ -37,6 +37,7 @@
  */
 
 import { SUBSCRIPTION_STATUS } from '@codex/constants';
+import { paysForCourse } from '@codex/database';
 import {
   courseSubscriptions,
   type PriceMoveSkipReason,
@@ -1197,15 +1198,14 @@ export async function recordPlanPriceChange(
       INSERT INTO ${subscriptionPriceMoves} ("price_change_id",
         "course_subscription_id", "stripe_subscription_id", "organization_id",
         "user_id", "created_at", "updated_at")
-      SELECT ${changeId}::uuid, cs."id", cs."stripe_subscription_id",
-             ${input.organizationId}::uuid, cs."user_id",
+      SELECT ${changeId}::uuid, ${courseSubscriptions.id},
+             ${courseSubscriptions.stripeSubscriptionId},
+             ${input.organizationId}::uuid, ${courseSubscriptions.userId},
              ${input.now}::timestamptz, ${input.now}::timestamptz
-        FROM ${courseSubscriptions} cs
-       WHERE cs."plan_id" = ${planId}::uuid
-         AND cs."billing_interval" = ${input.interval}
-         AND cs."status" IN (${repricedStatusList()})
-         AND cs."ended_at" IS NULL
-         AND cs."duplicate_of_course_subscription_id" IS NULL
+        FROM ${courseSubscriptions}
+       WHERE ${courseSubscriptions.planId} = ${planId}::uuid
+         AND ${courseSubscriptions.billingInterval} = ${input.interval}
+         AND ${paysForCourse()}
       RETURNING 1
     `,
     input.now

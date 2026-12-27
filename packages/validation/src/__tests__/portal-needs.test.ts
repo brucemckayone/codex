@@ -34,6 +34,7 @@ const around = (over: Partial<PortalAround> = {}): PortalAround => ({
   open: new Set(['a']),
   memberships: new Set(['t']),
   payoutsReady: true,
+  plan: { now: { monthly: null, yearly: null }, ready: true },
   pageLacks: [],
   ...over,
 });
@@ -128,6 +129,46 @@ describe('what a portal needs', () => {
         JSON.stringify(price)
       ).toEqual(['payouts']);
     expect(portalNeeds(doc({ price: NO_PRICE }), none)).toEqual(['way_in']);
+  });
+});
+
+describe('while a monthly and a yearly price can’t be changed', () => {
+  const now = { monthly: 900, yearly: 9000 };
+  const needs = (price: Partial<Price>, over: Partial<PortalAround> = {}) =>
+    portalNeeds(doc({ price: { ...NO_PRICE, once: 4900, ...price } }), {
+      ...around({ plan: { now, ready: false } }),
+      ...over,
+    });
+  const never = {
+    plan: { now: { monthly: null, yearly: null }, ready: false },
+  };
+
+  it.each<[string, Partial<Price>, Partial<PortalAround>]>([
+    ['a new month’s', { monthly: 1000, yearly: 9000 }, {}],
+    ['a new year’s', { monthly: 900, yearly: 9500 }, {}],
+    ['none any more', {}, {}],
+    ['the first there is', { ...now }, never],
+  ])('%s is what stands in the way', (_, price, over) => {
+    expect(needs(price, over)).toEqual(['plan']);
+  });
+
+  it('the same prices go, and any other way in', () => {
+    expect(needs(now)).toEqual([]);
+    expect(needs({ ...now, once: 100, memberships: ['t'] })).toEqual([]);
+    expect(needs({}, never)).toEqual([]);
+  });
+
+  it('one that is wrong is put right first', () => {
+    expect(needs({ monthly: 1000 })).toEqual(['price']);
+  });
+
+  it('nothing does once they can be', () => {
+    expect(
+      needs({ monthly: 1, yearly: 1 }, { plan: { now, ready: true } })
+    ).toEqual(['price']);
+    expect(
+      needs({ monthly: 1000, yearly: 9500 }, { plan: { now, ready: true } })
+    ).toEqual([]);
   });
 });
 

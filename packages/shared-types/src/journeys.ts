@@ -23,6 +23,7 @@
  * the live brand-editor precedents this build clones.
  */
 
+import type { VisitorPortal } from './portals';
 import type { ContentBodySource } from './worker-types';
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -1657,6 +1658,11 @@ export interface JourneyCoursePage {
    * and it is in no list. Left out of one that is on sale.
    */
   offSale?: true;
+  /**
+   * What its page is drawn from once it was published from the portal maker:
+   * then `page.sections` is only what its old page said. Left out until then.
+   */
+  maker?: VisitorPortal;
   /**
    * The CDN base a page-kit block resolves a page-image `ImageRef` against
    * (`resolvePageImageUrl`, contract amendment A3 of
