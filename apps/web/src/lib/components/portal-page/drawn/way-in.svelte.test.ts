@@ -1,8 +1,8 @@
 /**
  * The way to pay somebody picked stays picked: before the page's scripts are
- * there, after them, and when the portal is read again.
+ * there, after them, and when the portal is read again. That every page binds
+ * its radios so is asked in `$lib/checkout/radios.test.ts`.
  */
-import { readdirSync, readFileSync } from 'node:fs';
 import { hydrate } from 'svelte';
 import { afterEach, describe, expect, it } from 'vitest';
 import { PORTALS } from '$lib/portals/sales/__fixtures__/portals';
@@ -86,35 +86,5 @@ describe('the way to pay', () => {
     expect(await chosen()).toEqual(all(WAYS[2]));
     props.ways = WAYS.filter((_, i) => i !== 2);
     expect(await chosen()).toEqual(all(WAYS[0]));
-  });
-});
-
-/** Every component of the drawn pages, read from the disk: a page that is added is read too. */
-const parts = readdirSync(import.meta.dirname, {
-  recursive: true,
-  encoding: 'utf8',
-})
-  .filter((path) => path.endsWith('.svelte'))
-  .map((path) => ({
-    path,
-    radios:
-      readFileSync(`${import.meta.dirname}/${path}`, 'utf8').match(
-        /<input\b(?:[^>]|=>)*?type="radio"(?:[^>]|=>)*>/g
-      ) ?? [],
-  }))
-  .filter((one) => one.radios.length);
-
-describe('every radio of a drawn page', () => {
-  it('is found', () => {
-    expect(parts.length).toBeGreaterThan(6);
-  });
-
-  it.each(parts)('is bound, so that an early press is kept: $path', ({
-    radios,
-  }) => {
-    for (const radio of radios) {
-      expect(radio).toMatch(/\bbind:group=\{/);
-      expect(radio).not.toMatch(/\bchecked\b/);
-    }
   });
 });
