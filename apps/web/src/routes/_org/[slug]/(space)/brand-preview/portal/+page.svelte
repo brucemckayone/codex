@@ -105,7 +105,8 @@
 {#if input && drawn}
   <!-- Named here: `<drawn.Shell>` on a `$derived` draws nothing on the server. -->
   {@const DrawnShell = drawn.Shell}
-  {#key drawn.id}
+  <!-- A page is drawn in one light from its start, so another light is a new start. -->
+  {#key `${drawn.id} ${shown?.world}`}
     <DrawnShell
       {drawn}
       {input}

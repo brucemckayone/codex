@@ -152,6 +152,21 @@ describe('the page beside', () => {
       expect.objectContaining({ replaceState: true })
     );
   });
+
+  it('starts afresh in another light, and never for a word', async () => {
+    const shownNow = () => document.querySelector('[data-page]');
+    open('through');
+    await hear({ say: 'show', portal: portal('through', { world: 'water' }) });
+    const first = shownNow();
+    await hear({
+      say: 'show',
+      portal: portal('through', { world: 'water', guidePicture: '/g.webp' }),
+    });
+    expect(shownNow()).toBe(first);
+    await hear({ say: 'show', portal: portal('through', { world: 'night' }) });
+    expect(shownNow()).not.toBe(first);
+    expect(pages.given.drawn?.world).toBe('night');
+  });
 });
 
 describe('what is pressed', () => {
