@@ -28,7 +28,6 @@ const deskOf = (over: Record<string, unknown> = {}) => ({
   canRedo: false,
   undo: vi.fn(),
   redo: vi.fn(),
-  keepMine: vi.fn(),
   letGo: vi.fn(),
   ...over,
 });
@@ -47,6 +46,7 @@ function show(
 ) {
   const on = {
     ontheirs: vi.fn(),
+    onmine: vi.fn(),
     onaside: vi.fn(),
     oncopylink: vi.fn(),
     oncopy: vi.fn(),
@@ -213,7 +213,7 @@ describe('changed somewhere else', () => {
   };
 
   it('says by whom, never that it is saved, and gives both ways on', () => {
-    const { desk, ontheirs } = show(
+    const { onmine, ontheirs } = show(
       {},
       {},
       deskOf({ stale, saving: { status: 'saved', retry: vi.fn() } })
@@ -225,7 +225,7 @@ describe('changed somewhere else', () => {
     press('Show that version');
     expect(ontheirs).toHaveBeenCalledOnce();
     press('Keep mine');
-    expect(desk.keepMine).toHaveBeenCalledOnce();
+    expect(onmine).toHaveBeenCalledOnce();
   });
 
   it.each([

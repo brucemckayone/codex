@@ -141,6 +141,8 @@ export interface Maker {
   changeAddress(slug: string): Promise<Kept<{ slug: string }>>;
   /** After "changed somewhere else": read that version, and take it. */
   takeTheirs(): Promise<boolean>;
+  /** The other way: go on with this one, over that. */
+  keepMine(): Promise<void>;
   /** Make the version that was put aside the draft again. One undo undoes it. */
   bringBack(): void;
   dispose(): void;
@@ -403,6 +405,13 @@ export function createMaker(
       learn(theirs);
       desk.takeTheirs({ rev: theirs.rev, doc });
       return true;
+    },
+    async keepMine() {
+      // They may have published it: what waits here is told from what visitors
+      // have by now. Not read, a publish is refused once, and tells it then.
+      const theirs = await server.read().catch(() => null);
+      if (theirs) learn(theirs);
+      desk.keepMine();
     },
     bringBack() {
       const mine = desk.leftBehind;

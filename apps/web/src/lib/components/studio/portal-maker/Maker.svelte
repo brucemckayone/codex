@@ -222,6 +222,7 @@
   changes={maker.changes}
   wants={maker.wants}
   ontheirs={() => void takeTheirs()}
+  onmine={() => void maker.keepMine()}
   onaside={() => maker.bringBack()}
   oncopylink={() => void copyLink()}
   {oncopy}

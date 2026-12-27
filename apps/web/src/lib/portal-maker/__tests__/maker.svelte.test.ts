@@ -447,6 +447,36 @@ describe('changed somewhere else', () => {
     expect(portal.desk.doc.title).toBe('Theirs');
   });
 
+  it('keeps this one, and tells its changes from what they published', async () => {
+    const { portal, server } = await clash();
+    server.read.mockResolvedValueOnce(
+      opened({
+        rev: 9,
+        liveRev: 'l2',
+        live: { ...LIVE, title: 'Theirs' },
+        draft: null,
+      })
+    );
+    await portal.keepMine();
+    expect(portal.desk.doc.title).toBe('Mine');
+    expect(portal.desk.stale).toBeNull();
+    expect(portal.changeList).toMatchObject([
+      { was: ['Theirs'], now: ['Mine'] },
+    ]);
+    await vi.advanceTimersByTimeAsync(1100);
+    expect(server.save).toHaveBeenLastCalledWith(
+      expect.objectContaining({ rev: stale.rev, changes: 1 })
+    );
+  });
+
+  it('keeps this one as well when nothing can be read', async () => {
+    const { portal, server } = await clash();
+    server.read.mockRejectedValueOnce(new Error('offline'));
+    await portal.keepMine();
+    expect(portal.desk.doc.title).toBe('Mine');
+    expect(portal.desk.stale).toBeNull();
+  });
+
   it('changes nothing when that version can’t be read', async () => {
     const { portal, server } = await clash();
     server.read.mockRejectedValueOnce(new Error('offline'));

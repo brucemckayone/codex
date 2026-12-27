@@ -20,6 +20,7 @@
   @prop changes   How many changes wait for a publish
   @prop wants     The steps where something is missing
   @prop ontheirs  Read the other version, and take it
+  @prop onmine    Keep this one, over it
   @prop onaside   Make what was put aside the draft again
   @prop oncopylink, oncopy, onsale, onfront, ondelete  From the More menu
 -->
@@ -55,7 +56,6 @@
       | 'canRedo'
       | 'undo'
       | 'redo'
-      | 'keepMine'
       | 'letGo'
     >;
     title: string;
@@ -71,6 +71,7 @@
     changes: number;
     wants: readonly MakerStep[];
     ontheirs: () => void;
+    onmine: () => void;
     onaside: () => void;
     oncopylink: () => void;
     oncopy: () => void;
@@ -91,6 +92,7 @@
     changes,
     wants,
     ontheirs,
+    onmine,
     onaside,
     oncopylink,
     oncopy,
@@ -321,7 +323,7 @@
           {m.portal_maker_stale_body()}
         </p>
         <button type="button" onclick={ontheirs}>{m.portal_maker_stale_theirs()}</button>
-        <button type="button" onclick={() => desk.keepMine()}>
+        <button type="button" onclick={onmine}>
           {m.portal_maker_stale_mine()}
         </button>
       </div>
