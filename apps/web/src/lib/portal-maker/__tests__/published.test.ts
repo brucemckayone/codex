@@ -5,13 +5,10 @@
  * visitor's. The two say the same, on every page there is.
  */
 import { asSeen } from '@codex/access';
-import type {
-  CourseSellPreview,
-  JourneyCoursePage,
-  PortalDoc,
-} from '@codex/shared-types';
+import type { CourseSellPreview, PortalDoc } from '@codex/shared-types';
 import { PORTAL_PAGES } from '@codex/validation/pure';
 import { describe, expect, it } from 'vitest';
+import type { JourneyCoursePage } from '$lib/page-builder';
 import { upgradePage } from '$lib/page-builder/kit/model/upgrade';
 import { deriveOfferPathsForPage } from '$lib/page-builder/offer-paths';
 import { type SalesInput, salesPageOf } from '$lib/portals/sales/chapters';

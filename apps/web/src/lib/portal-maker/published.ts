@@ -9,24 +9,24 @@
  * WHAT IS LEFT OF THE DOCUMENT STAYS ON THE SERVER. This runs in a server load,
  * and what it returns is all that a browser is sent.
  */
-import type { CourseSellPreview, JourneyCoursePage } from '@codex/shared-types';
+import type { JourneyCoursePage } from '$lib/page-builder';
 import { DEFAULT_PAGE_STYLE } from '$lib/page-builder/kit/model/ids';
 import { pageOf } from './blank';
 import { pageWordsOf, TODAY, worldOf } from './visitor';
 
-export interface PublishedPage extends Omit<JourneyCoursePage, 'maker'> {
-  /** What to have ready. Only a portal from the maker says it. */
+/** What only a portal from the maker says of itself. */
+interface FromMaker {
+  fromMaker?: true;
+  /** What to have ready. */
   needs?: string | null;
   /** Its creator's own line beside the price, at the checkout. */
   payNote?: string;
-  /** It is changed in the maker: today's builder doesn't open it. */
-  fromMaker?: true;
 }
 
-export function asPublished(
-  whole: JourneyCoursePage,
+export function asPublished<P extends JourneyCoursePage>(
+  whole: P,
   org: Parameters<typeof pageOf>[1]
-): PublishedPage {
+): Omit<P, 'maker'> & FromMaker {
   if (!whole.maker) return whole;
   const {
     maker: { doc, pictures },
@@ -61,17 +61,17 @@ export function asPublished(
         hero: false,
       },
     },
-    testimonials: words.testimonials,
+    testimonials: [...words.testimonials],
     needs: words.needs,
     ...(doc.payWords.note.trim() && { payNote: doc.payWords.note.trim() }),
   };
 }
 
 /** Who leads it was left off the page: then no picture of them is sent to it. */
-export function filmsAsPublished<P extends Partial<CourseSellPreview>>(
-  films: P | null,
+export function filmsAsPublished<F extends object>(
+  films: F | null,
   { maker }: JourneyCoursePage
-): P | null {
+): F | null {
   if (!films || !maker?.doc.off.includes('guide')) return films;
   return {
     ...films,

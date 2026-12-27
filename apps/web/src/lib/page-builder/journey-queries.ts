@@ -21,6 +21,7 @@ import type {
   CoverEngraving,
   PageBuilderState,
   PageStatus,
+  VisitorPortal,
 } from '@codex/shared-types';
 
 // ── Shared read-model atoms ──────────────────────────────────────────────────
@@ -245,6 +246,8 @@ export interface JourneyCoursePage {
    * against. Null with no configured base. OPTIONAL-additive.
    */
   mediaBaseUrl?: string | null;
+  /** There once it was published from the portal maker (`asPublished`). */
+  maker?: VisitorPortal;
 }
 
 /** Studio home / index row, with `live` reporting rollups. */
