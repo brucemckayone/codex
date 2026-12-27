@@ -192,8 +192,8 @@ export function createMaker(
     const { film } = desk.doc;
     const named = Object.entries(pieces.named);
     const there = new Set(named.flatMap(([id, p]) => (p.gone ? [] : [id])));
-    // The film's own field reads it by its id, and says there when it is gone.
-    if (film) there.add(film);
+    // One chosen just now isn't among those that came with the portal.
+    if (film && !known.films[film]?.gone) there.add(film);
     return portalNeeds(desk.doc, {
       there,
       open: new Set(named.flatMap(([id, p]) => (p.published ? [id] : []))),
