@@ -63,6 +63,7 @@ let portals = 0;
 beforeEach(() => {
   localStorage.clear();
   vi.clearAllMocks();
+  Element.prototype.scrollIntoView = vi.fn();
 });
 afterEach(() => {
   if (component) unmount(component);
@@ -130,7 +131,12 @@ function show(
   };
   component = mount(ThePublish, {
     target: document.body,
-    props: { maker, whole: maker.whole, ...on } as never,
+    props: {
+      maker,
+      whole: maker.whole,
+      link: 'https://marrow.example/journeys/quiet-water',
+      ...on,
+    } as never,
   });
   flushSync();
   return { ...on, server, publish };
@@ -371,6 +377,90 @@ describe('a publish that doesn’t end well', () => {
   });
 });
 
+describe('somebody without a mouse', () => {
+  const change = () =>
+    edit((d) => {
+      d.line = 'Two practices, for ten nights';
+    });
+  const hold = (what: string) => {
+    button(what)?.focus();
+    expect(document.activeElement).toBe(button(what));
+  };
+
+  it('keeps their place when a press is refused, and sees the reason', async () => {
+    let refuse: (answer: object) => void = () => {};
+    const publish = vi.fn(
+      () =>
+        new Promise<never>((resolve) => {
+          refuse = resolve as never;
+        })
+    );
+    show({}, { publish });
+    change();
+    hold('Publish it');
+    await press('Publish it');
+    // It says that it is at work, and takes no second press.
+    const at = button('Publishing');
+    expect(at?.getAttribute('aria-disabled')).toBe('true');
+    expect(at?.disabled).toBe(false);
+    at?.click();
+    refuse({ ok: false, message: 'No' });
+    await settle();
+    expect(publish).toHaveBeenCalledTimes(1);
+    expect(document.activeElement).toBe(button('Publish it'));
+    expect(vi.mocked(Element.prototype.scrollIntoView).mock.instances[0]).toBe(
+      document.querySelector('[role=alert]')
+    );
+  });
+
+  it('is at the top when what they pressed is gone', async () => {
+    show({}, { publish: async () => ({ ok: false }) });
+    change();
+    await press('Publish it');
+    hold('Try again');
+    await press('Try again');
+    expect(document.activeElement).toBe(head());
+    // "Two practices", where there is one… and then five.
+    edit((d) => {
+      d.stages.push({
+        ...freshStage('Stay'),
+        practices: ['c', 'd', 'e', 'f'].map((content) => ({
+          content,
+          tryIt: false,
+        })),
+      });
+    });
+    hold('Change it to five');
+    await press('Change it to five');
+    expect(maker.desk.doc.line).toBe('Five practices, for ten nights');
+    expect(document.activeElement).toBe(head());
+  });
+});
+
+describe('a portal with nothing to publish', () => {
+  it('says its address, to copy, and what is worth a look without a “first”', async () => {
+    const { oncopy } = show({
+      live: { ...LIVE, stages: [...LIVE.stages, freshStage('Empty')] },
+    });
+    expect(text(document.querySelector('.out__address'))).toBe(
+      'marrow.example/journeys/quiet-water Copy'
+    );
+    await press('Copy its link');
+    expect(oncopy).toHaveBeenCalledTimes(1);
+    const over = () =>
+      [...document.querySelectorAll('h3')]
+        .map(text)
+        .find((words) => words.startsWith('Worth a look'));
+    expect(over()).toBe('Worth a look');
+    edit((d) => {
+      d.line = 'Eleven nights';
+    });
+    expect(over()).toBe('Worth a look first');
+    // Its address is of what is live, and that isn't the news now.
+    expect(document.querySelector('.out__address')).toBeNull();
+  });
+});
+
 describe('off sale', () => {
   const sell = async (on: boolean) => ({
     ok: true as const,
@@ -387,6 +477,9 @@ describe('off sale', () => {
     );
     await press('Take it off sale');
     expect(text(head())).toBe('It’s off sale.');
+    expect(document.activeElement).toBe(head());
+    // Said once.
+    expect(toasts.success).not.toHaveBeenCalled();
     expect(document.querySelector('#sale')).toBeNull();
     await press('Put it back on sale');
     expect(text(head())).toBe('Everything you’ve written is live.');

@@ -214,6 +214,8 @@ describe('changed somewhere else', () => {
       deskOf({ stale, saving: { status: 'saved', retry: vi.fn() } })
     );
     expect(text('[role="alert"]')).toContain('Ana changed this portal');
+    // In the bar that stays, for somebody far down a step.
+    expect(document.querySelector('.maker__top [role="alert"]')).not.toBeNull();
     expect(text('.maker__saved')).toBe('');
     press('Show that version');
     expect(ontheirs).toHaveBeenCalledOnce();

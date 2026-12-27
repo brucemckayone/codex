@@ -305,31 +305,34 @@
         </a>
       {/each}
     </nav>
+
+    <!-- In what stays: until it is answered nothing is saved, wherever they are. -->
+    {#if desk.stale}
+      <div class="maker__note" role="alert">
+        <p>
+          <b>
+            {desk.stale.by
+              ? m.portal_maker_stale_by({ name: desk.stale.by, when: whenOf(desk.stale.at) })
+              : m.portal_maker_stale({ when: whenOf(desk.stale.at) })}
+          </b>
+          {m.portal_maker_stale_body()}
+        </p>
+        <button type="button" onclick={ontheirs}>{m.portal_maker_stale_theirs()}</button>
+        <button type="button" onclick={() => desk.keepMine()}>
+          {m.portal_maker_stale_mine()}
+        </button>
+      </div>
+    {/if}
   </header>
 
-  {#if desk.stale}
-    <div class="maker__note" role="alert">
-      <p>
-        <b>
-          {desk.stale.by
-            ? m.portal_maker_stale_by({ name: desk.stale.by, when: whenOf(desk.stale.at) })
-            : m.portal_maker_stale({ when: whenOf(desk.stale.at) })}
-        </b>
-        {m.portal_maker_stale_body()}
-      </p>
-      <button type="button" onclick={ontheirs}>{m.portal_maker_stale_theirs()}</button>
-      <button type="button" onclick={() => desk.keepMine()}>
-        {m.portal_maker_stale_mine()}
-      </button>
-    </div>
-  {:else if failed}
+  {#if failed}
     <div class="maker__note" role="alert">
       <p>{m.portal_maker_save_failed()} {desk.saving.errorMessage ?? ''}</p>
       <button type="button" onclick={() => desk.saving.retry()}>
         {m.portal_maker_save_again()}
       </button>
     </div>
-  {:else if desk.leftBehind}
+  {:else if !desk.stale && desk.leftBehind}
     <div class="maker__note">
       <p>{m.portal_maker_aside()}</p>
       <button type="button" onclick={onaside}>{m.portal_maker_aside_look()}</button>
@@ -356,7 +359,8 @@
     position: sticky;
     top: 0;
     z-index: var(--z-sticky);
-    padding-inline: var(--space-3);
+    --maker-side: var(--space-3);
+    padding-inline: var(--maker-side);
     background-color: var(--color-background);
     border-bottom: var(--border-width) var(--border-style) var(--color-border);
   }
@@ -513,6 +517,11 @@
     background-color: var(--color-surface-secondary);
   }
 
+  /* From edge to edge there too. */
+  .maker__top .maker__note {
+    margin-inline: calc(-1 * var(--maker-side));
+  }
+
   .maker__note p {
     flex: 1 1 20rem;
     margin: 0;
@@ -622,7 +631,10 @@
   }
 
   @media (--breakpoint-lg) {
-    .maker__top,
+    .maker__top {
+      --maker-side: var(--space-6);
+    }
+
     .maker__note {
       padding-inline: var(--space-6);
     }

@@ -38,8 +38,8 @@
         <button
           type="button"
           aria-describedby="{uid}-{i}"
-          disabled={busy}
-          onclick={() => onfix(check)}
+          aria-disabled={busy}
+          onclick={() => busy || onfix(check)}
         >
           {busy ? m.portal_maker_check_publishing_it() : check.act}
         </button>
@@ -88,11 +88,11 @@
     cursor: pointer;
   }
 
-  button:hover:not(:disabled) {
+  button:hover:not([aria-disabled='true']) {
     background-color: var(--color-surface-secondary);
   }
 
-  button:disabled {
+  button[aria-disabled='true'] {
     color: var(--color-text-secondary);
     cursor: default;
   }

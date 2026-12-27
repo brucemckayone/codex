@@ -272,6 +272,7 @@
     <ThePublish
       {maker}
       {whole}
+      {link}
       onfix={(check) => void toFix(check)}
       onwords={() => void toOldWords()}
       oncopy={() => void copyLink()}

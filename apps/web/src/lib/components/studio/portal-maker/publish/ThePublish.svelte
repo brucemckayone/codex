@@ -11,6 +11,7 @@
 
   @prop maker     The portal being worked on
   @prop whole     What can be done to it here
+  @prop link      Its address, as visitors have it
   @prop onfix     Go to where something is put right
   @prop onwords   Show the words of its old page
   @prop oncopy    Copy the portal's link
@@ -31,12 +32,13 @@
   interface Props {
     maker: Maker;
     whole: PublishWork;
+    link: string;
     onfix: (check: Check) => void;
     onwords: () => void;
     oncopy: () => void;
     ongone: () => void;
   }
-  const { maker, whole, onfix, onwords, oncopy, ongone }: Props = $props();
+  const { maker, whole, link, onfix, onwords, oncopy, ongone }: Props = $props();
 
   const count = $derived(maker.changes);
   const { inside, paying, missing, firstTime } = $derived(maker);
@@ -96,12 +98,24 @@
     heading?.focus();
   }
 
+  /** What was put right is gone from its list, and the cursor with it. */
+  async function keepPlace(): Promise<void> {
+    await tick();
+    if (document.activeElement === document.body) heading?.focus({ preventScroll: true });
+  }
+
+  /*
+   * A press stays switched on while it works, and `whole` takes no second one:
+   * one that is switched off lets go of the cursor, and a refusal would leave
+   * somebody without a mouse at the top of the site.
+   */
   async function publish(): Promise<void> {
     if (await whole.publish()) await toHead();
   }
   async function sell(on: boolean): Promise<void> {
     if (!(await whole.sell(on))) return;
-    toast.success(on ? m.portal_maker_out_back_done() : m.portal_maker_out_sale_done());
+    // Off sale is what the top says then. With changes waiting it says those.
+    if (on) toast.success(m.portal_maker_out_back_done());
     await toHead();
   }
   async function throwAway(): Promise<void> {
@@ -120,6 +134,11 @@
     });
     await toHead();
   }
+  /** The press goes with the trouble it stands under. */
+  async function tryAgain(act: () => Promise<unknown>): Promise<void> {
+    heading?.focus({ preventScroll: true });
+    await act();
+  }
   let sure = $state(false);
   let first: HTMLButtonElement | undefined = $state();
   async function ask(on: boolean): Promise<void> {
@@ -132,16 +151,26 @@
   }
 
   async function open(piece: string): Promise<void> {
-    if (await maker.pieces.publish(piece)) return whole.mended();
+    if (await maker.pieces.publish(piece)) {
+      whole.mended();
+      return keepPlace();
+    }
     toast.error(maker.pieces.troubleOf(piece) ?? m.portal_maker_path_piece_unpublished());
   }
   function fix(check: Check): void {
     if (check.piece) void open(check.piece);
-    else if (check.mend) maker.desk.edit(check.mend);
-    else onfix(check);
+    else if (check.mend) {
+      maker.desk.edit(check.mend);
+      void keepPlace();
+    } else onfix(check);
   }
 
   const trouble = $derived(whole.trouble && troubleWords(whole.trouble, stands));
+  let told: HTMLElement | undefined = $state();
+  $effect(() => {
+    // It may have been pressed far below here.
+    if (whole.trouble) told?.scrollIntoView({ block: 'nearest' });
+  });
   /** The same press once more. A refusal has said why, so it isn't offered. */
   const again = $derived.by(() => {
     const now = whole.trouble;
@@ -168,7 +197,14 @@
       </p>
     {/if}
     {#if stands === 'live' && !count}
-      <button type="button" onclick={oncopy}>{m.portal_maker_menu_copy_link()}</button>
+      <p class="out__address">
+        {link.replace(/^https?:\/\//, '')}
+        <button
+          type="button"
+          class="out__in-line"
+          aria-label={m.portal_maker_menu_copy_link()}
+          onclick={oncopy}>{m.portal_maker_about_address_copy()}</button>
+      </p>
     {/if}
   </header>
 
@@ -210,7 +246,15 @@
   {/if}
   {#if maker.look.length}
     <section>
-      <h3>{blocked ? m.portal_maker_out_checks_wait() : m.portal_maker_out_checks_look()}</h3>
+      <h3>
+        {#if blocked}
+          {m.portal_maker_out_checks_wait()}
+        {:else if mayPublish}
+          {m.portal_maker_out_checks_look()}
+        {:else}
+          {m.portal_maker_out_checks_look_live()}
+        {/if}
+      </h3>
       <CheckList
         checks={maker.look}
         doing={({ piece }) => !!piece && maker.pieces.isPublishing(piece)}
@@ -220,16 +264,18 @@
   {/if}
 
   {#if count && inside && !maker.takesAway}
-    <p>{some(inside, m.portal_maker_out_keeps_one, m.portal_maker_out_keeps)}</p>
+    <p class="out__loud">
+      {some(inside, m.portal_maker_out_keeps_one, m.portal_maker_out_keeps)}
+    </p>
   {/if}
 
   {#if trouble}
-    <div class="out__trouble" role="alert">
+    <div bind:this={told} class="out__trouble" role="alert">
       <p>{trouble}</p>
       {#if whole.trouble?.why === 'needs'}
         <CheckList checks={maker.said(whole.trouble.needs)} onfix={fix} />
       {:else if again}
-        <button type="button" onclick={() => void again()}>{m.portal_maker_out_again()}</button>
+        <button type="button" onclick={() => void tryAgain(again)}>{m.portal_maker_out_again()}</button>
       {/if}
     </div>
   {/if}
@@ -240,14 +286,15 @@
         <button
           type="button"
           class="out__publish"
-          disabled={blocked || !!whole.busy}
+          disabled={blocked}
+          aria-disabled={!!whole.busy}
           onclick={() => void publish()}>{publishWord}</button>
       {/if}
       {#if stands === 'off'}
         <button
           type="button"
           class={count ? undefined : 'out__publish'}
-          disabled={!!whole.busy}
+          aria-disabled={!!whole.busy}
           onclick={() => void sell(true)}
         >
           {count ? m.portal_maker_out_as_it_was() : m.portal_maker_menu_on()}
@@ -257,7 +304,7 @@
         <button
           type="button"
           class="out__quiet"
-          disabled={!!whole.busy}
+          aria-disabled={!!whole.busy}
           onclick={() => void throwAway()}>{m.portal_maker_out_throw()}</button>
       {/if}
       {#if blocked && mayPublish}<p>{m.portal_maker_out_once_done()}</p>{/if}
@@ -273,11 +320,11 @@
           : m.portal_maker_out_sale_nobody()}
       </p>
       {#if paying}
-        <p class="out__charged">
+        <p class="out__loud">
           {some(paying, m.portal_maker_out_sale_paying_one, m.portal_maker_out_sale_paying)}
         </p>
       {/if}
-      <button type="button" disabled={!!whole.busy} onclick={() => void sell(false)}>
+      <button type="button" aria-disabled={!!whole.busy} onclick={() => void sell(false)}>
         {whole.busy === 'off' ? m.portal_maker_out_working() : m.portal_maker_out_sale()}
       </button>
     </section>
@@ -297,7 +344,7 @@
             bind:this={first}
             type="button"
             class="out__delete"
-            disabled={!!whole.busy}
+            aria-disabled={!!whole.busy}
             onclick={() => void remove()}
           >
             {whole.busy === 'delete'
@@ -341,6 +388,8 @@
     font-size: var(--text-3xl);
     line-height: var(--leading-tight);
     color: var(--color-text);
+    /* Under the bar that stays, the news would be there and not seen. */
+    scroll-margin-top: calc(var(--maker-top, 0px) + var(--space-6));
   }
 
   /* The news is put under the cursor to be read out. It is no control. */
@@ -376,6 +425,7 @@
   }
 
   .out__trouble {
+    scroll-margin-block: calc(var(--maker-top, 0px) + var(--space-4)) var(--space-8);
     display: grid;
     justify-items: start;
     gap: var(--space-3);
@@ -385,7 +435,8 @@
   }
 
   .out__trouble p,
-  .out__charged {
+  .out__loud,
+  .out__address {
     color: var(--color-text);
   }
 
@@ -414,7 +465,7 @@
     cursor: pointer;
   }
 
-  button:hover:not(:disabled) {
+  button:hover:not(:disabled, [aria-disabled='true']) {
     background-color: var(--color-surface-secondary);
   }
 
@@ -423,7 +474,8 @@
     outline-offset: var(--space-0-5);
   }
 
-  button:disabled {
+  button:disabled,
+  button[aria-disabled='true'] {
     opacity: 0.6;
     cursor: default;
   }
@@ -437,7 +489,7 @@
     font-weight: var(--font-semibold);
   }
 
-  .out__publish:hover:not(:disabled) {
+  .out__publish:hover:not(:disabled, [aria-disabled='true']) {
     background-color: var(--color-interactive-hover);
     color: var(--color-on-interactive-hover);
   }
@@ -452,6 +504,11 @@
     border-color: transparent;
     text-decoration: underline;
     text-underline-offset: 0.2em;
+  }
+
+  .out__address {
+    max-width: none;
+    overflow-wrap: anywhere;
   }
 
   /* In a line of words it is as high as a finger, and the line is not. */
