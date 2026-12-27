@@ -73,7 +73,10 @@ export interface PortalDocPrice {
  * only: no visitor is ever sent them. In the old page's order.
  */
 export interface PortalOldWords {
-  /** The kind of part they stood in: 'benefits', 'text'. */
+  /**
+   * The kind of part they stood in: 'benefits', 'text'. Or 'button', for what
+   * was on a button or beside one in any part: no visitor is shown those today.
+   */
   part: string;
   /** Whether they are the creator's own title over that part. */
   title: boolean;
