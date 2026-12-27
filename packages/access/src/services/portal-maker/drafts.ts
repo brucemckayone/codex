@@ -323,19 +323,16 @@ export async function stagesAreItsOwn(
 }
 
 /**
- * Give a page that shares another's course, or has none, a course of its own,
- * with the page's id. Not while it is public: the two sell one course then, and
- * somebody who bought it would be offered the second as something new.
+ * Before a page that shares another's course is written by itself. Not while it
+ * is public: the two sell one course then, and somebody who bought it would be
+ * offered the second as something new.
  *
  * The page is held (`holdPortal`), so it is as it is read here.
  */
-export async function ownCourse(
+export async function apartFromFirst(
   tx: Tx,
-  organizationId: string,
-  { own, page, course }: FoundPortal,
-  userId: string
+  { page, course }: FoundPortal
 ): Promise<void> {
-  if (own) return;
   if (course && page.status === 'published')
     throw new ConflictError(
       `This page sells the same portal as “${course.title}”, and both are public. Take one of them down before you change this one here.`
@@ -344,6 +341,22 @@ export async function ownCourse(
   // address, and its own page's is where it belongs.
   if (course && course.slug === page.slug)
     await backToItsPage(tx, course.id, page.id);
+}
+
+/**
+ * Give a page that shares another's course, or has none, a course of its own,
+ * with the page's id. An empty one: what it showed was the first one's, and is in
+ * the document that is saved with this.
+ */
+export async function ownCourse(
+  tx: Tx,
+  organizationId: string,
+  portal: FoundPortal,
+  userId: string
+): Promise<void> {
+  if (portal.own) return;
+  await apartFromFirst(tx, portal);
+  const { page } = portal;
   await tx.insert(courses).values({
     id: page.id,
     organizationId,

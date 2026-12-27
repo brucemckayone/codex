@@ -44,16 +44,21 @@ export async function standingOf(
   // One that was made in the maker has a page as well, with nothing on it, which
   // nobody has ever seen. Today's builder can leave one as empty, and what its
   // course holds is only there: it has no draft yet.
-  if (!page || (draft && page.sections.length === 0 && !page.wasPublic))
+  const empty = !page?.wasPublic && page?.sections.length === 0;
+  if (!page || (draft && empty))
     return { oldPage: null, live: null, liveRev: '' };
   return {
     oldPage: page,
     live: null,
-    // A save gives one that nobody has seen its name, which is no change here.
-    liveRev: await markOf(state, {
-      ...page,
-      title: page.wasPublic ? page.title : '',
-    }),
+    // Empty, it has none, as after its first save: a publish sends back the one
+    // it was opened with. And that save gives one that nobody has seen its name,
+    // which is no change here.
+    liveRev: empty
+      ? ''
+      : await markOf(state, {
+          ...page,
+          title: page.wasPublic ? page.title : '',
+        }),
   };
 }
 

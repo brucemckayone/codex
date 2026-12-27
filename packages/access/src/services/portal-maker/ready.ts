@@ -74,7 +74,7 @@ export async function readyToPublish(
   const other = await otherPageOf(tx, portal, 'public');
   if (other)
     throw new ConflictError(
-      `“${other.title}” is public as well, and sells the same portal. Take that one down first.`
+      `“${other.title}” is public as well, and sells the same portal. Delete it, or unpublish it in the page builder, and then publish this one.`
     );
   await holdNamed(tx, organizationId, portal.id, doc);
 

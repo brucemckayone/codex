@@ -404,10 +404,10 @@ describe('deleted', () => {
   it('gives its address up, and one it had before', async () => {
     const id = await emptied();
     const was = world.slug('portal-takendown');
-    await maker.moveTo(world.orgId, id, me, 'moved-since');
+    await maker.moveTo(world.orgId, id, 'moved-since');
     await remove(id);
     for (const slug of [was, 'moved-since'])
-      expect(await maker.moveTo(world.orgId, live, me, slug)).toEqual({ slug });
+      expect(await maker.moveTo(world.orgId, live, slug)).toEqual({ slug });
   });
 
   it('lets go of its pieces, and not of those another portal holds', async () => {

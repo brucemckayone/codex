@@ -49,7 +49,9 @@ export async function setSale(
   if ((state === 'live') === on) return saleOf(tx, portal);
   if (!own || !course)
     throw new ConflictError(
-      `This page sells the same portal as “${course?.title ?? page.title}”. Change that one.`
+      on
+        ? `This page still shares its portal with “${course?.title ?? page.title}”. Change something in it first, and it becomes one of its own.`
+        : `This page sells the same portal as “${course?.title ?? page.title}”. Delete it, or unpublish it in the page builder.`
     );
   await lockDraft(tx, id);
   if (on) await canBeSoldAgain(tx, organizationId, portal);
@@ -57,7 +59,7 @@ export async function setSale(
     const other = await otherPageOf(tx, portal, 'public');
     if (other)
       throw new ConflictError(
-        `“${other.title}” is public as well, and sells the same portal. Take that one down first.`
+        `“${other.title}” is public as well, and sells the same portal. Delete it, or unpublish it in the page builder, first.`
       );
   }
   const status = on ? 'published' : 'draft';

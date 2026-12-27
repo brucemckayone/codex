@@ -1204,6 +1204,25 @@ describe('two people', () => {
     expect((await open(never)).liveRev).toBe(mark);
   });
 
+  it('made in today’s builder and never filled is published as it was opened', async () => {
+    const { id: page } = await journey.createJourney(
+      world.orgId,
+      world.person('creator'),
+      { title: 'New', pageType: 'course' }
+    );
+    const { id, liveRev } = await open(page);
+    const { rev } = await save(
+      plain({
+        stages: [stageOf(crypto.randomUUID(), [world.piece('paid')])],
+        price: { once: 4000, monthly: null, yearly: null, memberships: [] },
+      }),
+      0,
+      id
+    );
+    await maker.publish(world.orgId, id, me, { rev, liveRev });
+    expect((await open(id)).state).toBe('live');
+  });
+
   it('taken off sale since it was opened is told before it is put back on', async () => {
     for (const first of [true, false]) {
       const { rev } = await save(plain(), (await open()).rev);

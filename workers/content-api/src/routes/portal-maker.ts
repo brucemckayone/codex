@@ -331,7 +331,6 @@ app.put(
         .moveTo(
           ctx.organizationId,
           ctx.input.params.portalId,
-          ctx.user.id,
           ctx.input.body.slug
         )
         // Every card and page of it names the address. On a failure too: the
