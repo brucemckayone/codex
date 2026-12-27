@@ -341,6 +341,29 @@ it('opens at the part its address names', () => {
   expect(root()?.dataset.at).toBe('price');
 });
 
+it('draws the morning at half the pace once nothing else moves, and then rests', () => {
+  open(PORTALS.full);
+  rest();
+  const { stages } = portalDocumentOf(PORTALS.full);
+  top = 0;
+  by(`a[href="#stage-${stages.length}"]`).click();
+  let quick = 0;
+  let slow = 0;
+  while (asked.length || vi.getTimerCount()) {
+    if (asked.length) quick++;
+    else slow++;
+    if (quick + slow > 4000) throw new Error('It never rests');
+    const now = asked;
+    asked = [];
+    clock += 16;
+    vi.advanceTimersByTime(16);
+    for (const frame of now) frame(clock);
+  }
+  // It gets light for half a minute, and the stone has come up long before.
+  expect(slow).toBeGreaterThan(quick / 2);
+  expect(asked).toHaveLength(0);
+});
+
 it('never moves by itself with less motion, and is still at every place', () => {
   still = true;
   open(PORTALS.full);

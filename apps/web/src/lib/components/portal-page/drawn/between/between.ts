@@ -525,6 +525,8 @@ function between(root: HTMLElement, of: BetweenOf, life: Life): Drawing {
     const calm = still();
     const y = scrolled();
     let busy = false;
+    // What comes so slowly that half as many pictures show it as well: the eyes in the dark, and the morning.
+    let slowly = false;
     if (opened < 1) {
       begun ||= now;
       opened = calm || y > H * 0.4 ? 1 : clamp((now - begun) / (1000 * PARTS));
@@ -573,7 +575,7 @@ function between(root: HTMLElement, of: BetweenOf, life: Life): Drawing {
     const eyes = used;
     if (calm) used = down ? 1 : 0;
     else used = clamp(used + (down ? dt / DARK : -dt / 2));
-    if (Math.abs(used - eyes) > 1e-4 && used < 1) busy = true;
+    if (Math.abs(used - eyes) > 1e-4 && used < 1) slowly = true;
 
     // Morning. It comes with the last of the walking, and then it goes on by itself, as slowly as a morning does.
     const turn = walls.findIndex((wall) => wall.turn);
@@ -585,7 +587,7 @@ function between(root: HTMLElement, of: BetweenOf, life: Life): Drawing {
       // With less motion it stays gold.
       if (s > end - 0.2 * W && sun < 1 && !calm) {
         sun = Math.min(1, sun + dt / MORNING);
-        busy = true;
+        slowly = true;
       }
     }
     // The stone moves as the words do: it goes down slowly, and it comes back up.
@@ -602,7 +604,8 @@ function between(root: HTMLElement, of: BetweenOf, life: Life): Drawing {
     if (near !== stopNow) arrive(page, near);
     if (draw(page, view, s, { now, came, near })) busy = true;
     if (busy) tune(dt);
-    return busy ? 'moving' : 'resting';
+    if (busy) return 'moving';
+    return slowly ? 'drifting' : 'resting';
   }
 
   /** Paints the slabs that are in sight and puts the words on them. Says whether a photograph is still coming. */
