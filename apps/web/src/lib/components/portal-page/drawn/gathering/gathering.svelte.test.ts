@@ -161,15 +161,15 @@ describe.each([1440, 390])('on a page %i wide', (wide) => {
     width = wide;
     open(input);
     const { length } = input.stages;
-    expect(root()?.hasAttribute('data-placed')).toBe(length > 0);
+    expect(root()?.hasAttribute('data-placed')).toBe(true);
     for (const y of [0, 300, 900, 4000]) {
       top = y;
       dispatchEvent(new Event('scroll'));
       rest();
       expect(broken()).toEqual([]);
     }
-    if (length) expect(paths().length).toBeGreaterThan(length);
-    else expect(paths()).toEqual([]);
+    // With no stages there is you, and the line that becomes the button.
+    expect(paths().length).toBeGreaterThan(length || 1);
   });
 });
 
@@ -230,18 +230,100 @@ it('places a stage that is told anew as if it had never been anything else', () 
   expect(told.length).toBeGreaterThan(10);
 });
 
-it('takes its drawing away when the portal has no stages any more', () => {
-  const props = open(PORTALS.many);
+describe('before any stage is written', () => {
+  /** Down to the end, where every line has come as far as it goes. */
+  const toTheEnd = () => {
+    top = 9000;
+    dispatchEvent(new Event('scroll'));
+    rest();
+  };
+
+  /** How much is drawn of the one that is in more than one colour on its way. */
+  const toTheButton = () =>
+    document
+      .querySelector('.held g path[fill="url(#gathering-along)"]')
+      ?.getAttribute('d')?.length ?? 0;
+
+  it.each([
+    1440, 390,
+  ])('there is you, and you become the button, at %i', (wide) => {
+    width = wide;
+    apart = 1600;
+    open(PORTALS.empty);
+    rest();
+    expect(paths()).toHaveLength(2);
+    // It has hardly set out at the top, and at the end it is all there.
+    const early = toTheButton();
+    toTheEnd();
+    expect(paths()).toHaveLength(2);
+    expect(toTheButton()).toBeGreaterThan(3 * early);
+    expect(broken()).toEqual([]);
+  });
+
+  it('it lies under the words where there is nothing to press', () => {
+    open({ ...PORTALS.closed, stages: [] });
+    toTheEnd();
+    expect(document.querySelector('#price .go')).toBeNull();
+    expect(paths()).toHaveLength(2);
+    expect(broken()).toEqual([]);
+  });
+
+  it('grows from there when stages are written, and goes back when they are taken away', () => {
+    const props = open(PORTALS.empty);
+    rest();
+    const alone = paths();
+    props.doc = portalDocumentOf(PORTALS.many);
+    flushSync();
+    rest();
+    expect(paths().length).toBeGreaterThan(PORTALS.many.stages.length);
+    props.doc = portalDocumentOf(PORTALS.empty);
+    flushSync();
+    rest();
+    expect(paths()).toEqual(alone);
+    // One pale copy for each of the small words that are there now, and none of those that went.
+    const small = document.querySelectorAll('.lede p, .once, .facts');
+    expect(document.querySelectorAll('.over')).toHaveLength(small.length);
+    expect(document.querySelectorAll('[id^="gathering-over"]')).toHaveLength(
+      small.length
+    );
+  });
+});
+
+it.each([
+  ['no stage', 0],
+  ['one', 1],
+])('goes down beside the words of a phone where it can be seen, however light it is: %s', (_, n) => {
+  width = 390;
+  apart = 1600;
+  open({ ...PORTALS.full, stages: PORTALS.full.stages.slice(0, n) });
+  top = 40_000;
+  dispatchEvent(new Event('scroll'));
   rest();
-  expect(paths().length).toBeGreaterThan(0);
-  expect(document.querySelectorAll('#start .over').length).toBeGreaterThan(1);
-  props.doc = portalDocumentOf(PORTALS.empty);
-  flushSync();
-  expect(root()?.hasAttribute('data-placed')).toBe(false);
-  expect(
-    document.querySelectorAll('.over, [id^="gathering-over"]')
-  ).toHaveLength(0);
-  expect(paths()).toEqual([]);
+  const d = document
+    .querySelector('.held g path[fill="url(#gathering-along)"]')
+    ?.getAttribute('d');
+  const at = [...(d ?? '').matchAll(/(-?[\d.]+) (-?[\d.]+)/g)].map(
+    ([, x, y]) => [Number(x), Number(y)]
+  );
+  const foot = Math.max(...at.map(([, y]) => y));
+  const beside = at.filter(([, y]) => y > foot - 500 && y < foot - 300);
+  expect(beside.length).toBeGreaterThan(4);
+  // Its right side is a finger's breadth from the edge, and it never reaches the words.
+  const right = Math.max(...beside.map(([x]) => x));
+  expect(right).toBeGreaterThan(7);
+  expect(right).toBeLessThan(16);
+});
+
+it('takes its drawing away with it', () => {
+  open(PORTALS.many);
+  rest();
+  const own = root();
+  if (page) unmount(page);
+  page = null;
+  expect(own?.hasAttribute('data-placed')).toBe(false);
+  expect(own?.querySelectorAll('.over, [id^="gathering-over"]')).toHaveLength(
+    0
+  );
   expect(asked).toHaveLength(0);
 });
 

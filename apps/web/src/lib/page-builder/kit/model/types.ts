@@ -43,7 +43,7 @@ export interface PageDesign {
   world?: PortalWorldId;
   /** Its cover carries its own lettering (Codex-4mxee.10.2); unset is false. */
   lettered?: boolean;
-  /** Which drawn page sells the portal; unset is Through (`PORTAL_PAGE_IDS`). */
+  /** Which drawn page sells the portal; unset is The gathering (`DEFAULT_PORTAL_PAGE`). */
   page?: PortalPageId;
 }
 

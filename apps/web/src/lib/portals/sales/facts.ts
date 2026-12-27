@@ -86,12 +86,12 @@ export const holds = (stage: {
 }): string =>
   `${cap(plural(stage.practices.length, 'practice'))}${stage.min ? `, ${lasts(stage.min)}` : ''}`;
 
-/** "Three stages, four practices, 2 h 41 min". Null when there is no curriculum yet. */
+/** "Three stages, four practices, 2 h 41 min". Null when there is no curriculum yet; only the stages while nothing is in them. */
 export function sum({ totals }: PortalDocument): string | null {
   if (!totals.stages) return null;
   return [
     cap(plural(totals.stages, 'stage')),
-    plural(totals.practices, 'practice'),
+    ...(totals.practices ? [plural(totals.practices, 'practice')] : []),
     ...(totals.min ? [lasts(totals.min)] : []),
   ].join(', ');
 }
@@ -134,10 +134,9 @@ export function standing(
 }
 
 /**
- * What happens after paying, in order, for the way chosen. Where the stages
- * are not at hand, ask with none: what waits first is then left out. (Never
- * call an export `then`: a module with one is taken for a promise by
- * `import()`.)
+ * What happens after paying, in order, for the way chosen. Before any stage is
+ * written there is none to land in, and nothing that waits. (Never call an
+ * export `then`: a module with one is taken for a promise by `import()`.)
  */
 export function afterPaying(
   { stages }: Pick<PortalDocument, 'stages'>,
@@ -145,7 +144,7 @@ export function afterPaying(
 ): string[] {
   const first = stages.flatMap((stage) => stage.practices)[0];
   return [
-    'You land inside, with every stage open.',
+    ...(stages.length ? ['You land inside, with every stage open.'] : []),
     ...(first
       ? [
           `${first.title} is waiting.${first.min ? ` It takes ${lasts(first.min)}.` : ''}`,

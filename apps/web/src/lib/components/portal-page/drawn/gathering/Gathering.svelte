@@ -9,8 +9,8 @@
   The words are here, whole, from the server: with no script the page reads
   from the title to the price, one part under another, and the way in is a
   form. `gathering.ts` then stands them where the lines leave them room
-  (`[data-placed]`) and draws. A portal with no stages yet has no lines to
-  gather: its words stay on the paper.
+  (`[data-placed]`) and draws. A portal with no stages yet has you, and you
+  become the button: nothing has joined you on the way.
 
   Everything said is in `doc`; what each stage does to the line is worked out
   from how deep it is (`words.ts`).
@@ -90,8 +90,7 @@
   });
   let root: HTMLElement | undefined = $state();
   keepDrawn({
-    // With no stages yet there is nothing to gather.
-    root: () => (n ? root : null),
+    root: () => root,
     start(on) {
       return startGathering(on, {
         colours,
@@ -259,7 +258,7 @@
 
 <div
   bind:this={root}
-  class={['dp-gathering', !n && 'bare']}
+  class="dp-gathering"
   data-here={here || 'start'}
   style:--ink={brand.ink}
   style:--words={brand.words}
@@ -376,7 +375,7 @@
           <li>
             <a class="band" href="#stage-{i + 1}">
               <b>{stage.name}</b>
-              <span class="num">{holds(stage)}</span>
+              {#if stage.practices.length}<span class="num">{holds(stage)}</span>{/if}
               {#if stage.gloss && stage.gloss.length <= SHORT}<em>{stage.gloss}</em>{/if}
             </a>
           </li>

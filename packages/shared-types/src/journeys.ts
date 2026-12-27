@@ -190,7 +190,7 @@ export interface SectionDesign {
    */
   lettered?: boolean;
   /**
-   * Which sales page the portal draws; unset is 'through'. Page-only, as
+   * Which sales page the portal draws; unset is 'gathering'. Page-only, as
    * `world` is: a save strips it from a section (`journeyPageDesignSchema`).
    */
   page?: PortalPageId;

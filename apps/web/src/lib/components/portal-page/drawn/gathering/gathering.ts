@@ -252,6 +252,10 @@ function gathering(
       go: boxAt('#price .go'),
     };
     const returned = parts.find((part) => part.way === 'return');
+    const last = parts.at(-1);
+    const ends = last
+      ? last.y + (last.way === 'return' ? turn : last.h)
+      : (boxes.before ?? boxOf(start)).b;
     const minute = first / sum;
     const scene = makeScene({
       ...placed,
@@ -263,7 +267,7 @@ function gathering(
       lying,
       minute,
       nightEnd: returned ? returned.y + 4 : 0,
-      turn,
+      ends,
     });
 
     const canvas = one<HTMLCanvasElement>('.light');
@@ -307,7 +311,7 @@ function gathering(
     page = {
       sheet,
       tall,
-      times: timesOf({ sheet, parts, boxes, hold, turn }),
+      times: timesOf({ sheet, parts, boxes, hold, ends }),
       parts,
       boxes,
       scene,

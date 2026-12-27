@@ -117,8 +117,16 @@ describe('what happens after paying', () => {
       expect(afterPaying(doc(), id).at(-1)).toContain('it closes when');
   });
 
-  it('promises no practice when there is none', () => {
-    expect(afterPaying(doc({ stages: [] }), 'once')).toHaveLength(2);
+  it('promises no stage and no practice before there are any', () => {
+    expect(afterPaying(doc({ stages: [] }), 'once')).toEqual([
+      'It stays open to you, with no end date.',
+    ]);
+    const [first] = doc().stages;
+    const empty = { ...first, practices: [] };
+    expect(afterPaying(doc({ stages: [empty] }), 'once')).toEqual([
+      'You land inside, with every stage open.',
+      'It stays open to you, with no end date.',
+    ]);
   });
 });
 
@@ -143,6 +151,9 @@ describe('counting', () => {
     expect(sum(doc())).toBe('One\u00a0stage, one\u00a0practice, 9\u00a0min');
     expect(sum(doc({ totals: { stages: 0, practices: 0, min: null } }))).toBe(
       null
+    );
+    expect(sum(doc({ totals: { stages: 3, practices: 0, min: null } }))).toBe(
+      'Three\u00a0stages'
     );
     expect(holds({ practices: [], min: null })).toBe('No\u00a0practices');
     expect(kindOf({ title: '', kind: 'Reading', min: null })).toBe('Reading');

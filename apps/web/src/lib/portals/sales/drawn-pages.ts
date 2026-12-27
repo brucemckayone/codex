@@ -14,8 +14,8 @@ import {
 
 export const DRAWN_PAGES = [
   // The first is the default, and draws a portal whose own page is not in the app yet.
-  'through',
   'gathering',
+  'through',
   'light',
   'touch',
   'around',

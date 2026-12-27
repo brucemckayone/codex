@@ -54,8 +54,8 @@ afterEach(() => {
   page = null;
 });
 
-/** Its first doorway stands there before any stage is written. */
-const OPENS_EMPTY = 'through';
+/** What they draw before any stage is written: the first doorway, and the line that is you. */
+const OPENS_EMPTY = ['through', 'gathering'];
 
 describe.each(PAGES)('%s', (name, Page) => {
   function open(state: keyof typeof PORTALS) {
@@ -94,7 +94,9 @@ describe.each(PAGES)('%s', (name, Page) => {
 
   it('draws a portal with no stages only if it can, and starts once whenever it does', () => {
     const props = open('empty');
-    expect(picture.start).toHaveBeenCalledTimes(name === OPENS_EMPTY ? 1 : 0);
+    expect(picture.start).toHaveBeenCalledTimes(
+      OPENS_EMPTY.includes(name) ? 1 : 0
+    );
     props.doc = portalDocumentOf(PORTALS.full);
     flushSync();
     expect(picture.start).toHaveBeenCalledOnce();
@@ -104,7 +106,7 @@ describe.each(PAGES)('%s', (name, Page) => {
     const props = open('full');
     props.doc = portalDocumentOf(PORTALS.empty);
     flushSync();
-    const stays = name === OPENS_EMPTY ? 1 : 0;
+    const stays = OPENS_EMPTY.includes(name) ? 1 : 0;
     expect(picture.destroy).toHaveBeenCalledTimes(1 - stays);
     expect(picture.refresh).toHaveBeenCalledTimes(stays);
   });

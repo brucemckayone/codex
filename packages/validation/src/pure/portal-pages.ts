@@ -95,6 +95,7 @@ const drawn = {
 } as const;
 
 export const PORTAL_PAGES = [
+  { id: 'gathering', ...drawn, best: { from: 1, to: 12 }, questions: [] },
   {
     id: 'through',
     ...drawn,
@@ -108,7 +109,6 @@ export const PORTAL_PAGES = [
       },
     ],
   },
-  { id: 'gathering', ...drawn, best: { from: 2, to: 12 }, questions: [] },
   { id: 'light', ...drawn, best: { from: 1, to: 12 }, questions: [] },
   { id: 'touch', ...drawn, best: { from: 2, to: 12 }, questions: [] },
   { id: 'around', ...drawn, best: { from: 1, to: 12 }, questions: [] },
