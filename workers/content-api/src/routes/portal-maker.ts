@@ -170,6 +170,7 @@ app.get(
       ctx.services.portalMaker.open(
         ctx.organizationId,
         ctx.input.params.portalId,
+        ctx.user.id,
         ctx.env.R2_PUBLIC_URL_BASE
       ),
   })

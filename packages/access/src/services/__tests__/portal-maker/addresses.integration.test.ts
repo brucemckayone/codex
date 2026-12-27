@@ -8,7 +8,7 @@ import {
 import { eq } from 'drizzle-orm';
 import { afterAll, afterEach, beforeEach, expect, it } from 'vitest';
 import { CourseJourneyService } from '../../course-journey-service';
-import { makerOn, meanwhile, PICTURES } from '../helpers/portal-maker';
+import { docOf, makerOn, meanwhile, PICTURES } from '../helpers/portal-maker';
 
 const db = setupTestDatabase();
 const maker = makerOn(db);
@@ -135,13 +135,47 @@ it('a second page that moves leaves the first one its old links', async () => {
   expect(await leadsTo(second)).toEqual({ slug: first });
 });
 
+it('a second page that was saved, and moves then, leaves the first one its old links', async () => {
+  const first = world.slug('portal-live');
+  const { id: copy, slug: second } = await journey.duplicateJourneyPage(
+    world.orgId,
+    me,
+    world.id('page live')
+  );
+  await db
+    .update(landingPages)
+    .set({ publishedAt: new Date() })
+    .where(eq(landingPages.id, copy));
+  await db.insert(portalAddresses).values({
+    organizationId: world.orgId,
+    slug: second,
+    courseId: world.portal('live'),
+  });
+  // A portal of its own from here on, at the address it had as a second page.
+  await maker.save(world.orgId, copy, me, { rev: 0, changes: 1, doc: docOf() });
+  await move(copy, 'bone-deep');
+  expect(await leadsTo(second)).toEqual({ slug: first });
+});
+
+it('moves a page that was public once and whose course is gone', async () => {
+  const pageId = world.id('page live');
+  const old = world.slug('portal-live');
+  await db
+    .update(courses)
+    .set({ deletedAt: new Date() })
+    .where(eq(courses.id, world.portal('live')));
+  expect(await move(pageId, 'bone-deep')).toEqual({ slug: 'bone-deep' });
+  // There is no portal that a link to it could lead to.
+  expect(await leadsTo(old)).toBeNull();
+});
+
 it('moves a second page alone, which goes on showing what it did', async () => {
   const { id: copy } = await journey.duplicateJourneyPage(
     world.orgId,
     me,
     world.id('page live')
   );
-  const open = () => maker.open(world.orgId, copy, PICTURES);
+  const open = () => maker.open(world.orgId, copy, me, PICTURES);
   const before = await open();
   expect(before.oldPage?.stages.length).toBeGreaterThan(1);
   await move(copy, 'bone-deep');

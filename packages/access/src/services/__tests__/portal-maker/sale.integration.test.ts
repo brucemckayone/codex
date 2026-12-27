@@ -87,7 +87,7 @@ afterEach(async () => {
 afterAll(teardownTestDatabase);
 
 const sale = (on: boolean, id = live) => maker.sale(world.orgId, id, on);
-const open = (id = live) => maker.open(world.orgId, id, PICTURES);
+const open = (id = live) => maker.open(world.orgId, id, me, PICTURES);
 const remove = (id: string) => maker.remove(world.orgId, id);
 const courseOf = async (id = live) =>
   (await db.select().from(courses).where(eq(courses.id, id)))[0];

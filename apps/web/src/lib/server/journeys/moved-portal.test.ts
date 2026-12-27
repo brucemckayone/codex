@@ -75,6 +75,20 @@ describe('a portal’s page that is not found', () => {
     moved.mockResolvedValue(null);
     const answer = notFound();
     expect((await visit({ answer })).response).toBe(answer);
+    expect(await answer.text()).toBe('There is nothing here.');
+  });
+
+  it('drops the page it had drawn, and leads on when that fails', async () => {
+    for (const dropping of [undefined, Promise.reject(new Error('no'))]) {
+      dropping?.catch(() => {});
+      const cancel = vi.fn(() => dropping);
+      const answer = new Response(new ReadableStream({ cancel }), {
+        status: 404,
+      });
+      const { response } = await visit({ answer });
+      expect(response.status).toBe(302);
+      expect(cancel).toHaveBeenCalledTimes(1);
+    }
   });
 
   it('stays not found, and says so in the logs, when it could not be asked', async () => {

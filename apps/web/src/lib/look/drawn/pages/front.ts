@@ -8,6 +8,7 @@
  * the sentence round it with it.
  */
 import type { StoredFront } from '@codex/validation/pure';
+import { enoughToCount } from '$lib/front/enough';
 import type {
   FrontPortalRow,
   PersonRow,
@@ -107,8 +108,8 @@ export function linesUnderName(
 
 /** "29 films, recordings and reads, and four portals that go deeper." */
 export function howMuch(counts: FrontCounts, portals: number): string {
-  // One piece, or a number not read: only what they are for.
-  if (!countsKnown(counts) || counts.pieces < 2) return '';
+  // Too few to count, or a number not read: only what they are for.
+  if (!countsKnown(counts) || !enoughToCount(counts.pieces)) return '';
   const said = {
     count: String(counts.pieces),
     kinds: list(kindsOf(counts, false)),

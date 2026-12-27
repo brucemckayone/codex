@@ -22,15 +22,13 @@ import {
   DEFAULT_PORTAL_PAGE,
   LOOK_KEY,
   mayChooseLook,
+  TODAY_PAGE,
 } from '@codex/validation/pure';
 import { eq, type SQL, sql } from 'drizzle-orm';
 import { emptyDocument } from './document';
 import { addressesOf } from './pictures';
 import { documentOfRow, type PublishedRow } from './published';
 import { plansAndMemberships } from './stored';
-
-/** The page of every space that wears no look of its own. */
-const TODAY = 'today';
 
 /**
  * Null while its page is still today's builder's, and nothing is read to say so:
@@ -98,8 +96,8 @@ async function drawsPages(
 export function asSeen(doc: PortalDoc, draws: boolean): VisitorPortal['doc'] {
   // The path, the price and the films come with the page's own reads.
   const { oldWords: _, stages: _s, price, film: _f, ...all } = doc;
-  const page = draws ? (doc.page ?? DEFAULT_PORTAL_PAGE) : TODAY;
-  const isToday = page === TODAY;
+  const page = draws ? (doc.page ?? DEFAULT_PORTAL_PAGE) : TODAY_PAGE;
+  const isToday = page === TODAY_PAGE;
   const on = (part: PortalDoc['off'][number]) => !doc.off.includes(part);
   const answers = { ...doc.choices[page] };
   const leaveOut = (when: boolean, ...keys: string[]) => {

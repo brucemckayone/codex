@@ -226,6 +226,9 @@ function heldFrom(grant: AccessGrant): ContentHeld | null {
   return by == null ? null : { by, until: null };
 }
 
+/** How many pieces {@link ContentAccessService.listViewable} decides at once. */
+const VIEWABLE_AT_ONCE = 4;
+
 /**
  * Content Access Service
  *
@@ -252,9 +255,6 @@ function heldFrom(grant: AccessGrant): ContentHeld | null {
  * delegates to them, injecting the collaborators (`db`, `obs`, `r2`,
  * `purchaseService`, `revocation`) they need.
  */
-/** How many pieces {@link ContentAccessService.listViewable} decides at once. */
-const VIEWABLE_AT_ONCE = 4;
-
 export class ContentAccessService
   extends BaseService
   implements EntitlementResolver

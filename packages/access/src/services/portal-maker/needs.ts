@@ -19,7 +19,6 @@ export interface Known {
   plan: { now: PlanPrice; ready: boolean };
 }
 
-/** Without what its page can't do without: only the web knows the pages. */
 export function needsOf(doc: PortalDoc, known: Known): PortalNeed[] {
   const pieces = piecesOf(doc).filter(
     (id) => known.pieces.get(id)?.gone === false
@@ -36,6 +35,7 @@ export function needsOf(doc: PortalDoc, known: Known): PortalNeed[] {
     ),
     payoutsReady: known.payoutsReady,
     plan: known.plan,
+    // No page has a field it can't do without (`PORTAL_PAGES`, `needs`).
     pageLacks: [],
   });
 }

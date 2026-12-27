@@ -5,6 +5,7 @@ import {
   portalNeeds,
   priceFaults,
 } from '../pure/portal-needs';
+import { PORTAL_PAGES } from '../pure/portal-pages';
 
 const stage = (...pieces: string[]): PortalDoc['stages'][number] => ({
   id: 's',
@@ -54,6 +55,12 @@ describe('a portal that can go on sale', () => {
 });
 
 describe('what a portal needs', () => {
+  // A publish passes no such field on (`needsOf` in @codex/access), and a
+  // browser's word is not enough: the day a page has one, it has to look.
+  it('is nothing of its page’s own, for no page asks for a field', () => {
+    expect(PORTAL_PAGES.flatMap(({ needs }) => [...needs])).toEqual([]);
+  });
+
   it('is said in one order: what was deleted, then as the steps go, then its page', () => {
     const bare = doc({
       title: '  ',

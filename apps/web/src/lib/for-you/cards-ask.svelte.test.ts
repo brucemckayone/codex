@@ -5,7 +5,15 @@
  * price. While it is not known, and where it could not be read, there is none,
  * and nothing more is asked of the server.
  */
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from 'vitest';
 import {
   flushSync,
   mount,
@@ -22,6 +30,13 @@ import { _resetOrgCopyForTest, orgCopy } from '$lib/org-copy/org-copy.svelte';
 import type { OrgSets } from '$lib/org-copy/sets';
 import Cards from './__fixtures__/Cards.svelte';
 import type { ForYouAccess } from './types';
+
+// The two files that come once a card asks, read ahead: a slow machine reading
+// them is not a card that says nothing.
+beforeAll(async () => {
+  await import('./held-here.svelte');
+  await import('$lib/remote/held.remote');
+});
 
 const PORTAL = {
   pageId: 'p1',
@@ -219,16 +234,15 @@ describe('a card with a price', () => {
 
 // The creators' own address: no sets come there, so the card asks, once.
 describe('a piece’s card outside any space', () => {
-  const openThere = (signedIn: boolean) => {
-    app = mount(Cards, {
-      target: document.body,
-      props: { signedIn, portal: PORTAL as never, piece: PIECE },
-    });
+  const openThere = (person: string | null) => {
+    const props = $state({ person, portal: PORTAL as never, piece: PIECE });
+    app = mount(Cards, { target: document.body, props });
     flushSync();
+    return props;
   };
 
   it('a visitor sees its price at once, and nothing is asked', async () => {
-    openThere(false);
+    openThere(null);
     expect(seen()).toEqual(ASKS);
     expect(await settled()).toEqual(ASKS);
     expect(asking.readMayOpenNow).not.toHaveBeenCalled();
@@ -241,7 +255,7 @@ describe('a piece’s card outside any space', () => {
     ['nobody answers', () => Promise.reject(new Error('gone')), undefined],
   ])('signed in, and %s: said once that is known, and asked once', async (_, answer, says) => {
     asking.readMayOpenNow.mockImplementation(answer);
-    openThere(true);
+    openThere('sam');
     expect(seen().piece).toBeUndefined();
     expect((await settled()).piece).toBe(says);
     expect(asking.readMayOpenNow.mock.calls).toEqual([[['film']]]);
@@ -249,5 +263,41 @@ describe('a piece’s card outside any space', () => {
     expect(document.querySelector('#piece a[href="/content/film"]')).not.toBe(
       null
     );
+  });
+
+  // Signed in as somebody else in another tab, this one takes them over
+  // without a load.
+  it('another person is asked about for themselves, and is told nothing of the first one’s', async () => {
+    asking.readMayOpenNow.mockResolvedValueOnce([false]);
+    const props = openThere('sam');
+    expect((await settled()).piece).toBe('£12.00');
+
+    asking.readMayOpenNow.mockResolvedValueOnce([true]);
+    props.person = 'priya';
+    flushSync();
+    expect(seen().piece).toBeUndefined();
+    expect((await settled()).piece).toBeUndefined();
+    expect(asking.readMayOpenNow).toHaveBeenCalledTimes(2);
+
+    // The first one again: what was said of them still stands, unasked.
+    props.person = 'sam';
+    expect((await settled()).piece).toBe('£12.00');
+    expect(asking.readMayOpenNow).toHaveBeenCalledTimes(2);
+  });
+
+  it('an answer that comes once somebody else is there is not taken for theirs', async () => {
+    let answer: (may: boolean[]) => void = () => {};
+    asking.readMayOpenNow.mockReturnValueOnce(
+      new Promise((done) => {
+        answer = done;
+      })
+    );
+    const props = openThere('sam');
+    await settled();
+    asking.readMayOpenNow.mockResolvedValueOnce([null]);
+    props.person = 'priya';
+    await settled();
+    answer([false]);
+    expect((await settled()).piece).toBeUndefined();
   });
 });
