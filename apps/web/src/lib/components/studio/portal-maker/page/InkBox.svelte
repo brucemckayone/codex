@@ -68,6 +68,32 @@
   let caret = $state.raw<(Caret & { colour: string }) | null>(null);
   let chosen = $state.raw<ReturnType<typeof chosenIn>>([]);
   let around = $state.raw({ x: 0, y: 0, width: 0, height: 0 });
+  /**
+   * It was come to by the Tab key, or by whatever moves as that does. A press
+   * shows where the hand is by the cursor; this one is shown the whole text,
+   * for the cursor stands there before anybody has come.
+   */
+  let byKey = $state(false);
+  let placed = false;
+  /** Its window is behind another, and it is still the one that is written in. */
+  let behind = false;
+  function takeCursor(field: HTMLTextAreaElement): void {
+    placed = true;
+    byKey = false;
+    field.focus({ preventScroll: true });
+    placed = false;
+  }
+  function onfocus(): void {
+    if (!placed && !behind) byKey = true;
+    behind = false;
+    follow();
+  }
+  /** Into this window from the one around it: only the end of that press is heard here. */
+  function onkeyup(event: KeyboardEvent): void {
+    if (event.key !== 'Tab') return;
+    byKey = true;
+    follow();
+  }
   /** The hand is in it. The cursor of a window that is behind another waits there. */
   const held = () => document.activeElement === box && document.hasFocus();
 
@@ -87,7 +113,7 @@
       ...spot,
       height,
       y: spot.y + (spot.height - height) / 2,
-      colour: clear ? 'currentColor' : color,
+      colour: clear ? getComputedStyle(box?.parentElement ?? document.body).color : color,
     };
   }
 
@@ -107,13 +133,38 @@
     const spot = caretAt(on, value || asks, at);
     caret = spot && dressed(spot);
     chosen = value ? chosenIn(on, value, from, to) : [];
-    const all = listed(on).map((piece) => piece.getBoundingClientRect());
-    const [x, y] = [Math.min(...all.map((r) => r.left)), Math.min(...all.map((r) => r.top))];
-    around = {
+    const words = value || asks;
+    const letters = byKey ? chosenIn(on, words, 0, words.length) : [];
+    around = letters.length
+      ? ringed(boxRound(letters))
+      : boxRound(listed(on).map((piece) => piece.getBoundingClientRect()));
+  }
+
+  type Box = Record<'x' | 'y' | 'width' | 'height', number>;
+  function boxRound(all: readonly Box[]): Box {
+    const [x, y] = [Math.min(...all.map((one) => one.x)), Math.min(...all.map((one) => one.y))];
+    return {
       x,
       y,
-      width: Math.max(...all.map((r) => r.right)) - x,
-      height: Math.max(...all.map((r) => r.bottom)) - y,
+      width: Math.max(...all.map((one) => one.x + one.width)) - x,
+      height: Math.max(...all.map((one) => one.y + one.height)) - y,
+    };
+  }
+
+  /**
+   * With room round the letters for a ring, and whole in the window. A page's
+   * own box for its name can be as wide as the page: a ring round that would
+   * be a line across it.
+   */
+  const ROOM = 8;
+  const RING = 2;
+  function ringed({ x, y, width, height }: Box): Box {
+    const [left, top] = [Math.max(x - ROOM, RING), Math.max(y - ROOM, RING)];
+    return {
+      x: left,
+      y: top,
+      width: Math.min(x + width + ROOM, innerWidth - RING) - left,
+      height: Math.min(y + height + ROOM, innerHeight - RING) - top,
     };
   }
 
@@ -159,8 +210,9 @@
 
   /** Put the cursor in it, at the end. */
   export function write(): void {
-    box?.focus({ preventScroll: true });
-    box?.setSelectionRange(box.value.length, box.value.length);
+    if (!box) return;
+    takeCursor(box);
+    box.setSelectionRange(box.value.length, box.value.length);
   }
   export function leave(): void {
     box?.blur();
@@ -177,7 +229,7 @@
     // The browser would put it where its own unseen letters are.
     event.preventDefault();
     const field = box;
-    field.focus({ preventScroll: true });
+    takeCursor(field);
     const here = near(event);
     const from = event.shiftKey ? field.selectionStart : here;
     const choose = (to: number) => {
@@ -221,12 +273,17 @@
   }
   function onblur(): void {
     // Another window came to the front. Its cursor is still here.
-    if (document.activeElement !== box) onleave?.();
+    behind = document.activeElement === box;
+    if (behind) return;
+    byKey = false;
+    follow();
+    onleave?.();
   }
 </script>
 
 <textarea
   bind:this={box}
+  class:by-key={byKey}
   rows="1"
   aria-label={label || undefined}
   aria-hidden={label ? undefined : 'true'}
@@ -240,7 +297,10 @@
   style:top="{around.y}px"
   style:width="{around.width}px"
   style:height="{around.height}px"
+  style:--ink={caret?.colour}
+  {onfocus}
   {onkeydown}
+  {onkeyup}
   {oninput}
   {onblur}
 ></textarea>
@@ -280,11 +340,15 @@
     pointer-events: none;
   }
 
-  /* The cursor says where the hand is. A ring round it would be drawn round
-     nothing: the box is not seen. */
+  /* The cursor says where the hand is, once it has pressed. */
   textarea:is(:focus, :focus-visible) {
     outline: none;
     box-shadow: none;
+  }
+
+  /* Round the words, in their own colour: it is seen wherever they are read. */
+  textarea.by-key:focus {
+    outline: var(--border-width-thick) solid var(--ink, var(--color-focus));
   }
 
   textarea::selection {

@@ -112,6 +112,84 @@ describe('the cursor', () => {
   });
 });
 
+/*
+ * It stands on the words before anybody has come, so somebody who comes by the
+ * Tab key is shown the whole text (`by-key`). The browser's own part of a Tab
+ * is `focus()`, which is all this DOM knows of it.
+ */
+describe('who came by the Tab key', () => {
+  const ring = () => {
+    flushSync();
+    return box().classList.contains('by-key');
+  };
+  const press = () =>
+    box().parentElement?.dispatchEvent(
+      new MouseEvent('mousedown', { bubbles: true, cancelable: true })
+    );
+
+  it('is shown where they are, until they press or go', () => {
+    write('Ash');
+    expect(ring()).toBe(false);
+    box().focus();
+    expect(ring()).toBe(true);
+    type('Ash tree');
+    expect(ring()).toBe(true);
+    press();
+    expect(ring()).toBe(false);
+    box().blur();
+    box().focus();
+    expect(ring()).toBe(true);
+    box().blur();
+    expect(ring()).toBe(false);
+  });
+
+  it('is so from the window around it, where only the key’s end is heard', () => {
+    write('Ash');
+    component?.write();
+    expect(ring()).toBe(false);
+    const up = (key: string) =>
+      box().dispatchEvent(new KeyboardEvent('keyup', { key, bubbles: true }));
+    up('s');
+    expect(ring()).toBe(false);
+    up('Tab');
+    expect(ring()).toBe(true);
+  });
+
+  it('is by the letters, whole in the window, and not by the page’s box for them', async () => {
+    // Each letter 10 wide and 20 high, from the very corner.
+    Range.prototype.getClientRects = function (this: Range) {
+      return [new DOMRect(this.startOffset * 10, 0, 10, 20)];
+    } as never;
+    write('Ash');
+    const h1 = document.querySelector('h1') as HTMLElement;
+    h1.getBoundingClientRect = () => new DOMRect(0, 0, 1381, 547);
+    const at = async () => {
+      await vi.waitFor(() => expect(box().style.width).not.toBe('0px'));
+      await new Promise((done) => setTimeout(done, 50));
+      flushSync();
+      const { left, top, width, height } = box().style;
+      return [left, top, width, height];
+    };
+    press();
+    expect(await at()).toEqual(['0px', '0px', '1381px', '547px']);
+    box().blur();
+    box().focus();
+    expect(await at()).toEqual(['2px', '2px', '36px', '26px']);
+    Range.prototype.getClientRects = (() => []) as never;
+  });
+
+  it('isn’t whoever pressed, nor whoever comes back to this window', () => {
+    write('Ash');
+    press();
+    expect(document.activeElement).toBe(box());
+    expect(ring()).toBe(false);
+    // A window that goes behind takes the focus and leaves the place.
+    box().dispatchEvent(new FocusEvent('blur'));
+    box().dispatchEvent(new FocusEvent('focus'));
+    expect(ring()).toBe(false);
+  });
+});
+
 describe('the rest of the page', () => {
   const hushed = () =>
     [...document.querySelectorAll('[data-hush]')].map((e) => e.textContent);
