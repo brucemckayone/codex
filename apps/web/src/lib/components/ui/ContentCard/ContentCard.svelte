@@ -49,6 +49,7 @@
   import { contentAccessAction, contentToCard } from '$lib/card-styles/adapters';
   import type { CardAccess } from '$lib/card-styles/card-model';
   import { getCardStyleContext } from '$lib/card-styles/context';
+  import { getHeld } from '$lib/for-you/held.svelte';
   import { StyledCard } from '../StyledCard';
   import AudioWaveform from './AudioWaveform.svelte';
   import {
@@ -270,10 +271,10 @@
     openAccess = null,
     href = '#',
     progress = null,
-    price = null,
-    purchased = false,
-    included = false,
-    contentAccessType = null,
+    price: itsPrice = null,
+    purchased: saidPurchased = false,
+    included: saidIncluded = false,
+    contentAccessType: itsAccessType = null,
     isFollower = false,
     tierName = null,
     category = null,
@@ -288,6 +289,20 @@
     class: className,
     ...rest
   }: Props = $props();
+
+  // A price is not asked of somebody for what they have, whatever the page
+  // knew to say (Codex-3p1wp, `$lib/for-you/held.svelte`). Not asked where the
+  // caller has said what it takes, or that it is theirs.
+  const held = getHeld();
+  const has = $derived(
+    held.here && takes === undefined && !saidPurchased && !saidIncluded && (itsPrice?.amount ?? 0) > 0
+      ? held.here.piece(id)
+      : 'asks'
+  );
+  const purchased = $derived(saidPurchased || has === 'bought');
+  const included = $derived(saidIncluded || has === 'open');
+  const price = $derived(has === 'unknown' ? null : itsPrice);
+  const contentAccessType = $derived(has === 'unknown' ? null : itsAccessType);
 
   // The org's card style (Codex-7104r, plan D4). Today is this component's
   // own markup, below, untouched; any other style draws the same props as
@@ -361,11 +376,11 @@
             .filter(Boolean)
             .join(', '),
           takes:
-            contentAccessType === 'paid'
+            itsAccessType === 'paid'
               ? 'buy'
-              : contentAccessType === 'followers'
+              : itsAccessType === 'followers'
                 ? 'follow'
-                : contentAccessType === 'subscribers' || contentAccessType === 'team'
+                : itsAccessType === 'subscribers' || itsAccessType === 'team'
                   ? 'members'
                   : null,
         }

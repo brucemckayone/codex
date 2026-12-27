@@ -19,13 +19,17 @@
   status line and gives the cover its determinate progress bar.
 -->
 <script lang="ts">
+  import { getHeld, type HeldPortal, NOT_SAID } from '$lib/for-you/held.svelte';
   import type { EnrolledJourneyCard } from '$lib/page-builder';
   import JourneyEntryCard from './JourneyEntryCard.svelte';
   import { type JourneyCardRow, type PortalCardWords, journeyViewEntry } from './journey-entry-card';
 
   interface Props {
-    /** A `JourneyCardView`, or only the part of it the card reads. */
-    journey: JourneyCardRow;
+    /**
+     * A `JourneyCardView`, or only the part of it the card reads. Its ids tell
+     * whose it is: without them nobody inside is told a price.
+     */
+    journey: JourneyCardRow & HeldPortal;
     /** Destination URL — the caller builds it (cross-org-aware). */
     href: string;
     /**
@@ -39,13 +43,18 @@
       completedPractices: number;
       totalPractices: number;
     };
-    /** The caller's words for this person (see `journeyViewEntry`). */
+    /**
+     * The caller's words for this person (see `journeyViewEntry`). Left out,
+     * it asks its price, but never of somebody who has it or may have it.
+     */
     words?: PortalCardWords;
   }
 
   const { journey, href, progress, words }: Props = $props();
 
-  const entry = $derived(journeyViewEntry(journey, href, progress, words));
+  const held = getHeld();
+  const said = $derived(words ?? (held.here && held.here.portal(journey) !== 'asks' ? NOT_SAID : undefined));
+  const entry = $derived(journeyViewEntry(journey, href, progress, said));
 </script>
 
 <JourneyEntryCard {...entry} />
