@@ -25,7 +25,13 @@ import { eq, like } from 'drizzle-orm';
 import { afterAll, afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { ContentAccessService } from '../../ContentAccessService';
 import { CourseJourneyService } from '../../course-journey-service';
-import { docOf, makerOn, PICTURES, stageOf } from '../helpers/portal-maker';
+import {
+  docOf,
+  makerIs,
+  makerOn,
+  PICTURES,
+  stageOf,
+} from '../helpers/portal-maker';
 
 const db = setupTestDatabase();
 const maker = makerOn(db);
@@ -240,6 +246,17 @@ it('says of a price that somebody pays whether it can be another', async () => {
   expect(await wants({ monthly: 800 })).toEqual(['plan', 'payouts']);
   expect(await wants({ yearly: 8000 })).toEqual(['payouts']);
   expect(await wants({ monthly: null, yearly: null })).toEqual(['payouts']);
+});
+
+it('says first that whoever made it has left', async () => {
+  await makerIs(db, world, { status: 'inactive' });
+  expect((await portal('live')).needs).toEqual([
+    'maker_left',
+    // They own this space as well.
+    'payouts_space',
+  ]);
+  await makerIs(db, world, { status: 'active', role: 'owner' });
+  expect((await portal('live')).needs).toEqual(['payouts']);
 });
 
 it('a membership that is hidden is no way in', async () => {

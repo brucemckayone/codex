@@ -42,6 +42,7 @@ const around = (over: Partial<PortalAround> = {}): PortalAround => ({
   there: new Set(['a', 'b', 'f']),
   open: new Set(['a']),
   memberships: new Set(['t']),
+  makerIsHere: true,
   payoutsReady: true,
   spacePayoutsReady: true,
   plan: NEVER,
@@ -70,7 +71,7 @@ describe('what a portal needs', () => {
     expect(PORTAL_PAGES.flatMap(({ needs }) => [...needs])).toEqual([]);
   });
 
-  it('is said in one order: what was deleted, then as the steps go, then its page', () => {
+  it('is said in one order: that its maker left, what was deleted, then as the steps go, then its page', () => {
     const bare = doc({
       title: '  ',
       film: 'gone-film',
@@ -81,18 +82,19 @@ describe('what a portal needs', () => {
       portalNeeds(
         bare,
         around({
+          makerIsHere: false,
           payoutsReady: false,
           spacePayoutsReady: false,
           pageLacks: ['guide'],
         })
       )
     ).toEqual([
+      'maker_left',
       'gone:gone-film',
       'gone:gone-piece',
       'name',
       'practice',
       'price',
-      'payouts',
       'payouts_space',
       'page:guide',
     ]);
@@ -153,6 +155,14 @@ describe('what a portal needs', () => {
         JSON.stringify(price)
       ).toEqual(['payouts']);
     expect(portalNeeds(doc({ price: NO_PRICE }), none)).toEqual(['way_in']);
+  });
+
+  it('is not payouts as well, once whoever made it has left', () => {
+    const none = { payoutsReady: false };
+    expect(portalNeeds(doc(), around(none))).toEqual(['payouts']);
+    expect(portalNeeds(doc(), around({ ...none, makerIsHere: false }))).toEqual(
+      ['maker_left']
+    );
   });
 
   it('is the space’s payouts, sold by the month and the year alone', () => {

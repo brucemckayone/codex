@@ -14,6 +14,7 @@ export interface Known {
   pieces: ReadonlyMap<string, NamedPiece>;
   films: ReadonlyMap<string, PortalFilmNamed>;
   memberships: readonly PortalMembership[];
+  makerIsHere: boolean;
   payoutsReady: boolean;
   spacePayoutsReady: boolean;
   plan: PlanStanding & { ready: boolean };
@@ -33,6 +34,7 @@ export function needsOf(doc: PortalDoc, known: Known): PortalNeed[] {
     memberships: new Set(
       known.memberships.filter(({ hidden }) => !hidden).map(({ id }) => id)
     ),
+    makerIsHere: known.makerIsHere,
     payoutsReady: known.payoutsReady,
     spacePayoutsReady: known.spacePayoutsReady,
     plan: known.plan,

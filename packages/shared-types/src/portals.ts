@@ -188,8 +188,12 @@ export type PortalPictureSizes = Record<string, [number, number]>;
  * ({@link OpenPortal.plansReady}). `plan_checkout`: the same, and somebody is at
  * the checkout with the old one right now. Only a publish can say that one.
  * `payouts_space`: the space's owner can't be paid their part of it.
+ *
+ * `maker_left`: whoever made it isn't on this space's team any more, and its
+ * sales would be paid to them. No step of the maker puts that right.
  */
 export type PortalNeed =
+  | 'maker_left'
   | 'name'
   | 'practice'
   | 'way_in'
@@ -347,6 +351,8 @@ export interface OpenPortal {
   payers: PortalPayers;
   /** The space's memberships, the cheapest first. */
   memberships: PortalMembership[];
+  /** Whether whoever made it is on the space's team still. */
+  makerIsHere: boolean;
   /** Whether whoever made it can be paid; whose that is, is `payoutsOf`. */
   payoutsReady: boolean;
   /** Its maker's, and anybody who runs the space can be the one who opens it. */
@@ -368,6 +374,8 @@ export interface OpenPortal {
    * says it then.
    */
   spacePayoutsReady: boolean;
+  /** Who that owner is. No name either where a space has no owner. */
+  spacePayoutsOf: OpenPortal['payoutsOf'];
   /** Null when it could not be read: then nothing is said of what comes in. */
   fee: PortalFee | null;
   /** `oldPage` until its first publish from the maker. */

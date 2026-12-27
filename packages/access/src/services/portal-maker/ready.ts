@@ -30,7 +30,7 @@ import { holdPieces, piecesHeldBy } from '../portal-gates';
 import type { Tx } from '../portal-path';
 import { filmsOf, piecesOf } from './document';
 import { changedSince, holdDraft, lockDraft, stagesAreItsOwn } from './drafts';
-import { creatorOf, type FoundPortal, otherPageOf } from './find';
+import { creatorOf, type FoundPortal, onTheTeam, otherPageOf } from './find';
 import { needsOf } from './needs';
 import { picturesOf } from './pictures';
 import { nameFilms, namePieces } from './pieces';
@@ -162,6 +162,10 @@ export async function whatItNeeds(
     pieces,
     films,
     memberships: known,
+    // Whoever leaves waits: their place is held (`holdPortal`).
+    makerIsHere:
+      !!creatorId &&
+      (await onTheTeam(tx, organizationId, [creatorId])).has(creatorId),
     payoutsReady: creatorId ? await creatorCanBePaid(tx, creatorId) : false,
     spacePayoutsReady: spaceIsReady(
       await spacePayeeOf(tx, organizationId),

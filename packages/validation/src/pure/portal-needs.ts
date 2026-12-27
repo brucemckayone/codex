@@ -21,6 +21,8 @@ export interface PortalAround {
    * deleted opens nothing, and its page leaves it out.
    */
   memberships: ReadonlySet<string>;
+  /** Whether whoever is paid for it is on the space's team. */
+  makerIsHere: boolean;
   payoutsReady: boolean;
   /** {@link OpenPortal.spacePayoutsReady}. */
   spacePayoutsReady: boolean;
@@ -101,9 +103,10 @@ function isHeld(
  * What stands between a portal and being on sale: the one rule for the marks on
  * the maker's steps, for the list, and for the publish that refuses.
  *
- * The order is fixed, and the list says the first: what was deleted (people
- * inside a live portal meet that hole), then in the order of the steps, then
- * what its page asks for.
+ * The order is fixed, and the list says the first: that whoever made it has
+ * left, which nothing here puts right; what was deleted (people inside a live
+ * portal meet that hole); then in the order of the steps; then what its page
+ * asks for.
  */
 export function portalNeeds(
   doc: PortalDoc,
@@ -115,6 +118,7 @@ export function portalNeeds(
   );
   const named = new Set(doc.film ? [doc.film, ...pieces] : pieces);
   const needs: PortalNeed[] = [];
+  if (!around.makerIsHere) needs.push('maker_left');
   for (const id of named) if (!there.has(id)) needs.push(`gone:${id}`);
   if (!doc.title.trim()) needs.push('name');
   if (!pieces.some((id) => there.has(id) && open.has(id)))
@@ -129,7 +133,8 @@ export function portalNeeds(
   if (priceFaults(doc.price).length) needs.push('price');
   else if (isHeld('monthly', monthly, plan) || isHeld('yearly', yearly, plan))
     needs.push('plan');
-  if (sold && !around.payoutsReady) needs.push('payouts');
+  // No account of somebody who has left puts anything right.
+  if (sold && around.makerIsHere && !around.payoutsReady) needs.push('payouts');
   // The checkout of a plan asks for this account; that of a sale once doesn't.
   if ([monthly, yearly].some(isSet) && !around.spacePayoutsReady)
     needs.push('payouts_space');

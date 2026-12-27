@@ -13,6 +13,7 @@ import {
   creatorOf,
   type FoundPortal,
   isPageUp,
+  onTheTeam,
   stateOf,
 } from './find';
 import { countInside, everybodyIn, NOBODY } from './inside';
@@ -57,9 +58,10 @@ export async function rowsOf(
   const creators = [
     ...new Set(portals.map(creatorOf).filter((id): id is string => !!id)),
   ];
-  const [pieces, films, paid] = await Promise.all([
+  const [pieces, films, team, paid] = await Promise.all([
     namePieces(db, organizationId, documents.flatMap(piecesOf), pictureBase),
     nameFilms(db, organizationId, documents.flatMap(filmsOf)),
+    onTheTeam(db, organizationId, creators),
     Promise.all(
       creators.map(async (id) => [id, await creatorCanBePaid(db, id)] as const)
     ).then((ready) => new Map(ready)),
@@ -89,6 +91,7 @@ export async function rowsOf(
         pieces,
         films,
         memberships,
+        makerIsHere: team.has(creatorOf(portal) ?? ''),
         payoutsReady: paid.get(creatorOf(portal) ?? '') ?? false,
         spacePayoutsReady: spaceIsReady(space, creatorOf(portal)),
         plan: {

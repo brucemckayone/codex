@@ -45,6 +45,7 @@ import { holdPortal } from '../../portal-maker/find';
 import {
   canBePaid,
   docOf,
+  makerIs,
   makerOn,
   meanwhile,
   PICTURES,
@@ -310,6 +311,18 @@ describe('off sale', () => {
       async () => expect(left).toBe(false)
     );
     expect(left).toBe(true);
+  });
+
+  it('is not back on once whoever made it has left', async () => {
+    await sale(false);
+    await makerIs(db, world, { status: 'inactive' });
+    // They own this space as well, so its own part has nobody to go to either.
+    await expect(sale(true)).rejects.toMatchObject({
+      context: { needs: ['maker_left', 'payouts_space'] },
+    });
+    expect((await courseOf())?.status).toBe('draft');
+    await makerIs(db, world, { status: 'active', role: 'owner' });
+    expect((await sale(true)).state).toBe('live');
   });
 
   it('is not back on for whoever can’t be paid', async () => {

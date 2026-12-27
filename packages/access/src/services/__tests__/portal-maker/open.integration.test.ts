@@ -37,6 +37,7 @@ import {
   canBePaid,
   docOf,
   FEE,
+  makerIs,
   makerOn,
   PICTURES,
   stageOf,
@@ -332,25 +333,29 @@ describe('one opened', () => {
           )
         );
     const ready = async () => {
-      const { payoutsReady, spacePayoutsReady } = await open(id);
-      return { payoutsReady, spacePayoutsReady };
+      const { payoutsReady, spacePayoutsReady, spacePayoutsOf } =
+        await open(id);
+      return { payoutsReady, spacePayoutsReady, spacePayoutsOf };
     };
+    await db
+      .update(users)
+      .set({ name: 'Who owns it' })
+      .where(eq(users.id, creator));
     // Whoever made it owns it: their own account is asked for once.
     expect(await ready()).toEqual({
       payoutsReady: false,
       spacePayoutsReady: true,
+      spacePayoutsOf: { you: false, name: 'Who owns it' },
     });
     await owns(creator, 'admin');
     await owns(me, 'owner');
     expect(await ready()).toEqual({
       payoutsReady: false,
       spacePayoutsReady: false,
+      spacePayoutsOf: { you: true },
     });
     await canBePaid(db, me, world.orgId);
-    expect(await ready()).toEqual({
-      payoutsReady: false,
-      spacePayoutsReady: true,
-    });
+    expect((await ready()).spacePayoutsReady).toBe(true);
     await db
       .update(stripeConnectAccounts)
       .set({ payoutsEnabled: false })
@@ -359,6 +364,17 @@ describe('one opened', () => {
     await db
       .delete(stripeConnectAccounts)
       .where(eq(stripeConnectAccounts.userId, me));
+  });
+
+  it('says whether whoever made it is on the team still', async () => {
+    const id = world.portal('live');
+    const here = async () => (await open(id)).makerIsHere;
+    expect(await here()).toBe(true);
+    await makerIs(db, world, { status: 'inactive' });
+    expect(await here()).toBe(false);
+    // Come back to pay for a membership, which is the same row.
+    await makerIs(db, world, { status: 'active', role: 'subscriber' });
+    expect(await here()).toBe(false);
   });
 
   it('that has no course yet opens, and can be saved', async () => {

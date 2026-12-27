@@ -51,6 +51,7 @@ import { resolveCourseFilm } from '../../sales-films';
 import {
   canBePaid,
   docOf,
+  makerIs,
   makerOn,
   meanwhile,
   PICTURES,
@@ -979,6 +980,51 @@ describe('what stands in the way', () => {
       .set({ payoutsEnabled: false })
       .where(eq(stripeConnectAccounts.userId, world.person('creator')));
     expect((await refuses(plain())).context).toEqual({ needs: ['payouts'] });
+  });
+
+  describe('whoever made it has left the space', () => {
+    /** Theirs, which nobody has seen yet. */
+    const theirs = () =>
+      maker.make(world.orgId, world.person('creator'), {
+        doc: plain({
+          stages: [stageOf(crypto.randomUUID(), [world.piece('paid')])],
+          price: { ...asSold(), monthly: null, yearly: null },
+        }),
+      });
+    const LEFT = { statusCode: 422, context: { needs: ['maker_left'] } };
+
+    it('and nothing is written', async () => {
+      const { id, rev } = await theirs();
+      await makerIs(db, world, { status: 'inactive' });
+      const before = await rows(id);
+      await expect(publish(rev, id)).rejects.toMatchObject(LEFT);
+      expect(await rows(id)).toEqual(before);
+    });
+
+    it('and came back only to pay for a membership', async () => {
+      const { id, rev } = await theirs();
+      await makerIs(db, world, { status: 'active', role: 'subscriber' });
+      await expect(publish(rev, id)).rejects.toMatchObject(LEFT);
+    });
+
+    it('at that very moment', async () => {
+      const { id, rev } = await theirs();
+      const { liveRev } = await open(id);
+      expect(
+        await meanwhile(
+          db,
+          (tx) => makerIs(tx, world, { status: 'inactive' }),
+          () => maker.publish(world.orgId, id, me, { rev, liveRev })
+        )
+      ).toMatchObject(LEFT);
+    });
+
+    it('and was taken on again: then it goes', async () => {
+      const { id, rev } = await theirs();
+      await makerIs(db, world, { status: 'inactive' });
+      await makerIs(db, world, { status: 'active', role: 'admin' });
+      expect((await publish(rev, id)).state).toBe('live');
+    });
   });
 
   it('a film that was deleted, wherever it is asked for', async () => {

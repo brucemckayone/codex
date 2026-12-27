@@ -10,7 +10,13 @@ import {
 } from '../course-payouts';
 import { filmsOf, piecesOf } from './document';
 import { draftsOf } from './drafts';
-import { creatorOf, type FoundPortal, isPageUp, stateOf } from './find';
+import {
+  creatorOf,
+  type FoundPortal,
+  isPageUp,
+  onTheTeam,
+  stateOf,
+} from './find';
 import { countInside, NOBODY } from './inside';
 import { addressesOf } from './pictures';
 import { type NamedPiece, nameFilms, namePieces } from './pieces';
@@ -41,6 +47,7 @@ export async function openPortal(
     inside,
     plans,
     memberships,
+    team,
     payoutsReady,
     payoutsOf,
     space,
@@ -50,6 +57,7 @@ export async function openPortal(
     portal.own ? countInside(db, [portal.id]) : new Map<string, never>(),
     plansOf(db, portal.own ? [portal.id] : []),
     membershipsOf(db, organizationId),
+    onTheTeam(db, organizationId, creatorId ? [creatorId] : []),
     creatorId ? creatorCanBePaid(db, creatorId) : false,
     whosePayouts(db, creatorId, readerId),
     spacePayeeOf(db, organizationId),
@@ -62,7 +70,7 @@ export async function openPortal(
     live,
     oldPage && namedBy(oldPage),
   ].filter((doc) => doc !== null);
-  const [pieces, films] = await Promise.all([
+  const [pieces, films, spacePayoutsOf] = await Promise.all([
     namePieces(db, organizationId, documents.flatMap(piecesOf), pictureBase),
     nameFilms(db, organizationId, [
       ...documents.flatMap(filmsOf),
@@ -70,6 +78,7 @@ export async function openPortal(
         (id): id is string => typeof id === 'string'
       ),
     ]),
+    whosePayouts(db, space.userId ?? null, readerId),
   ]);
   return {
     id: portal.id,
@@ -97,11 +106,13 @@ export async function openPortal(
     inside: inside.get(portal.id) ?? NOBODY,
     payers,
     memberships,
+    makerIsHere: team.has(creatorId ?? ''),
     payoutsReady,
     payoutsOf,
     plansReady,
     lastPlan: last,
     spacePayoutsReady: spaceIsReady(space, creatorId),
+    spacePayoutsOf,
     fee,
     from: oldPage ? 'oldPage' : 'maker',
     oldPage,
@@ -112,15 +123,15 @@ const withoutSeconds = ({ seconds: _, ...piece }: NamedPiece) => piece;
 
 async function whosePayouts(
   db: DatabaseClient,
-  creatorId: string | null,
+  userId: string | null,
   readerId: string
 ): Promise<StoredPortal['payoutsOf']> {
-  if (creatorId === readerId) return { you: true };
-  if (!creatorId) return { you: false, name: null };
-  const [creator] = await db
+  if (userId === readerId) return { you: true };
+  if (!userId) return { you: false, name: null };
+  const [person] = await db
     .select({ name: users.name })
     .from(users)
-    .where(eq(users.id, creatorId))
+    .where(eq(users.id, userId))
     .limit(1);
-  return { you: false, name: creator?.name ?? null };
+  return { you: false, name: person?.name ?? null };
 }
