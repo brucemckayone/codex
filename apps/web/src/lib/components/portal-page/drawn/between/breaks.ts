@@ -23,11 +23,14 @@ const wordsIn = (text: string): string[] => text.trim().split(/\s+/);
 const widest = (lines: readonly string[], ew: Wide): number =>
   Math.max(...lines.map(ew));
 
+/** With more words than this, lines of the same length read better than small words that stand with what they belong to. */
+const LONG = 5;
 /**
- * Words in so many lines, none wider than it has to be, or than `may`: each
- * begins as early as that allows, so a small word stands with what it belongs
- * to. Line by line and not by trying every way: thirty words have a hundred
- * thousand ways into six lines.
+ * Words in so many lines, none wider than it has to be, or than `may`. In a
+ * short title each line begins as early as that allows, so a small word stands
+ * with what it belongs to; in a long one they are as even as they can be, so
+ * no word stands alone. Line by line and not by trying every way: thirty words
+ * have a hundred thousand ways into six lines.
  */
 function narrowest(
   words: readonly string[],
@@ -53,12 +56,24 @@ function narrowest(
         return em;
       })
     );
-  const room = Math.max(may, least[rows - 1][0]);
+  const room = Math.max(may, least[rows - 1][0]) + 1e-9;
+  /** rough[row][i]: how uneven they are at best, in row + 1 lines, and where the second of those begins. */
+  const rough = [words.map((_, i) => ({ sum: line(i, n) ** 2, to: n }))];
+  for (let row = 1; row < rows; row++)
+    rough.push(
+      words.map((_, i) => {
+        let best = { sum: Number.POSITIVE_INFINITY, to: n };
+        for (let j = i + 1; j < n; j++) {
+          if (Math.max(line(i, j), least[row - 1][j]) > room) continue;
+          const sum = n > LONG ? line(i, j) ** 2 + rough[row - 1][j].sum : j;
+          if (sum < best.sum) best = { sum, to: j };
+        }
+        return best;
+      })
+    );
   const lines: string[] = [];
-  let from = 0;
-  for (let row = rows - 1; row >= 0; row--) {
-    let to = row ? from + 1 : n;
-    while (row && Math.max(line(from, to), least[row - 1][to]) > room) to++;
+  for (let row = rows - 1, from = 0; row >= 0; row--) {
+    const { to } = rough[row][from];
     lines.push(said(words.slice(from, to)));
     from = to;
   }
@@ -119,6 +134,8 @@ export function across(
           rows.map(([, r]) => r),
           ew
         );
+        // The left is read first: what stands there alone, under a line that begins on the right, is read before it.
+        if (rows.some(([l], i) => l && i && !rows[i - 1][0])) continue;
         const none = rows.filter(([l]) => !l).length;
         const f =
           Math.min(room / (left + right + 0.5), tall / (n * 0.97)) *

@@ -301,6 +301,36 @@ describe.each(Object.keys(PAGES))('%s', (name) => {
       expect(under.map((el) => el.outerHTML.slice(0, 90))).toEqual([]);
     });
 
+    // A button's own thin edge was once drawn as a shadow, which is what the dark half of the ring is.
+    it('leaves the ring of the keyboard alone, both halves of it', () => {
+      const sheet = pageFiles.find((one) => one.name === name)?.sheet ?? '';
+      const RING = /^(outline(-.+)?|box-shadow)$/;
+      const ring = saidIn(shell).filter(
+        ({ selector, property }) =>
+          RING.test(property) &&
+          selector.includes(':focus-visible') &&
+          !selector.includes('tabindex')
+      );
+      expect(ring.map(({ property }) => property)).toEqual(
+        expect.arrayContaining(['outline', 'box-shadow'])
+      );
+      const least = Math.min(...ring.map(({ weight }) => weight));
+      const over = saidIn(sheet).filter(
+        ({ selector, property, weight }) =>
+          RING.test(property) &&
+          weight >= least &&
+          !selector.includes('::') &&
+          !selector.includes(':focus-visible')
+      );
+      const shown = page(PORTALS.full);
+      const pressed = shown.all('.dp :is(a[href], button, summary, label)');
+      expect(
+        over
+          .filter(({ selector }) => pressed.some((el) => el.matches(selector)))
+          .map(({ selector, property }) => `${selector}: ${property}`)
+      ).toEqual([]);
+    });
+
     // The rows of every price list once stood in 500 for 400: the app says that of each label, and nobody had taken it back.
     it('wears nothing the app says of plain elements, unless it says so itself', () => {
       const sheet = pageFiles.find((one) => one.name === name)?.sheet ?? '';

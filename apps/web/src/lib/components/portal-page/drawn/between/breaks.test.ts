@@ -38,6 +38,40 @@ it.each([
   expect(lines.join(' ')).toBe(title);
 });
 
+it.each([
+  'Tending the Grief',
+  'Return to the Shoreline',
+  'The Decent Into Madness',
+  'What the River Knows',
+  'Inside the letters',
+])('reads in its own order over the gap, the left before the right: %s', (title) => {
+  for (const [room, tall] of [
+    [1210, 495],
+    [1610, 594],
+    [860, 422],
+    [650, 560],
+  ]) {
+    const { rows } = across(title, ew, { room, tall });
+    expect(rows.flat().filter(Boolean).join(' ')).toBe(title);
+    // Nothing stands on the left under a line that begins on the right.
+    const begun = rows.findIndex(([left]) => !left);
+    if (begun >= 0)
+      expect(rows.slice(begun).filter(([left]) => left)).toEqual([]);
+  }
+});
+
+it('leaves no word of a long title alone that need not be', () => {
+  const { lines } = inLines(
+    'A Slow Winter of Tending Everything Your Grandmothers Could Not Say Aloud',
+    ew,
+    { wide: 350, tall: 260, lead: 0.965 }
+  );
+  expect(lines.length).toBeGreaterThan(4);
+  expect(
+    lines.filter((line) => !line.includes(' ') && line.length < 9)
+  ).toEqual([]);
+});
+
 it('keeps a small word with what it belongs to, where there is room', () => {
   expect(
     inLines('Inside the letters', ew, { ...ROOM, wide: 1200, tall: 300 }).lines

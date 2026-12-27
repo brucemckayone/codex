@@ -222,6 +222,25 @@ it('sets the title over the gap in a wide window, and on one slab on a phone', (
   expect(tall.title.rows.every(([, r]) => !r)).toBe(true);
 });
 
+it.each([
+  ['Tending Everything Your Grandmothers Could Not Say Aloud', 1.1, 1.1],
+  ['The Decent Into Madness', 0.97, 0.965],
+  // Over the gap nothing stands under its first word. On a phone the rest of it does.
+  ['Tending the Grief', 0.97, 1.1],
+])('sets the lines of a title further apart where a letter hangs over the next: %s', (title, wide, phone) => {
+  for (const [window, side, apart] of [
+    [WINDOWS[0], 1, wide],
+    [WINDOWS[3], 0, phone],
+  ] as const) {
+    const { spots, title: set, f } = setOut(measuredOf(window, { title }));
+    const tops = set.rows.flatMap(
+      (_, i) => spots.get(`t${i}.${side}`)?.y ?? []
+    );
+    expect(tops.length).toBeGreaterThan(1);
+    expect((tops[1] - tops[0]) / f).toBeCloseTo(apart, 3);
+  }
+});
+
 it('says only the names in the overview when a phone has many of them', () => {
   expect(setOut(measuredOf(WINDOWS[3], { stages: 12 })).steps?.few).toBe(true);
   expect(setOut(measuredOf(WINDOWS[0], {})).steps?.few).toBe(false);

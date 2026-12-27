@@ -8,6 +8,8 @@
  * words keep clear of the gap, and on dark stone they keep clear of the light
  * as well.
  */
+
+import { APART, hangs } from '../letters';
 import {
   type Across,
   across,
@@ -206,11 +208,15 @@ export function setOut(measured: Measured): SetOut {
     const g = gapOf(1);
     const low = 0.045 * H;
     const under = 0.25;
-    const lead = 0.965;
+    let lead = 0.965;
     const stack =
       sz('line')[1] + 0.028 * H + sz('offer')[1] + 0.02 * H + sz('facts')[1];
     const tall = H * 0.86 - low - stack;
-    const set = inLines(measured.title, ew, { wide: W - 2 * m, tall, lead });
+    let set = inLines(measured.title, ew, { wide: W - 2 * m, tall, lead });
+    if (hangs(set.lines)) {
+      lead = APART;
+      set = inLines(measured.title, ew, { wide: W - 2 * m, tall, lead });
+    }
     const n = set.lines.length;
     const f = Math.min(set.f, 0.24 * W, tall / (n * lead + under));
     const top = H - low - stack - f * (n * lead + under);
@@ -258,7 +264,6 @@ export function setOut(measured: Measured): SetOut {
     const g = gapOf(1);
     const low = 0.078 * H;
     const under = 0.2;
-    const lead = 0.97;
     const rest = (has('line') ? sz('line')[1] + 0.034 * H : 0) + sz('offer')[1];
     const title = across(measured.title, ew, {
       room: W * 0.84,
@@ -266,6 +271,12 @@ export function setOut(measured: Measured): SetOut {
     });
     const { rows } = title;
     const n = rows.length;
+    // On each slab by itself: a line has another under it only there.
+    const lead = [0, 1].some((k) =>
+      hangs(rows.map((row) => row[k]).filter(Boolean))
+    )
+      ? APART
+      : 0.97;
     /** The first slab, as it is seen when the gap is so far along. */
     const seen = (pivot: number): Faced => {
       const plan = planOf([{ w: pivot }, { w: 2 * W, gap: g }], [1, 1]);
