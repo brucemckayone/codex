@@ -101,6 +101,30 @@ A course can have one live plan with a monthly and an annual price.
   /studio/courses/:courseId/tier-access`, an exact set of tiers). Subscribers to
   those tiers get the course.
 
+### A portal published from the portal maker
+
+Its monthly and yearly price are part of the portal's draft and are set when the
+draft is published (`PortalPlanPrices`). From its first publish there, the
+studio's own price routes refuse it (`PORTAL_IN_MAKER`).
+
+- **A price somebody pays stays as it is.** Per interval: while anybody pays the
+  monthly price, publishing another monthly price is refused, and the same for
+  the yearly one. Taking the prices away, and putting them back as they were,
+  always goes. So no publish from the maker writes a `price_changes` row, and
+  nobody is moved to another price by one.
+- **A price somebody is about to pay stays too**, while their payment page can
+  still be paid: the publish is refused until then.
+- **Stripe first, then our row.** New Prices are made before anything is written
+  here, with keys that name the draft, the interval, the amount and the hour, so
+  a repeated press gives the same Prices. The plan's row is then written in the
+  publish's own transaction. If that fails, nothing has changed here.
+- **Nothing is archived at Stripe.** A Price that isn't sold any more stays
+  active there. A checkout takes the Price the plan's row names and no other,
+  and whoever pays an older one goes on paying it.
+- **The checkout looks twice.** Once a payment page is reserved, the plan is read
+  again. If its price has changed, the page is not made and the buyer gets a 409
+  with `details.code` `COURSE_PRICE_CHANGED`; if the portal is gone, a 404.
+
 ---
 
 ## Subscribing
@@ -156,7 +180,9 @@ Stripe sends `checkout.session.completed` (subscription mode) to
   2026-10-22) and a follower. A welcome email is sent and the buyer's library and subscription
   caches are bumped.
 - **Course plan:** a `course_subscriptions` row and a `course_subscription`
-  entitlement that expires at the end of the paid period.
+  entitlement that expires at the end of the paid period. If the course was
+  deleted in the meantime, the subscription is ended at Stripe and what was paid
+  for it is refunded.
 
 The success page waits for our row before confirming
 ([purchases.md](purchases.md#after-payment)). For a duplicate it confirms
@@ -1060,5 +1086,6 @@ course as the plan.
 | `payment-failed` | A renewal fails (with the next retry date); not after Stripe's last retry (Q5) |
 | `subscription-tier-price-change` | A price changes — sent at least 30 days before the new price applies, and before the move is scheduled: no accepted notice, no move (`Codex-2hxff.43`). Says the subscription "renews at the new price from {{effectiveDate}}"; migration `0098` rewrote the old "on the next billing cycle" sentence on existing rows (`Codex-2hxff.35`) |
 | `subscription-cancelled` | The subscription ends (the first end only). Not for a course subscription whose course is off sale: `course-no-longer-offered` already went |
+| `course-subscription-ended` | In place of `subscription-cancelled`, for a course subscription whose course is not sold by the month or the year any more: there is nothing to subscribe to again, so it leads to the space |
 | `course-no-longer-offered` | A course subscription is cancelled because the course was taken off sale; gives the date access ends |
 | `trial-ending-soon` | A trial is about to end (no trials are configured today) |
