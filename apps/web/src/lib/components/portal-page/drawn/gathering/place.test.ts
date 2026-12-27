@@ -46,4 +46,22 @@ describe('the edge where the day ends', () => {
             ).toBeGreaterThan(U(20));
         }
   });
+
+  /** From the last stage in the light to the dark, where no words stand beside it: a portal of two stages has it, or of three. */
+  it.each(
+    windows
+  )('with no words to run clear of it goes straight down, and hangs plumb where it ends, %o', (sheet) => {
+    const { X, U } = scaled(sheet);
+    const from = X(204);
+    const { c1, c2, dip, h, knot } = fallOf(sheet, {
+      from,
+      left: 0,
+      words: 0,
+      heights: [],
+    });
+    // The prototype's own height.
+    expect(h).toBe(U(780));
+    const edge = falling([from, 0], [knot, h], c1, c2, h, 1, dip);
+    expect(knot - (acrossAt(edge, h - U(100)) ?? 0)).toBeLessThan(U(20));
+  });
 });

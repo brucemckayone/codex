@@ -14,7 +14,7 @@
 */
 .dp-between.dp-between.dp-between {
   --margin: clamp(1.65rem, 4.2vw, 5.25rem);
-  /* --fit: the script sets the words smaller where they do not fit, but nothing under 1rem. */
+  /* The script sets the words smaller where they do not fit (`--fit`), but nothing under 1rem. */
   --small: max(1rem, clamp(1.0625rem, 1.16vw, 1.6rem) * var(--fit, 1));
   --mid: calc(clamp(1.35rem, 2vw, 2.5rem) * var(--fit, 1));
   --big: calc(clamp(1.7rem, 3.05vw, 3.7rem) * var(--fit, 1));

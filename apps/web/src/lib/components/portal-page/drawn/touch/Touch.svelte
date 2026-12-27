@@ -22,7 +22,7 @@
     holds,
     kindOf,
     ordinal,
-    PACE,
+    pace,
     plural,
     standing,
     STRIPE,
@@ -110,6 +110,7 @@
   {@const low = overs.indexOf(stage.i)}
   {@const cut = stage.practices.length > FEW + 1 ? FEW : stage.practices.length}
   {@const rest = stage.practices.length - cut}
+  {@const held = holds(stage)}
   <section
     id="stage-{n}"
     class={['stage', wall, sideOf(stage.i, wall)]}
@@ -140,10 +141,12 @@
       {/if}
       <div class="about">
         {#if stage.about}<p data-word="stages.{stage.i}.about">{stage.about}</p>{/if}
-        <p class="sum num">
-          {#if doc.stages.length > 1}The {ordinal(stage.i)} of {plural(doc.stages.length, 'stage')}.{/if}
-          {holds(stage)}.
-        </p>
+        {#if doc.stages.length > 1 || held}
+          <p class="sum num">
+            {#if doc.stages.length > 1}The {ordinal(stage.i)} of {plural(doc.stages.length, 'stage')}.{/if}
+            {held ? `${held}.` : ''}
+          </p>
+        {/if}
       </div>
     </div>
     {#if cut}{@render practices(stage, 0, cut)}{/if}
@@ -229,13 +232,13 @@
             <a class="press" href="#stage-{i + 1}">
               <span class="an">{stage.name}</span>
               {#if stage.gloss}<span class="ag">{stage.gloss}</span>{/if}
-              <span class="am num">{holds(stage)}</span>
+              {#if holds(stage)}<span class="am num">{holds(stage)}</span>{/if}
             </a>
           </li>
         {/each}
       </ol>
       <div class="foot">
-        <p class="pace">{PACE}</p>
+        <p class="pace">{pace(doc)}</p>
         {@render needed()}
       </div>
     </section>

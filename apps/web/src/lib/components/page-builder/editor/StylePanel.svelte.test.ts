@@ -705,7 +705,7 @@ describe('StylePanel · its sales page', () => {
     open();
     renderStyle();
     expect(offered()).toEqual([...DRAWN_PAGES]);
-    expect(inUse()).toEqual(['through']);
+    expect(inUse()).toEqual([DRAWN_PAGES[0]]);
     expect(pageBuilder.pending?.design?.page).toBeUndefined();
     expect(el('.spk').textContent).toContain('A Drawn space does not use them');
   });
@@ -735,7 +735,7 @@ describe('StylePanel · its sales page', () => {
       'which is still being made'
     );
     expect(pageBuilder.pending?.design?.page).toBe(waiting);
-    expect(inUse()).toEqual(['through']);
+    expect(inUse()).toEqual([DRAWN_PAGES[0]]);
     expect(el('.spk').textContent).toContain('once your space is Drawn');
   });
 });
