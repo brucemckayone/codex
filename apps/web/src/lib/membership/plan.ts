@@ -28,6 +28,7 @@ import {
   waitingMoveTitle,
 } from '$lib/utils/plan-label';
 import * as m from '$paraglide/messages';
+import { andList } from './and-list';
 
 export type Interval = 'month' | 'year';
 
@@ -367,15 +368,6 @@ export function cancelTicks(
       : []),
     m.membership_cancel_tick_place(),
   ];
-}
-
-/** "A, B and C". */
-export function andList(items: readonly string[]): string {
-  if (items.length <= 1) return items[0] ?? '';
-  return m.list_and({
-    a: items.slice(0, -1).join(', '),
-    b: items[items.length - 1] ?? '',
-  });
 }
 
 /** The preview a move is confirmed against (the membership's or a course plan's). */
