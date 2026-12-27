@@ -194,12 +194,16 @@ export function makeDawn(of: DawnOf): Dawn | null {
     });
 
     // Bone on the dark, ink on the light: where the light has reached it, the one runs out and the other begins.
+    // Where nothing hangs it has nothing to wait for: it only grows heavier on its way.
     const got = (j: number) =>
-      hung.reduce(
-        (sum, own, i) =>
-          sum + own.min * lain[i] * ease((own.at - lying[j * 2]) / (90 * u)),
-        0
-      ) / all;
+      all
+        ? hung.reduce(
+            (sum, own, i) =>
+              sum +
+              own.min * lain[i] * ease((own.at - lying[j * 2]) / (90 * u)),
+            0
+          ) / all
+        : clamp(1 - lying[j * 2] / W);
     const wide = (j: number) => mix(before, of.lying, got(j));
     const lit = (j: number) => tone(lying[j * 2], lying[j * 2 + 1]);
     if (light < 1)

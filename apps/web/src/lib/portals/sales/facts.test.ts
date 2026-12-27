@@ -152,6 +152,9 @@ describe('counting', () => {
     expect(sum(doc({ totals: { stages: 0, practices: 0, min: null } }))).toBe(
       null
     );
+    expect(sum(doc({ totals: { stages: 3, practices: 0, min: null } }))).toBe(
+      'Three\u00a0stages'
+    );
     expect(holds({ practices: [], min: null })).toBe('No\u00a0practices');
     expect(kindOf({ title: '', kind: 'Reading', min: null })).toBe('Reading');
     expect(kindOf({ title: '', kind: 'Film', min: 75 })).toBe(

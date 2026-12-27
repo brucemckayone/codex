@@ -375,7 +375,7 @@
           <li>
             <a class="band" href="#stage-{i + 1}">
               <b>{stage.name}</b>
-              <span class="num">{holds(stage)}</span>
+              {#if stage.practices.length}<span class="num">{holds(stage)}</span>{/if}
               {#if stage.gloss && stage.gloss.length <= SHORT}<em>{stage.gloss}</em>{/if}
             </a>
           </li>

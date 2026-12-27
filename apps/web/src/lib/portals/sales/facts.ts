@@ -86,12 +86,12 @@ export const holds = (stage: {
 }): string =>
   `${cap(plural(stage.practices.length, 'practice'))}${stage.min ? `, ${lasts(stage.min)}` : ''}`;
 
-/** "Three stages, four practices, 2 h 41 min". Null when there is no curriculum yet. */
+/** "Three stages, four practices, 2 h 41 min". Null when there is no curriculum yet; only the stages while nothing is in them. */
 export function sum({ totals }: PortalDocument): string | null {
   if (!totals.stages) return null;
   return [
     cap(plural(totals.stages, 'stage')),
-    plural(totals.practices, 'practice'),
+    ...(totals.practices ? [plural(totals.practices, 'practice')] : []),
     ...(totals.min ? [lasts(totals.min)] : []),
   ].join(', ');
 }
