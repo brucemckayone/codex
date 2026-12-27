@@ -1161,6 +1161,120 @@ describe('Course-plan subscription drift (Codex-2hxff.15)', () => {
       expect(await payoutsFor(ctx.oldRow.id)).toHaveLength(0);
       await expectNewerKeptOldEnded(ctx.cId, old, ctx.newerRow);
     });
+
+    /**
+     * A portal that was deleted while nobody paid for it, and a plan for it
+     * that is live at Stripe all the same.
+     */
+    describe('or one that is live for a portal that is gone', () => {
+      const goneIs = (cId: string, deletedAt: Date | null = new Date()) =>
+        db.update(courses).set({ deletedAt }).where(eq(courses.id, cId));
+
+      async function paidForNothing() {
+        const { cId, pId } = await makeCourseWithPlan();
+        const state = statefulStripe();
+        const { service } = serviceWith(state.stripe);
+        const { invoice, chargeId } = paidInvoiceFor(courseSub(cId, pId));
+        const sub = {
+          ...courseSub(cId, pId),
+          latest_invoice: invoice.id,
+        } as Stripe.Subscription;
+        state.subs.set(sub.id, sub);
+        state.invoices.set(invoice.id, invoice);
+        return { ...state, cId, sub, invoice, chargeId, service };
+      }
+      type Ctx = Awaited<ReturnType<typeof paidForNothing>>;
+
+      const isOver = async ({ stripe, ...ctx }: Ctx) => {
+        expect([...ctx.refunded]).toEqual([ctx.chargeId]);
+        expect(stripe.subscriptions.cancel).toHaveBeenCalledExactlyOnceWith(
+          ctx.sub.id,
+          expect.objectContaining({
+            prorate: false,
+            cancellation_details: {
+              comment: 'Its portal was deleted before it was paid',
+            },
+          }),
+          { idempotencyKey: `revived_cancel_${ctx.sub.id}` }
+        );
+        const row = await rowFor(ctx.sub.id);
+        expect(row).toMatchObject({ status: 'cancelled' });
+        expect(row?.endedAt).not.toBeNull();
+        expect(await liveGrant(ctx.cId)).toBeUndefined();
+        expect(await payoutsFor(row?.id ?? '')).toHaveLength(0);
+      };
+
+      it.each<[string, (ctx: Ctx) => Promise<unknown>]>([
+        [
+          'its checkout',
+          ({ service, sub }) => service.handleCourseSubscriptionCreated(sub),
+        ],
+        [
+          'its payment',
+          ({ service, sub, invoice }) =>
+            service.handleCourseInvoicePaymentSucceeded(invoice, sub),
+        ],
+        [
+          'an update',
+          ({ service, sub }) => service.handleCourseSubscriptionUpdated(sub),
+        ],
+      ])('told by %s first: ended and paid back once, whatever comes after', async (_, told) => {
+        const ctx = await paidForNothing();
+        await goneIs(ctx.cId);
+        expect(await told(ctx)).toBeUndefined();
+        await isOver(ctx);
+        const now = () => ctx.subs.get(ctx.sub.id) as Stripe.Subscription;
+        await ctx.service.handleCourseSubscriptionCreated(now());
+        await ctx.service.handleCourseInvoicePaymentSucceeded(
+          ctx.invoice,
+          now()
+        );
+        await ctx.service.handleCourseSubscriptionUpdated(now());
+        await isOver(ctx);
+      });
+
+      it('left unpaid, then paid once the portal is gone', async () => {
+        const ctx = await paidForNothing();
+        await ctx.service.handleCourseSubscriptionCreated(ctx.sub);
+        await ctx.service.handleCourseSubscriptionUpdated(
+          as(ctx.sub, 'unpaid')
+        );
+        await goneIs(ctx.cId);
+        await ctx.service.handleCourseInvoicePaymentSucceeded(
+          ctx.invoice,
+          ctx.sub
+        );
+        await isOver(ctx);
+      });
+
+      it('a refused refund is asked for again, and the row waits', async () => {
+        const ctx = await paidForNothing();
+        await goneIs(ctx.cId);
+        vi.mocked(ctx.stripe.refunds.create).mockRejectedValueOnce(
+          Object.assign(new Error('no connection'), {
+            type: 'StripeConnectionError',
+          })
+        );
+        await expect(
+          ctx.service.handleCourseSubscriptionCreated(ctx.sub)
+        ).rejects.toBeInstanceOf(ServiceUnavailableError);
+        expect((await rowFor(ctx.sub.id))?.endedAt).toBeNull();
+        await ctx.service.handleCourseSubscriptionCreated(ctx.sub);
+        await isOver(ctx);
+      });
+
+      it('of a portal that is there, nothing is ended', async () => {
+        const ctx = await paidForNothing();
+        await ctx.service.handleCourseSubscriptionCreated(ctx.sub);
+        await ctx.service.handleCourseInvoicePaymentSucceeded(
+          ctx.invoice,
+          ctx.sub
+        );
+        expect(ctx.refunded.size).toBe(0);
+        expect(ctx.stripe.subscriptions.cancel).not.toHaveBeenCalled();
+        expect(await liveGrant(ctx.cId)).toBeDefined();
+      });
+    });
   });
 
   // K5: the hourly sweep. Its query is global, so these rows are dated 1990

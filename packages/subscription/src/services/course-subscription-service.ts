@@ -128,6 +128,7 @@ import {
   stillSoldAt,
   undoPlanPrices,
 } from './course-plan-prices';
+import { portalIsGone, rowFromStripe, whyItEnds } from './course-plan-recorded';
 import {
   courseOwnedBy,
   courseSubscriptionNotFound,
@@ -1634,56 +1635,6 @@ export class CourseSubscriptionService extends BaseService {
   }
 
   /**
-   * The row a Stripe subscription describes, from its course metadata and
-   * first item. Null, logged, when the metadata is missing.
-   */
-  private rowFromStripe(
-    stripeSub: Stripe.Subscription
-  ): typeof courseSubscriptions.$inferInsert | null {
-    const metadata = stripeSub.metadata ?? {};
-    const userId = metadata.codex_user_id;
-    const courseId = metadata.codex_course_id;
-    const planId = metadata.codex_plan_id;
-    const organizationId = metadata.codex_organization_id;
-    if (!userId || !courseId || !planId || !organizationId) {
-      this.obs.warn('Course subscription webhook missing metadata', {
-        stripeSubscriptionId: stripeSub.id,
-        metadata,
-      });
-      return null;
-    }
-
-    const item = stripeSub.items.data[0];
-    const periodStart = item?.current_period_start ?? 0;
-    const periodEnd = item?.current_period_end ?? 0;
-    return {
-      userId,
-      courseId,
-      planId,
-      organizationId,
-      stripeSubscriptionId: stripeSub.id,
-      stripeCustomerId:
-        typeof stripeSub.customer === 'string'
-          ? stripeSub.customer
-          : stripeSub.customer.id,
-      status: resolveStatus(
-        stripeSub.status,
-        stripeSub.cancel_at_period_end ?? false,
-        'active'
-      ),
-      billingInterval:
-        item?.price?.recurring?.interval === 'year'
-          ? BILLING_INTERVAL.YEAR
-          : BILLING_INTERVAL.MONTH,
-      currentPeriodStart: new Date(periodStart * 1000),
-      currentPeriodEnd: new Date(periodEnd * 1000),
-      cancelAtPeriodEnd: stripeSub.cancel_at_period_end ?? false,
-      // What it bills each period, for the account card (Codex-2hxff.52).
-      amountCents: item?.price?.unit_amount ?? null,
-    };
-  }
-
-  /**
    * Ensure the `course_subscriptions` row exists (self-heal on webhook-ordering
    * races, mirroring `ensureSubscriptionDataPresent`). Returns null when the
    * subscription lacks course metadata.
@@ -1693,7 +1644,7 @@ export class CourseSubscriptionService extends BaseService {
   ): Promise<{ row: CourseSubscription; justInserted: boolean } | null> {
     const existing = await this.findByStripeId(stripeSub.id);
     if (existing) return { row: existing, justInserted: false };
-    const values = this.rowFromStripe(stripeSub);
+    const values = rowFromStripe(stripeSub, this.obs);
     return values ? this.recordUnderLock(values) : null;
   }
 
@@ -1740,6 +1691,18 @@ export class CourseSubscriptionService extends BaseService {
       )
       .limit(1);
     return live;
+  }
+
+  /**
+   * What a subscription that would be live has to give way to: a newer one that
+   * is, or that its portal was deleted while it wasn't. Inside the lock.
+   */
+  private async givesWayTo(
+    tx: Tx,
+    row: CourseSubscription
+  ): Promise<string | undefined> {
+    const newer = await this.liveRow(tx, row, row.id);
+    return newer?.id ?? portalIsGone(tx, row.courseId);
   }
 
   /**
@@ -2102,7 +2065,8 @@ export class CourseSubscriptionService extends BaseService {
   /**
    * An old subscription paid back to life (an `unpaid` one whose open invoice
    * was paid) while the buyer holds a newer live one to the course (owner
-   * decision 7, "Cancel old, refund it"). The newer one stays.
+   * decision 7, "Cancel old, refund it"). The newer one stays. And one that is
+   * live for a portal that was deleted ({@link givesWayTo}).
    *
    * Stripe first, each step idempotent, in this order:
    * 1. ONLY the invoice that revived it is refunded — earlier invoices really
@@ -2162,7 +2126,7 @@ export class CourseSubscriptionService extends BaseService {
           {
             prorate: false,
             cancellation_details: {
-              comment: 'Revived next to a newer subscription to the course',
+              comment: whyItEnds(supersededById),
             },
           },
           { idempotencyKey: `revived_cancel_${row.stripeSubscriptionId}` }
@@ -2249,6 +2213,16 @@ export class CourseSubscriptionService extends BaseService {
     const { row } = presence;
     if (isDuplicateSubscription(row)) {
       await this.settleDuplicate(row);
+      return;
+    }
+    // Paid in the last minute of its checkout, and the portal deleted before
+    // Stripe told us: nobody can open that, so it is ended and paid back.
+    const isGone =
+      !row.endedAt && subscriptionStatusGrantsAccess(row.status)
+        ? await portalIsGone(this.db, row.courseId)
+        : undefined;
+    if (isGone) {
+      await this.endRevived(row, isGone, stripeSub.latest_invoice ?? null);
       return;
     }
     const granted = await this.withCourseLock(row, (tx) =>
@@ -2355,9 +2329,9 @@ export class CourseSubscriptionService extends BaseService {
         row,
         async (tx) => {
           const newer = subscriptionStatusGrantsAccess(status)
-            ? await this.liveRow(tx, row, row.id)
+            ? await this.givesWayTo(tx, row)
             : undefined;
-          if (newer) return { supersededBy: newer.id, renewed: false };
+          if (newer) return { supersededBy: newer, renewed: false };
           const written = await tx
             .update(courseSubscriptions)
             .set({
@@ -2543,9 +2517,9 @@ export class CourseSubscriptionService extends BaseService {
     // Under the lock, and only while the row has not ended, as for invoices.
     const supersededBy = await this.withCourseLock(row, async (tx) => {
       const newer = subscriptionStatusGrantsAccess(status)
-        ? await this.liveRow(tx, row, row.id)
+        ? await this.givesWayTo(tx, row)
         : undefined;
-      if (newer) return newer.id;
+      if (newer) return newer;
       await tx
         .update(courseSubscriptions)
         .set({
@@ -2593,7 +2567,7 @@ export class CourseSubscriptionService extends BaseService {
     if (!row) {
       const tagged =
         stripeSub.metadata?.[STRIPE_ENV_METADATA_KEY] === this.environment;
-      const values = tagged ? this.rowFromStripe(stripeSub) : null;
+      const values = tagged ? rowFromStripe(stripeSub, this.obs) : null;
       if (!values) {
         this.obs.warn(
           'Course subscription deleted before it was recorded; no tombstone',

@@ -1,0 +1,89 @@
+/**
+ * What Stripe tells us of a course's monthly or yearly plan, as our row, and
+ * whether there is a portal for it still.
+ */
+import { BILLING_INTERVAL } from '@codex/constants';
+import type { DatabaseClient } from '@codex/database';
+import { type courseSubscriptions, courses } from '@codex/database/schema';
+import { and, eq, isNotNull } from 'drizzle-orm';
+import type Stripe from 'stripe';
+import { resolveStatus } from './stripe-status-mapper';
+
+/**
+ * The row a Stripe subscription describes, from its course metadata and
+ * first item. Null, logged, when the metadata is missing.
+ */
+export function rowFromStripe(
+  stripeSub: Stripe.Subscription,
+  obs: { warn(message: string, details?: Record<string, unknown>): void }
+): typeof courseSubscriptions.$inferInsert | null {
+  const metadata = stripeSub.metadata ?? {};
+  const userId = metadata.codex_user_id;
+  const courseId = metadata.codex_course_id;
+  const planId = metadata.codex_plan_id;
+  const organizationId = metadata.codex_organization_id;
+  if (!userId || !courseId || !planId || !organizationId) {
+    obs.warn('Course subscription webhook missing metadata', {
+      stripeSubscriptionId: stripeSub.id,
+      metadata,
+    });
+    return null;
+  }
+
+  const item = stripeSub.items.data[0];
+  const periodStart = item?.current_period_start ?? 0;
+  const periodEnd = item?.current_period_end ?? 0;
+  return {
+    userId,
+    courseId,
+    planId,
+    organizationId,
+    stripeSubscriptionId: stripeSub.id,
+    stripeCustomerId:
+      typeof stripeSub.customer === 'string'
+        ? stripeSub.customer
+        : stripeSub.customer.id,
+    status: resolveStatus(
+      stripeSub.status,
+      stripeSub.cancel_at_period_end ?? false,
+      'active'
+    ),
+    billingInterval:
+      item?.price?.recurring?.interval === 'year'
+        ? BILLING_INTERVAL.YEAR
+        : BILLING_INTERVAL.MONTH,
+    currentPeriodStart: new Date(periodStart * 1000),
+    currentPeriodEnd: new Date(periodEnd * 1000),
+    cancelAtPeriodEnd: stripeSub.cancel_at_period_end ?? false,
+    // What it bills each period, for the account card (Codex-2hxff.52).
+    amountCents: item?.price?.unit_amount ?? null,
+  };
+}
+
+/** In the place of the newer subscription's id, where there is no such one. */
+const NO_PORTAL = 'none: its portal was deleted';
+
+/**
+ * A portal isn't deleted while anybody pays for it (`removePortal` in
+ * @codex/access, the only one that deletes one). So a plan that is live for one
+ * that is gone came to life after that: its checkout was paid at the last
+ * minute and Stripe told us late, or Stripe had left it unpaid and somebody
+ * then paid the old invoice. Nobody can open what it is for.
+ */
+export async function portalIsGone(
+  db: Pick<DatabaseClient, 'select'>,
+  courseId: string
+): Promise<string | undefined> {
+  const [gone] = await db
+    .select({ id: courses.id })
+    .from(courses)
+    .where(and(eq(courses.id, courseId), isNotNull(courses.deletedAt)))
+    .limit(1);
+  return gone && NO_PORTAL;
+}
+
+/** For whoever looks at the ended subscription at Stripe. */
+export const whyItEnds = (supersededBy: string): string =>
+  supersededBy === NO_PORTAL
+    ? 'Its portal was deleted before it was paid'
+    : 'Revived next to a newer subscription to the course';
