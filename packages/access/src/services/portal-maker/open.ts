@@ -3,13 +3,24 @@ import type { DatabaseClient } from '@codex/database';
 import { users } from '@codex/database/schema';
 import type { PortalFee, StoredPortal } from '@codex/shared-types';
 import { eq } from 'drizzle-orm';
-import { creatorCanBePaid } from '../course-payouts';
+import {
+  creatorCanBePaid,
+  spaceIsReady,
+  spacePayeeOf,
+} from '../course-payouts';
 import { filmsOf, piecesOf } from './document';
 import { draftsOf } from './drafts';
-import { creatorOf, type FoundPortal, isPageUp, stateOf } from './find';
-import { countInside, countPayers, NOBODY } from './inside';
+import {
+  creatorOf,
+  type FoundPortal,
+  isPageUp,
+  onTheTeam,
+  stateOf,
+} from './find';
+import { countInside, NOBODY } from './inside';
 import { addressesOf } from './pictures';
 import { type NamedPiece, nameFilms, namePieces } from './pieces';
+import { NEVER_SOLD_SO, plansOf } from './plan-standing';
 import { namedBy, standingOf } from './standing';
 import { membershipsOf } from './stored';
 
@@ -31,23 +42,35 @@ export async function openPortal(
   const creatorId = creatorOf(portal);
   const drafts = await draftsOf(db, [portal.id]);
   const draft = drafts.get(portal.id);
-  const [standing, inside, payers, memberships, payoutsReady, payoutsOf, fee] =
-    await Promise.all([
-      standingOf(db, portal, draft?.doc ?? null),
-      portal.own ? countInside(db, [portal.id]) : new Map<string, never>(),
-      portal.own ? countPayers(db, portal.id) : { monthly: 0, yearly: 0 },
-      membershipsOf(db, organizationId),
-      creatorId ? creatorCanBePaid(db, creatorId) : false,
-      whosePayouts(db, creatorId, readerId),
-      creatorId ? feeFor(creatorId) : null,
-    ]);
+  const [
+    standing,
+    inside,
+    plans,
+    memberships,
+    team,
+    payoutsReady,
+    payoutsOf,
+    space,
+    fee,
+  ] = await Promise.all([
+    standingOf(db, portal, draft?.doc ?? null),
+    portal.own ? countInside(db, [portal.id]) : new Map<string, never>(),
+    plansOf(db, portal.own ? [portal.id] : []),
+    membershipsOf(db, organizationId),
+    onTheTeam(db, organizationId, creatorId ? [creatorId] : []),
+    creatorId ? creatorCanBePaid(db, creatorId) : false,
+    whosePayouts(db, creatorId, readerId),
+    spacePayeeOf(db, organizationId),
+    creatorId ? feeFor(creatorId) : null,
+  ]);
   const { oldPage, live, liveRev } = standing;
+  const { last, payers } = plans.get(portal.id) ?? NEVER_SOLD_SO;
   const documents = [
     draft?.doc ?? null,
     live,
     oldPage && namedBy(oldPage),
   ].filter((doc) => doc !== null);
-  const [pieces, films] = await Promise.all([
+  const [pieces, films, spacePayoutsOf] = await Promise.all([
     namePieces(db, organizationId, documents.flatMap(piecesOf), pictureBase),
     nameFilms(db, organizationId, [
       ...documents.flatMap(filmsOf),
@@ -55,6 +78,7 @@ export async function openPortal(
         (id): id is string => typeof id === 'string'
       ),
     ]),
+    whosePayouts(db, space.userId ?? null, readerId),
   ]);
   return {
     id: portal.id,
@@ -82,9 +106,13 @@ export async function openPortal(
     inside: inside.get(portal.id) ?? NOBODY,
     payers,
     memberships,
+    makerIsHere: team.has(creatorId ?? ''),
     payoutsReady,
     payoutsOf,
     plansReady,
+    lastPlan: last,
+    spacePayoutsReady: spaceIsReady(space, creatorId),
+    spacePayoutsOf,
     fee,
     from: oldPage ? 'oldPage' : 'maker',
     oldPage,
@@ -95,15 +123,15 @@ const withoutSeconds = ({ seconds: _, ...piece }: NamedPiece) => piece;
 
 async function whosePayouts(
   db: DatabaseClient,
-  creatorId: string | null,
+  userId: string | null,
   readerId: string
 ): Promise<StoredPortal['payoutsOf']> {
-  if (creatorId === readerId) return { you: true };
-  if (!creatorId) return { you: false, name: null };
-  const [creator] = await db
+  if (userId === readerId) return { you: true };
+  if (!userId) return { you: false, name: null };
+  const [person] = await db
     .select({ name: users.name })
     .from(users)
-    .where(eq(users.id, creatorId))
+    .where(eq(users.id, userId))
     .limit(1);
-  return { you: false, name: creator?.name ?? null };
+  return { you: false, name: person?.name ?? null };
 }

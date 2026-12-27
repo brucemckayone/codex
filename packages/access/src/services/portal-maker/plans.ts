@@ -20,12 +20,13 @@ export interface PlanChange {
 }
 
 export interface PlanPrices<Added = unknown> {
-  /** Before anything is written here. It only ever adds, and takes nothing away. */
+  /**
+   * Before anything is written here. It only ever adds: what isn't sold any more
+   * is never put away, for people go on paying it.
+   */
   add(change: PlanChange): Promise<Added>;
   /** In the publish's own transaction: the plan's row, and who has to be told. */
   write(tx: Tx, change: PlanChange, added: Added): Promise<PortalNotice | null>;
-  /** Once it is live. A failure is this one's to log and to try again. */
-  retire(change: PlanChange, added: Added): Promise<void>;
 }
 
 export const NO_PLAN: PlanPrice = { monthly: null, yearly: null };

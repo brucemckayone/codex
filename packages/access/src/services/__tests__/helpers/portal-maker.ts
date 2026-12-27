@@ -1,8 +1,13 @@
 /** The portal maker's service, and a document to give it. */
-import { stripeConnectAccounts } from '@codex/database/schema';
+import {
+  organizationMemberships,
+  stripeConnectAccounts,
+} from '@codex/database/schema';
 import { OrphanedFileService } from '@codex/image-processing';
 import type { PortalDoc, PortalDocStage } from '@codex/shared-types';
-import type { Database } from '@codex/test-utils';
+import type { Database, TestTx } from '@codex/test-utils';
+import type { PortalReadersWorld } from '@codex/test-utils/portal-readers-world';
+import { and, eq } from 'drizzle-orm';
 import { emptyDocument } from '../../portal-maker/document';
 import { PortalMakerService } from '../../portal-maker/portal-maker-service';
 
@@ -19,6 +24,7 @@ export const makerOn = (
     orphanedFileService: new OrphanedFileService({ db, environment: 'test' }),
     feeFor: async () => FEE,
     plans: null,
+    plansReady: over.plans != null,
     offers: undefined,
     ...over,
   });
@@ -41,6 +47,25 @@ export const stageOf = (
   practices: pieces.map((content) => ({ content, tryIt: false })),
   ...over,
 });
+
+/** What place in the team whoever made a world's portals has from now on. */
+export const makerIs = (
+  db: Database | TestTx,
+  world: PortalReadersWorld,
+  place: {
+    status: 'active' | 'inactive';
+    role?: 'owner' | 'admin' | 'subscriber';
+  }
+) =>
+  db
+    .update(organizationMemberships)
+    .set(place)
+    .where(
+      and(
+        eq(organizationMemberships.organizationId, world.orgId),
+        eq(organizationMemberships.userId, world.person('creator'))
+      )
+    );
 
 /** Whoever makes the portals of a world can be paid, so they can be sold. */
 export const canBePaid = async (

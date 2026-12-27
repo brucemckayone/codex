@@ -94,10 +94,15 @@ interface PortalMakerServiceConfig extends ServiceConfig {
   /** What the platform keeps of a sale by this creator in this space. */
   feeFor(organizationId: string, creatorId: string): Promise<PortalFee>;
   /**
-   * Who sets a monthly and a yearly price at a publish. Null while nobody can:
-   * a publish that would change one is refused then.
+   * Who sets a monthly and a yearly price at a publish. Null where nobody can:
+   * a publish that would change one is refused there.
    */
   plans: PlanPrices | null;
+  /**
+   * Whether such a price can be set where publishing is done, which is another
+   * worker than the one the maker is opened from.
+   */
+  plansReady: boolean;
   /** What a portal is sold for is kept here for its page and its checkout. */
   offers: CourseOfferCache | undefined;
 }
@@ -129,6 +134,7 @@ export class PortalMakerService extends BaseService {
   private readonly orphans: OrphanedFileService;
   private readonly feeFor: PortalMakerServiceConfig['feeFor'];
   private readonly plans: PlanPrices | null;
+  private readonly plansReady: boolean;
   private readonly offers: CourseOfferCache | undefined;
 
   constructor(config: PortalMakerServiceConfig) {
@@ -136,6 +142,7 @@ export class PortalMakerService extends BaseService {
     this.orphans = config.orphanedFileService;
     this.feeFor = config.feeFor;
     this.plans = config.plans;
+    this.plansReady = config.plansReady;
     this.offers = config.offers;
   }
 
@@ -156,7 +163,7 @@ export class PortalMakerService extends BaseService {
         total: portals.length,
         items: await rowsOf(this.db, organizationId, shown, {
           pictureBase,
-          plansReady: this.plans !== null,
+          plansReady: this.plansReady,
         }),
       };
     } catch (error) {
@@ -248,7 +255,7 @@ export class PortalMakerService extends BaseService {
         readerId: userId,
         pictureBase,
         feeFor: (creatorId) => this.fee(organizationId, creatorId),
-        plansReady: this.plans !== null,
+        plansReady: this.plansReady,
       });
     } catch (error) {
       this.handleError(error, 'PortalMaker.open');
@@ -313,7 +320,7 @@ export class PortalMakerService extends BaseService {
     asked: Asked
   ): Promise<PortalWentLive> {
     try {
-      const { id, dropped, notice, plan } = await this.putLive(
+      const { id, dropped, notice } = await this.putLive(
         organizationId,
         portalId,
         userId,
@@ -321,7 +328,6 @@ export class PortalMakerService extends BaseService {
       );
       await this.handOver('recordForDraft', dropped);
       this.offers?.changed([id]);
-      if (plan) await this.plans?.retire(plan.change, plan.added);
       return { notice };
     } catch (error) {
       this.handleError(error, 'PortalMaker.publish');

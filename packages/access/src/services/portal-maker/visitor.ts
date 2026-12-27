@@ -22,6 +22,9 @@ import {
   DEFAULT_PORTAL_PAGE,
   LOOK_KEY,
   mayChooseLook,
+  PORTAL_PAGES,
+  type PortalPageCard,
+  type PortalPageField,
   TODAY_PAGE,
 } from '@codex/validation/pure';
 import { eq, type SQL, sql } from 'drizzle-orm';
@@ -99,6 +102,10 @@ export function asSeen(doc: PortalDoc, draws: boolean): VisitorPortal['doc'] {
   const page = draws ? (doc.page ?? DEFAULT_PORTAL_PAGE) : TODAY_PAGE;
   const isToday = page === TODAY_PAGE;
   const on = (part: PortalDoc['off'][number]) => !doc.off.includes(part);
+  const card: PortalPageCard | undefined = PORTAL_PAGES.find(
+    ({ id }) => id === page
+  );
+  const shows = (field: PortalPageField) => card?.shows.includes(field);
   const answers = { ...doc.choices[page] };
   const leaveOut = (when: boolean, ...keys: string[]) => {
     if (when) for (const key of keys) delete answers[key];
@@ -116,9 +123,14 @@ export function asSeen(doc: PortalDoc, draws: boolean): VisitorPortal['doc'] {
   return {
     ...all,
     forYou: on('why') ? doc.forYou : '',
-    needs: on('why') ? doc.needs : '',
+    needs: on('why') && shows('needs') ? doc.needs : '',
     after: changes ? doc.after : [],
-    guide: on('guide') ? doc.guide : nobody,
+    guide: on('guide')
+      ? {
+          ...doc.guide,
+          picture: shows('guidePicture') ? doc.guide.picture : null,
+        }
+      : nobody,
     voices: on('voices') ? doc.voices : [],
     faq: on('faq') ? doc.faq : [],
     choices: hasAny(answers) ? { [page]: answers } : {},

@@ -1,7 +1,11 @@
 /** The list of a space's portals: a row for each, with what it wants next. */
 import type { DatabaseClient } from '@codex/database';
 import type { PortalDoc, PortalRow } from '@codex/shared-types';
-import { creatorCanBePaid } from '../course-payouts';
+import {
+  creatorCanBePaid,
+  spaceIsReady,
+  spacePayeeOf,
+} from '../course-payouts';
 import { emptyDocument, filmsOf, piecesOf } from './document';
 import { draftsOf } from './drafts';
 import {
@@ -9,12 +13,14 @@ import {
   creatorOf,
   type FoundPortal,
   isPageUp,
+  onTheTeam,
   stateOf,
 } from './find';
 import { countInside, everybodyIn, NOBODY } from './inside';
 import { needsOf } from './needs';
 import { addressOf } from './pictures';
 import { minutesOf, type NamedPiece, nameFilms, namePieces } from './pieces';
+import { NEVER_SOLD_SO, plansOf } from './plan-standing';
 import { membershipsOf, type StoredCourse, storedCourses } from './stored';
 
 export async function rowsOf(
@@ -26,21 +32,23 @@ export async function rowsOf(
     plansReady,
   }: { pictureBase: string | undefined; plansReady: boolean }
 ): Promise<PortalRow[]> {
-  const [stored, drafts, inside, memberships] = await Promise.all([
-    storedCourses(
-      db,
-      portals.flatMap(({ course }) => (course ? [course.id] : []))
-    ),
-    draftsOf(
-      db,
-      portals.map(({ id }) => id)
-    ),
-    countInside(
-      db,
-      portals.filter(({ own }) => own).map(({ id }) => id)
-    ),
-    membershipsOf(db, organizationId),
-  ]);
+  const own = portals.filter(({ own }) => own).map(({ id }) => id);
+  const [stored, drafts, inside, plans, memberships, space] = await Promise.all(
+    [
+      storedCourses(
+        db,
+        portals.flatMap(({ course }) => (course ? [course.id] : []))
+      ),
+      draftsOf(
+        db,
+        portals.map(({ id }) => id)
+      ),
+      countInside(db, own),
+      plansOf(db, own),
+      membershipsOf(db, organizationId),
+      spacePayeeOf(db, organizationId),
+    ]
+  );
   const written = portals.map((portal) => {
     const standing = asItStands(portal, stored);
     const draft = drafts.get(portal.id);
@@ -50,9 +58,10 @@ export async function rowsOf(
   const creators = [
     ...new Set(portals.map(creatorOf).filter((id): id is string => !!id)),
   ];
-  const [pieces, films, paid] = await Promise.all([
+  const [pieces, films, team, paid] = await Promise.all([
     namePieces(db, organizationId, documents.flatMap(piecesOf), pictureBase),
     nameFilms(db, organizationId, documents.flatMap(filmsOf)),
+    onTheTeam(db, organizationId, creators),
     Promise.all(
       creators.map(async (id) => [id, await creatorCanBePaid(db, id)] as const)
     ).then((ready) => new Map(ready)),
@@ -82,8 +91,14 @@ export async function rowsOf(
         pieces,
         films,
         memberships,
+        makerIsHere: team.has(creatorOf(portal) ?? ''),
         payoutsReady: paid.get(creatorOf(portal) ?? '') ?? false,
-        plan: { now: standing.price, ready: plansReady },
+        spacePayoutsReady: spaceIsReady(space, creatorOf(portal)),
+        plan: {
+          ...(plans.get(portal.id) ?? NEVER_SOLD_SO),
+          now: standing.price,
+          ready: plansReady,
+        },
       }),
       changedAt: changedAt(portal).toISOString(),
     };

@@ -6,6 +6,7 @@
  * a portal of its own in the maker: it goes by the PAGE's id, and becomes a
  * course with that same id when it is first saved. So no id ever changes.
  */
+import { ORGANIZATION_TEAM_ROLES } from '@codex/constants';
 import type { DatabaseClient } from '@codex/database';
 import {
   courses,
@@ -14,7 +15,17 @@ import {
   portalDrafts,
 } from '@codex/database/schema';
 import type { PortalState } from '@codex/shared-types';
-import { and, asc, desc, eq, isNull, ne, type SQL, sql } from 'drizzle-orm';
+import {
+  and,
+  asc,
+  desc,
+  eq,
+  inArray,
+  isNull,
+  ne,
+  type SQL,
+  sql,
+} from 'drizzle-orm';
 import type { Tx } from '../portal-path';
 
 const PAGE = {
@@ -250,6 +261,31 @@ export function isPageUp({ page, course }: FoundPortal): boolean {
     page.publishedAt !== null &&
     course.slug === page.slug
   );
+}
+
+/**
+ * Those of these people who are on the space's team now: the rule by which a
+ * single piece goes live as well (`assertCanFileInOrg` in @codex/content).
+ * Somebody who has left and comes back to pay for a membership isn't.
+ */
+export async function onTheTeam(
+  db: DatabaseClient | Tx,
+  organizationId: string,
+  userIds: readonly string[]
+): Promise<ReadonlySet<string>> {
+  if (userIds.length === 0) return new Set();
+  const rows = await db
+    .select({ userId: organizationMemberships.userId })
+    .from(organizationMemberships)
+    .where(
+      and(
+        eq(organizationMemberships.organizationId, organizationId),
+        inArray(organizationMemberships.userId, [...userIds]),
+        eq(organizationMemberships.status, 'active'),
+        inArray(organizationMemberships.role, ORGANIZATION_TEAM_ROLES)
+      )
+    );
+  return new Set(rows.map(({ userId }) => userId));
 }
 
 /**

@@ -119,7 +119,8 @@ export async function storedCourses(
         and(eq(content.id, stagePractices.contentId), isNull(content.deletedAt))
       )
       .where(practiceOnOffer())
-      .orderBy(asc(stagePractices.sortOrder)),
+      // Two in one place always the same way: a portal's `liveRev` is made of it.
+      .orderBy(asc(stagePractices.sortOrder), asc(stagePractices.contentId)),
     db
       .select({ id: courses.id, once: courses.priceCents })
       .from(courses)

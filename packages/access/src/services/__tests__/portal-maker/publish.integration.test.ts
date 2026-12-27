@@ -5,8 +5,11 @@
  */
 import {
   brandingSettings,
+  checkoutSessions,
   content,
   courseStages,
+  courseSubscriptionPlans,
+  courseSubscriptions,
   courses,
   courseTestimonials,
   courseTierAccess,
@@ -48,6 +51,7 @@ import { resolveCourseFilm } from '../../sales-films';
 import {
   canBePaid,
   docOf,
+  makerIs,
   makerOn,
   meanwhile,
   PICTURES,
@@ -978,6 +982,51 @@ describe('what stands in the way', () => {
     expect((await refuses(plain())).context).toEqual({ needs: ['payouts'] });
   });
 
+  describe('whoever made it has left the space', () => {
+    /** Theirs, which nobody has seen yet. */
+    const theirs = () =>
+      maker.make(world.orgId, world.person('creator'), {
+        doc: plain({
+          stages: [stageOf(crypto.randomUUID(), [world.piece('paid')])],
+          price: { ...asSold(), monthly: null, yearly: null },
+        }),
+      });
+    const LEFT = { statusCode: 422, context: { needs: ['maker_left'] } };
+
+    it('and nothing is written', async () => {
+      const { id, rev } = await theirs();
+      await makerIs(db, world, { status: 'inactive' });
+      const before = await rows(id);
+      await expect(publish(rev, id)).rejects.toMatchObject(LEFT);
+      expect(await rows(id)).toEqual(before);
+    });
+
+    it('and came back only to pay for a membership', async () => {
+      const { id, rev } = await theirs();
+      await makerIs(db, world, { status: 'active', role: 'subscriber' });
+      await expect(publish(rev, id)).rejects.toMatchObject(LEFT);
+    });
+
+    it('at that very moment', async () => {
+      const { id, rev } = await theirs();
+      const { liveRev } = await open(id);
+      expect(
+        await meanwhile(
+          db,
+          (tx) => makerIs(tx, world, { status: 'inactive' }),
+          () => maker.publish(world.orgId, id, me, { rev, liveRev })
+        )
+      ).toMatchObject(LEFT);
+    });
+
+    it('and was taken on again: then it goes', async () => {
+      const { id, rev } = await theirs();
+      await makerIs(db, world, { status: 'inactive' });
+      await makerIs(db, world, { status: 'active', role: 'admin' });
+      expect((await publish(rev, id)).state).toBe('live');
+    });
+  });
+
   it('a film that was deleted, wherever it is asked for', async () => {
     await db
       .update(mediaItems)
@@ -1682,49 +1731,138 @@ function standIn(over: Partial<PlanPrices<string>> = {}) {
   const did: string[] = [];
   const plans: PlanPrices<string> = {
     add: async ({ key, now, next }) => {
-      did.push(`add ${now.monthly} ${next.monthly} ${world.written(key)}`);
+      const both = (of: typeof now) => `${of.monthly}/${of.yearly}`;
+      did.push(`add ${both(now)} ${both(next)} ${world.written(key)}`);
       return 'price-1';
     },
     write: async (_tx, _change, added) => {
       did.push(`write ${added}`);
-      return { people: 2, from: '2026-02-01T00:00:00.000Z' };
-    },
-    retire: async (_change, added) => {
-      did.push(`retire ${added}`);
+      return null;
     },
     ...over,
   };
   return { did, on: makerOn(db, { orphanedFileService, plans }) };
 }
 
-describe('a monthly price, once somebody can set it', () => {
-  const dearer = () => plain({ price: { ...asSold(), monthly: 800 } });
-
-  it('is added first, written with the rest, and the old one goes last', async () => {
+/**
+ * In the portal `live` somebody pays by the month, 7 a month or 70 a year, and
+ * nobody by the year.
+ */
+describe('a monthly and a yearly price, once somebody can set them', () => {
+  const priced = (over: Partial<PortalDoc['price']> = {}) =>
+    plain({ price: { ...asSold(), ...over } });
+  const NONE = { monthly: null, yearly: null };
+  const theirs = () => eq(courseSubscriptions.courseId, live);
+  const payBy = (billingInterval: 'month' | 'year') =>
+    db.update(courseSubscriptions).set({ billingInterval }).where(theirs());
+  const nobodyPays = () =>
+    db
+      .update(courseSubscriptions)
+      .set({ status: 'cancelled', endedAt: new Date() })
+      .where(theirs());
+  const plan = (set: Partial<typeof courseSubscriptionPlans.$inferInsert>) =>
+    db
+      .update(courseSubscriptionPlans)
+      .set(set)
+      .where(eq(courseSubscriptionPlans.courseId, live));
+  /** Published, or what stands in its way, and what was done for its prices. */
+  const goes = async (doc: PortalDoc) => {
     const { did, on } = standIn();
-    const { rev } = await save(dearer());
+    const { rev } = await save(doc, (await open()).rev);
+    const needs = await publish(rev, live, on).then(
+      () => [],
+      ({ context }) => context.needs
+    );
+    return { needs, did: did.map((line) => line.split(' ')[0]) };
+  };
+  const GOES = { needs: [], did: ['add', 'write'] };
+  const HELD = { needs: ['plan'], did: [] };
+
+  it('are added first and written with the rest, and nothing is put away', async () => {
+    const { did, on } = standIn();
+    const { rev } = await save(priced({ yearly: 8000 }));
     const went = await publish(rev, live, on);
     expect(did).toEqual([
-      `add 700 800 <portal live>/${rev}`,
+      `add 700/7000 700/8000 <portal live>/${rev}`,
       'write price-1',
-      'retire price-1',
     ]);
-    expect(went.notice).toEqual({
-      people: 2,
-      from: '2026-02-01T00:00:00.000Z',
-    });
-    expect(went.plansReady).toBe(true);
+    expect(went).toMatchObject({ notice: null, plansReady: true });
   });
 
-  it('is not asked for where it stays, or where the publish is refused', async () => {
-    const { did, on } = standIn();
-    const { rev } = await save(plain());
-    await publish(rev, live, on);
-    const next = await save({ ...dearer(), title: '' }, (await open()).rev);
-    await expect(publish(next.rev, live, on)).rejects.toMatchObject({
-      context: { needs: ['name'] },
+  it('are not asked for where they stay, or where the publish is refused', async () => {
+    expect(await goes(priced())).toEqual({ needs: [], did: [] });
+    expect(await goes({ ...priced({ yearly: 8000 }), title: '' })).toEqual({
+      needs: ['name'],
+      did: [],
+    });
+  });
+
+  it('can be another only by the interval that nobody pays', async () => {
+    expect(await goes(priced({ monthly: 800 }))).toEqual(HELD);
+    expect(await goes(priced({ monthly: 600 }))).toEqual(HELD);
+    await payBy('year');
+    expect(await goes(priced({ yearly: 8000 }))).toEqual(HELD);
+    expect(await goes(priced({ monthly: 800 }))).toEqual(GOES);
+  });
+
+  it.each([
+    'past_due',
+    'paused',
+    'cancelling',
+  ])('are held by somebody whose plan is %s as well', async (status) => {
+    await db.update(courseSubscriptions).set({ status }).where(theirs());
+    expect(await goes(priced({ monthly: 800 }))).toEqual(HELD);
+  });
+
+  it('are held by nobody who has stopped paying', async () => {
+    await nobodyPays();
+    expect(await goes(priced({ monthly: 800, yearly: 8000 }))).toEqual(GOES);
+  });
+
+  it('can be taken away from people who pay, and put back as they were', async () => {
+    expect(await goes(priced(NONE))).toEqual(GOES);
+    await plan({ isActive: false });
+    expect(await goes(priced({ monthly: 800 }))).toEqual(HELD);
+    expect(await goes(priced())).toEqual(GOES);
+  });
+
+  it('are asked about again once they are added: somebody may have begun to pay', async () => {
+    await nobodyPays();
+    const { did, on } = standIn({
+      add: async () => {
+        await db
+          .update(courseSubscriptions)
+          .set({ status: 'active', endedAt: null })
+          .where(theirs());
+        return 'price-1';
+      },
+    });
+    const { rev } = await save(priced({ monthly: 800 }));
+    const before = await rows();
+    await expect(publish(rev, live, on)).rejects.toMatchObject({
+      context: { needs: ['plan'] },
     });
     expect(did).toEqual([]);
+    expect(await rows()).toEqual(before);
+  });
+
+  it('wait for somebody who begins to pay at that moment', async () => {
+    const [mine] = await db
+      .select()
+      .from(courseSubscriptions)
+      .where(and(theirs(), eq(courseSubscriptions.status, 'active')));
+    if (!mine) throw new Error('nobody pays in this world');
+    await db.delete(courseSubscriptions).where(theirs());
+    const { on } = standIn();
+    const { rev } = await save(priced({ monthly: 800 }));
+    const { liveRev } = await open();
+    expect(
+      await meanwhile(
+        db,
+        (tx) => tx.insert(courseSubscriptions).values(mine),
+        () => on.publish(world.orgId, live, me, { rev, liveRev })
+      )
+    ).toMatchObject({ context: { needs: ['plan'] } });
   });
 
   it.each<[string, Partial<PlanPrices<string>>, string[]]>([
@@ -1746,14 +1884,84 @@ describe('a monthly price, once somebody can set it', () => {
       },
       ['add'],
     ],
-  ])('that can’t be %s publishes nothing, and takes no price away', async (_, over, done) => {
+  ])('that can’t be %s publish nothing', async (_, over, done) => {
     const { did, on } = standIn(over);
-    const { rev } = await save(dearer());
+    const { rev } = await save(priced({ yearly: 8000 }));
     const before = await rows();
     await expect(publish(rev, live, on)).rejects.toBeInstanceOf(
       PortalNotPublishedError
     );
     expect(await rows()).toEqual(before);
     expect(did.map((line) => line.split(' ')[0])).toEqual(done);
+  });
+
+  describe('while somebody is at the checkout', () => {
+    const BUSY = { needs: ['plan_checkout'], did: [] };
+    type Checkout = Partial<typeof checkoutSessions.$inferInsert>;
+    const noneOpen = () =>
+      db
+        .delete(checkoutSessions)
+        .where(eq(checkoutSessions.customerId, world.person('nobody')));
+    const pays = async (minutes: number, over: Checkout = {}) => {
+      await noneOpen();
+      await db.insert(checkoutSessions).values({
+        customerId: world.person('nobody'),
+        courseId: live,
+        kind: 'subscription',
+        stripePriceId: 'old-month',
+        amountCents: 700,
+        expiresAt: new Date(Date.now() + minutes * 60_000),
+        ...over,
+      });
+    };
+    beforeEach(async () => {
+      await nobodyPays();
+      await plan({
+        stripePriceMonthlyId: 'old-month',
+        stripePriceAnnualId: 'old-year',
+      });
+    });
+    afterEach(() => noneOpen());
+
+    it('with the old price, there is no other, for as long as that can take', async () => {
+      for (const minutes of [20, -20]) {
+        await pays(minutes);
+        expect(await goes(priced({ monthly: 800 }))).toEqual(BUSY);
+      }
+      await pays(-45);
+      expect(await goes(priced({ monthly: 800 }))).toEqual(GOES);
+    });
+
+    it.each<[string, Checkout]>([
+      ['with the other interval', { stripePriceId: 'old-year' }],
+      ['that was given up', { status: 'expired' }],
+      ['that is paid', { status: 'completed' }],
+    ])('%s, it goes', async (_, over) => {
+      await pays(20, over);
+      expect(await goes(priced({ monthly: 800 }))).toEqual(GOES);
+    });
+
+    it('of another portal, or of this one once, it goes', async () => {
+      await pays(20, { courseId: world.portal('second') });
+      expect(await goes(priced({ monthly: 800 }))).toEqual(GOES);
+      await pays(20, { kind: 'purchase', stripePriceId: null });
+      expect(await goes(priced({ yearly: 8000 }))).toEqual(GOES);
+    });
+
+    it('it can be taken away, and only then not be another', async () => {
+      await pays(20);
+      expect(await goes(priced(NONE))).toEqual(GOES);
+      await plan({ isActive: false });
+      expect(await goes(priced({ monthly: 800 }))).toEqual(BUSY);
+      expect(await goes(priced())).toEqual(GOES);
+    });
+
+    it('it is said once nothing else is wanting', async () => {
+      await pays(20);
+      expect(await goes({ ...priced({ monthly: 800 }), title: '' })).toEqual({
+        needs: ['name'],
+        did: [],
+      });
+    });
   });
 });

@@ -40,6 +40,7 @@
     "@codex/database": "workspace:*",
     "@codex/image-processing": "workspace:*",
     "@codex/observability": "workspace:*",
+    "@codex/payments": "workspace:*",
     "@codex/purchase": "workspace:*",
     "@codex/service-errors": "workspace:*",
     "@codex/shared-types": "workspace:*",

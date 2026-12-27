@@ -21,18 +21,27 @@ import {
 } from '@codex/service-errors';
 import type { PortalDoc, PortalNeed } from '@codex/shared-types';
 import { and, asc, eq, inArray, ne, or, type SQL } from 'drizzle-orm';
-import { creatorCanBePaid } from '../course-payouts';
+import {
+  creatorCanBePaid,
+  spaceIsReady,
+  spacePayeeOf,
+} from '../course-payouts';
 import { holdPieces, piecesHeldBy } from '../portal-gates';
 import type { Tx } from '../portal-path';
 import { filmsOf, piecesOf } from './document';
 import { changedSince, holdDraft, lockDraft, stagesAreItsOwn } from './drafts';
-import { creatorOf, type FoundPortal, otherPageOf } from './find';
+import { creatorOf, type FoundPortal, onTheTeam, otherPageOf } from './find';
 import { needsOf } from './needs';
 import { picturesOf } from './pictures';
 import { nameFilms, namePieces } from './pieces';
-import { NO_PLAN, type PlanPrice } from './plans';
+import {
+  atCheckoutWithTheOld,
+  holdPlan,
+  type PlanStanding,
+} from './plan-standing';
+import type { PlanPrice } from './plans';
 import { type Standing, standingOf } from './standing';
-import { membershipsOf, storedCourses } from './stored';
+import { membershipsOf } from './stored';
 
 export interface Asked {
   rev: number;
@@ -83,16 +92,20 @@ export async function readyToPublish(
       'What visitors see of this portal was changed since you opened it',
       { liveRev: standing.liveRev }
     );
-  const plan =
-    (await storedCourses(tx, [portal.id])).get(portal.id)?.price ?? NO_PLAN;
+  const plan = await holdPlan(tx, portal.id);
   await isAllOurs(tx, organizationId, portal.id, doc);
   const { needs, memberships } = await whatItNeeds(tx, organizationId, portal, {
     doc,
-    plan,
-    plansReady,
+    plan: { ...plan, ready: plansReady },
   });
+  // Said alone, once all that its creator can put right is: it passes by itself.
+  if (
+    needs.length === 0 &&
+    (await atCheckoutWithTheOld(tx, portal.id, plan, doc.price))
+  )
+    needs.push('plan_checkout');
   if (needs.length > 0) throw needsFirst(needs);
-  return { doc, standing, plan, memberships };
+  return { doc, standing, plan: plan.now, memberships };
 }
 
 export const needsFirst = (needs: PortalNeed[]) =>
@@ -138,7 +151,7 @@ export async function whatItNeeds(
   tx: Tx,
   organizationId: string,
   portal: FoundPortal,
-  of: { doc: PortalDoc; plan: PlanPrice; plansReady: boolean }
+  of: { doc: PortalDoc; plan: PlanStanding & { ready: boolean } }
 ): Promise<{ needs: PortalNeed[]; memberships: string[] }> {
   const { doc } = of;
   const creatorId = creatorOf(portal);
@@ -149,8 +162,16 @@ export async function whatItNeeds(
     pieces,
     films,
     memberships: known,
+    // Whoever leaves waits: their place is held (`holdPortal`).
+    makerIsHere:
+      !!creatorId &&
+      (await onTheTeam(tx, organizationId, [creatorId])).has(creatorId),
     payoutsReady: creatorId ? await creatorCanBePaid(tx, creatorId) : false,
-    plan: { now: of.plan, ready: of.plansReady },
+    spacePayoutsReady: spaceIsReady(
+      await spacePayeeOf(tx, organizationId),
+      creatorId
+    ),
+    plan: of.plan,
   });
   // A film that only its page asks for. An answer that happens to look like an
   // id names nothing, so it is one only where there is such a film at all.

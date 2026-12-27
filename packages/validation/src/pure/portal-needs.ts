@@ -1,5 +1,10 @@
 import { PRICE_LIMITS } from '@codex/constants';
-import type { PortalDoc, PortalNeed } from '@codex/shared-types';
+import type {
+  OpenPortal,
+  PortalDoc,
+  PortalNeed,
+  PortalPayers,
+} from '@codex/shared-types';
 
 /**
  * What the rule can't see in the document. The studio gives what it was told
@@ -16,13 +21,18 @@ export interface PortalAround {
    * deleted opens nothing, and its page leaves it out.
    */
   memberships: ReadonlySet<string>;
+  /** Whether whoever is paid for it is on the space's team. */
+  makerIsHere: boolean;
   payoutsReady: boolean;
-  /**
-   * What people pay for it by the month and by the year now, both null when
-   * nobody can, and whether a publish can change that.
-   */
+  /** {@link OpenPortal.spacePayoutsReady}. */
+  spacePayoutsReady: boolean;
   plan: {
+    /** What it is sold for by the month and the year now, null for neither. */
     now: Pick<PortalDoc['price'], 'monthly' | 'yearly'>;
+    /** {@link OpenPortal.lastPlan}. */
+    last: OpenPortal['lastPlan'];
+    payers: PortalPayers;
+    /** Whether a publish can set one at all. */
     ready: boolean;
   };
   /**
@@ -74,22 +84,41 @@ export function priceFaults({
 }
 
 /**
+ * Whether a publish can't give it this price by the month, or by the year. It
+ * can always be taken away, and put back as it was: who pays goes on as they
+ * are. Another one would have to reach them, and that isn't built.
+ */
+function isHeld(
+  which: 'monthly' | 'yearly',
+  next: number | null,
+  { now, last, payers, ready }: PortalAround['plan']
+): boolean {
+  if (next === now[which]) return false;
+  if (!ready) return true;
+  const was = now[which] ?? last?.[which];
+  return next !== null && next !== was && payers[which] > 0;
+}
+
+/**
  * What stands between a portal and being on sale: the one rule for the marks on
  * the maker's steps, for the list, and for the publish that refuses.
  *
- * The order is fixed, and the list says the first: what was deleted (people
- * inside a live portal meet that hole), then in the order of the steps, then
- * what its page asks for.
+ * The order is fixed, and the list says the first: that whoever made it has
+ * left, which nothing here puts right; what was deleted (people inside a live
+ * portal meet that hole); then in the order of the steps; then what its page
+ * asks for.
  */
 export function portalNeeds(
   doc: PortalDoc,
-  { there, open, memberships, payoutsReady, plan, pageLacks }: PortalAround
+  around: PortalAround
 ): PortalNeed[] {
+  const { there, open, memberships, plan } = around;
   const pieces = doc.stages.flatMap(({ practices }) =>
     practices.map(({ content }) => content)
   );
   const named = new Set(doc.film ? [doc.film, ...pieces] : pieces);
   const needs: PortalNeed[] = [];
+  if (!around.makerIsHere) needs.push('maker_left');
   for (const id of named) if (!there.has(id)) needs.push(`gone:${id}`);
   if (!doc.title.trim()) needs.push('name');
   if (!pieces.some((id) => there.has(id) && open.has(id)))
@@ -102,12 +131,13 @@ export function portalNeeds(
     doc.price.memberships.some((id) => memberships.has(id));
   if (!sold) needs.push('way_in');
   if (priceFaults(doc.price).length) needs.push('price');
-  else if (
-    !plan.ready &&
-    (monthly !== plan.now.monthly || yearly !== plan.now.yearly)
-  )
+  else if (isHeld('monthly', monthly, plan) || isHeld('yearly', yearly, plan))
     needs.push('plan');
-  if (sold && !payoutsReady) needs.push('payouts');
-  for (const field of pageLacks) needs.push(`page:${field}`);
+  // No account of somebody who has left puts anything right.
+  if (sold && around.makerIsHere && !around.payoutsReady) needs.push('payouts');
+  // The checkout of a plan asks for this account; that of a sale once doesn't.
+  if ([monthly, yearly].some(isSet) && !around.spacePayoutsReady)
+    needs.push('payouts_space');
+  for (const field of around.pageLacks) needs.push(`page:${field}`);
   return needs;
 }

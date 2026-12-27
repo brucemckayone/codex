@@ -30,12 +30,22 @@ const doc = (over: Partial<PortalDoc> = {}, price: Partial<Price> = {}) =>
     price: { ...NO_PRICE, once: 4900, ...price },
     ...over,
   }) as PortalDoc;
+const NOBODY = { monthly: 0, yearly: 0 };
+/** Never sold by the month or the year, and it can be. */
+const NEVER: PortalAround['plan'] = {
+  now: { monthly: null, yearly: null },
+  last: null,
+  payers: NOBODY,
+  ready: true,
+};
 const around = (over: Partial<PortalAround> = {}): PortalAround => ({
   there: new Set(['a', 'b', 'f']),
   open: new Set(['a']),
   memberships: new Set(['t']),
+  makerIsHere: true,
   payoutsReady: true,
-  plan: { now: { monthly: null, yearly: null }, ready: true },
+  spacePayoutsReady: true,
+  plan: NEVER,
   pageLacks: [],
   ...over,
 });
@@ -61,22 +71,31 @@ describe('what a portal needs', () => {
     expect(PORTAL_PAGES.flatMap(({ needs }) => [...needs])).toEqual([]);
   });
 
-  it('is said in one order: what was deleted, then as the steps go, then its page', () => {
+  it('is said in one order: that its maker left, what was deleted, then as the steps go, then its page', () => {
     const bare = doc({
       title: '  ',
       film: 'gone-film',
       stages: [stage('b', 'gone-piece'), stage('gone-piece')],
-      price: { ...NO_PRICE, once: 50 },
+      price: { ...NO_PRICE, monthly: 50, yearly: 500 },
     });
     expect(
-      portalNeeds(bare, around({ payoutsReady: false, pageLacks: ['guide'] }))
+      portalNeeds(
+        bare,
+        around({
+          makerIsHere: false,
+          payoutsReady: false,
+          spacePayoutsReady: false,
+          pageLacks: ['guide'],
+        })
+      )
     ).toEqual([
+      'maker_left',
       'gone:gone-film',
       'gone:gone-piece',
       'name',
       'practice',
       'price',
-      'payouts',
+      'payouts_space',
       'page:guide',
     ]);
   });
@@ -137,18 +156,33 @@ describe('what a portal needs', () => {
       ).toEqual(['payouts']);
     expect(portalNeeds(doc({ price: NO_PRICE }), none)).toEqual(['way_in']);
   });
+
+  it('is not payouts as well, once whoever made it has left', () => {
+    const none = { payoutsReady: false };
+    expect(portalNeeds(doc(), around(none))).toEqual(['payouts']);
+    expect(portalNeeds(doc(), around({ ...none, makerIsHere: false }))).toEqual(
+      ['maker_left']
+    );
+  });
+
+  it('is the space’s payouts, sold by the month and the year alone', () => {
+    const none = around({ spacePayoutsReady: false });
+    const needs = (price: Partial<Price>) =>
+      portalNeeds(doc({ price: { ...NO_PRICE, ...price } }), none);
+    expect(needs({ monthly: 1000, yearly: 10_000 })).toEqual(['payouts_space']);
+    expect(needs({ once: 4900, memberships: ['t'] })).toEqual([]);
+    expect(needs({})).toEqual(['way_in']);
+  });
 });
 
 describe('while a monthly and a yearly price can’t be changed', () => {
   const now = { monthly: 900, yearly: 9000 };
   const needs = (price: Partial<Price>, over: Partial<PortalAround> = {}) =>
     portalNeeds(doc({ price: { ...NO_PRICE, once: 4900, ...price } }), {
-      ...around({ plan: { now, ready: false } }),
+      ...around({ plan: { ...NEVER, now, ready: false } }),
       ...over,
     });
-  const never = {
-    plan: { now: { monthly: null, yearly: null }, ready: false },
-  };
+  const never = { plan: { ...NEVER, ready: false } };
 
   it.each<[string, Partial<Price>, Partial<PortalAround>]>([
     ['a new month’s', { monthly: 1000, yearly: 9000 }, {}],
@@ -170,12 +204,73 @@ describe('while a monthly and a yearly price can’t be changed', () => {
   });
 
   it('nothing does once they can be', () => {
+    const plan = { ...NEVER, now };
+    expect(needs({ monthly: 1, yearly: 1 }, { plan })).toEqual(['price']);
+    expect(needs({ monthly: 1000, yearly: 9500 }, { plan })).toEqual([]);
+  });
+});
+
+describe('a monthly and a yearly price that somebody pays', () => {
+  const now = { monthly: 900, yearly: 9000 };
+  const off = { monthly: null, yearly: null };
+  type Plan = PortalAround['plan'];
+  const both = { monthly: 2, yearly: 1 };
+  const byMonth = { monthly: 2, yearly: 0 };
+  const byYear = { monthly: 0, yearly: 1 };
+
+  it.each<[string, Partial<Price>, Partial<Plan>, boolean]>([
+    ['stays as it is', now, { now, payers: both }, true],
+    ['is taken away', {}, { now, payers: both }, true],
+    ['is put back', now, { now: off, last: now, payers: both }, true],
+    [
+      'is another month’s, and they pay by the year',
+      { ...now, monthly: 1000 },
+      { now, payers: byYear },
+      true,
+    ],
+    [
+      'is another month’s, and they pay by the month',
+      { ...now, monthly: 1000 },
+      { now, payers: byMonth },
+      false,
+    ],
+    [
+      'is a lower year’s, and they pay by the year',
+      { ...now, yearly: 8000 },
+      { now, payers: byYear },
+      false,
+    ],
+    [
+      'is another year’s, and they pay by the month',
+      { ...now, yearly: 8000 },
+      { now, payers: byMonth },
+      true,
+    ],
+    [
+      'is another after it was taken away',
+      { ...now, monthly: 1000 },
+      { now: off, last: now, payers: byMonth },
+      false,
+    ],
+    [
+      'is another after it was taken away, and nobody pays',
+      { ...now, monthly: 1000 },
+      { now: off, last: now },
+      true,
+    ],
+    [
+      'is one where nothing says what they pay',
+      now,
+      { now: off, payers: byMonth },
+      false,
+    ],
+  ])('%s', (_, price, plan, goes) => {
     expect(
-      needs({ monthly: 1, yearly: 1 }, { plan: { now, ready: true } })
-    ).toEqual(['price']);
-    expect(
-      needs({ monthly: 1000, yearly: 9500 }, { plan: { now, ready: true } })
-    ).toEqual([]);
+      portalNeeds(
+        doc({ price: { ...NO_PRICE, once: 4900, ...price } }),
+        around({ plan: { ...NEVER, ...plan } })
+      )
+    ).toEqual(goes ? [] : ['plan']);
   });
 });
 

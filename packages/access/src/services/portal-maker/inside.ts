@@ -151,20 +151,24 @@ export async function countInside(
   return counts;
 }
 
-/** Everybody a change of its monthly or yearly price has to be told to. */
+/** How many pay for each course by the month and by the year. One with nobody is left out. */
 export async function countPayers(
   db: DatabaseClient | Tx,
-  courseId: string
-): Promise<PortalPayers> {
+  courseIds: readonly string[]
+): Promise<Map<string, PortalPayers>> {
   const rows = await db
     .select({
-      interval: courseSubscriptions.billingInterval,
-      n: sql<number>`count(*)::int`,
+      courseId: courseSubscriptions.courseId,
+      monthly: sql<number>`(count(*) FILTER (WHERE ${courseSubscriptions.billingInterval} = 'month'))::int`,
+      yearly: sql<number>`(count(*) FILTER (WHERE ${courseSubscriptions.billingInterval} = 'year'))::int`,
     })
     .from(courseSubscriptions)
-    .where(and(eq(courseSubscriptions.courseId, courseId), paysForCourse()))
-    .groupBy(courseSubscriptions.billingInterval);
-  const paying = (interval: string) =>
-    rows.find((row) => row.interval === interval)?.n ?? 0;
-  return { monthly: paying('month'), yearly: paying('year') };
+    .where(
+      and(
+        inArray(courseSubscriptions.courseId, [...courseIds]),
+        paysForCourse()
+      )
+    )
+    .groupBy(courseSubscriptions.courseId);
+  return new Map(rows.map(({ courseId, ...pay }) => [courseId, pay]));
 }

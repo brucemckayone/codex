@@ -181,16 +181,27 @@ export type PortalPictureSizes = Record<string, [number, number]>;
 /**
  * What a portal still needs. `page:<field>` is something its page can't do
  * without; `gone:<id>` a piece or film it names that was deleted, or that isn't
- * this space's. `plan`: its monthly or yearly price is another than the one
- * people pay now, and those can't be changed from the maker yet.
+ * this space's.
+ *
+ * `plan`: its monthly or yearly price is another than the one it was sold for
+ * last, and somebody pays that; or no such price can be set at all
+ * ({@link OpenPortal.plansReady}). `plan_checkout`: the same, and somebody is at
+ * the checkout with the old one right now. Only a publish can say that one.
+ * `payouts_space`: the space's owner can't be paid their part of it.
+ *
+ * `maker_left`: whoever made it isn't on this space's team any more, and its
+ * sales would be paid to them. No step of the maker puts that right.
  */
 export type PortalNeed =
+  | 'maker_left'
   | 'name'
   | 'practice'
   | 'way_in'
   | 'price'
   | 'plan'
+  | 'plan_checkout'
   | 'payouts'
+  | 'payouts_space'
   | `page:${string}`
   | `gone:${string}`;
 
@@ -287,8 +298,8 @@ export interface PortalInside {
 }
 
 /**
- * Everybody who pays for this portal itself, by how often: whoever is told when
- * that price changes. Not a part of {@link PortalInside}: somebody whose
+ * Everybody who pays for this portal itself, by how often: while there are any,
+ * that price can be taken away and put back, and not made another. Not a part of {@link PortalInside}: somebody whose
  * payment is late or paused pays and may not be able to go in, and somebody who
  * bought it as well counts there as having bought it.
  */
@@ -340,15 +351,31 @@ export interface OpenPortal {
   payers: PortalPayers;
   /** The space's memberships, the cheapest first. */
   memberships: PortalMembership[];
+  /** Whether whoever made it is on the space's team still. */
+  makerIsHere: boolean;
   /** Whether whoever made it can be paid; whose that is, is `payoutsOf`. */
   payoutsReady: boolean;
   /** Its maker's, and anybody who runs the space can be the one who opens it. */
   payoutsOf: { you: true } | { you: false; name: string | null };
   /**
-   * Whether a publish can set a monthly and a yearly price. Until it can, one
-   * that would change them is refused (`plan`). A one-off price always goes.
+   * Whether a publish can set a monthly and a yearly price at all. Where it
+   * can't, one that would change them is refused (`plan`). A one-off price
+   * always goes.
    */
   plansReady: boolean;
+  /**
+   * What it was sold for last by the month and the year, in pence, while it is
+   * sold for neither now. Null while it is, and when it never was.
+   */
+  lastPlan: { monthly: number; yearly: number } | null;
+  /**
+   * Whether the space's owner can be paid their part of a monthly or a yearly
+   * price. True as well when that is whoever made the portal: `payoutsReady`
+   * says it then.
+   */
+  spacePayoutsReady: boolean;
+  /** Who that owner is. No name either where a space has no owner. */
+  spacePayoutsOf: OpenPortal['payoutsOf'];
   /** Null when it could not be read: then nothing is said of what comes in. */
   fee: PortalFee | null;
   /** `oldPage` until its first publish from the maker. */
@@ -439,6 +466,7 @@ export interface PublishedPortal extends OpenPortal {
  * after it: whoever publishes knows nothing of how one is shown.
  */
 export interface PortalWentLive {
+  /** Null: a price that somebody pays can't be made another from the maker. */
   notice: PortalNotice | null;
 }
 

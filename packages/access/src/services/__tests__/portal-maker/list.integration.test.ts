@@ -25,7 +25,13 @@ import { eq, like } from 'drizzle-orm';
 import { afterAll, afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { ContentAccessService } from '../../ContentAccessService';
 import { CourseJourneyService } from '../../course-journey-service';
-import { docOf, makerOn, PICTURES, stageOf } from '../helpers/portal-maker';
+import {
+  docOf,
+  makerIs,
+  makerOn,
+  PICTURES,
+  stageOf,
+} from '../helpers/portal-maker';
 
 const db = setupTestDatabase();
 const maker = makerOn(db);
@@ -204,6 +210,53 @@ it('a second page of a course is a portal of its own, with nobody in', async () 
   });
   // The course's own page is still the portal it was.
   expect((await portal('live')).inside).toBeGreaterThan(0);
+});
+
+it('says of a price that somebody pays whether it can be another', async () => {
+  const id = world.portal('live');
+  const ready = makerOn(db, { plansReady: true });
+  const wants = async (price: Partial<ReturnType<typeof docOf>['price']>) => {
+    const { rev } = await maker.open(
+      world.orgId,
+      id,
+      world.person('team'),
+      PICTURES
+    );
+    await maker.save(world.orgId, id, world.person('team'), {
+      rev,
+      changes: 1,
+      doc: docOf({
+        stages: [stageOf(world.id('new stage'), [world.piece('paid')])],
+        price: {
+          once: 900,
+          monthly: 700,
+          yearly: 7000,
+          memberships: [],
+          ...price,
+        },
+      }),
+    });
+    const { items } = await ready.list(
+      world.orgId,
+      { page: 1, limit: 50 },
+      PICTURES
+    );
+    return items.find((item) => item.id === id)?.needs;
+  };
+  expect(await wants({ monthly: 800 })).toEqual(['plan', 'payouts']);
+  expect(await wants({ yearly: 8000 })).toEqual(['payouts']);
+  expect(await wants({ monthly: null, yearly: null })).toEqual(['payouts']);
+});
+
+it('says first that whoever made it has left', async () => {
+  await makerIs(db, world, { status: 'inactive' });
+  expect((await portal('live')).needs).toEqual([
+    'maker_left',
+    // They own this space as well.
+    'payouts_space',
+  ]);
+  await makerIs(db, world, { status: 'active', role: 'owner' });
+  expect((await portal('live')).needs).toEqual(['payouts']);
 });
 
 it('a membership that is hidden is no way in', async () => {

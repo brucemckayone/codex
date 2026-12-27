@@ -379,6 +379,9 @@ importers:
       '@codex/observability':
         specifier: workspace:*
         version: link:../observability
+      '@codex/payments':
+        specifier: workspace:*
+        version: link:../payments
       '@codex/purchase':
         specifier: workspace:*
         version: link:../purchase

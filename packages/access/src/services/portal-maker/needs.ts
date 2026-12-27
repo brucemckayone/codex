@@ -8,15 +8,16 @@ import type {
 import { portalNeeds } from '@codex/validation/pure';
 import { filmsOf, piecesOf } from './document';
 import type { NamedPiece } from './pieces';
-import type { PlanPrice } from './plans';
+import type { PlanStanding } from './plan-standing';
 
 export interface Known {
   pieces: ReadonlyMap<string, NamedPiece>;
   films: ReadonlyMap<string, PortalFilmNamed>;
   memberships: readonly PortalMembership[];
+  makerIsHere: boolean;
   payoutsReady: boolean;
-  /** What people pay by the month and the year now, and whether that can change. */
-  plan: { now: PlanPrice; ready: boolean };
+  spacePayoutsReady: boolean;
+  plan: PlanStanding & { ready: boolean };
 }
 
 export function needsOf(doc: PortalDoc, known: Known): PortalNeed[] {
@@ -33,7 +34,9 @@ export function needsOf(doc: PortalDoc, known: Known): PortalNeed[] {
     memberships: new Set(
       known.memberships.filter(({ hidden }) => !hidden).map(({ id }) => id)
     ),
+    makerIsHere: known.makerIsHere,
     payoutsReady: known.payoutsReady,
+    spacePayoutsReady: known.spacePayoutsReady,
     plan: known.plan,
     // No page has a field it can't do without (`PORTAL_PAGES`, `needs`).
     pageLacks: [],
