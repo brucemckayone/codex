@@ -41,6 +41,7 @@ const NEVER: PortalAround['plan'] = {
 const around = (over: Partial<PortalAround> = {}): PortalAround => ({
   there: new Set(['a', 'b', 'f']),
   open: new Set(['a']),
+  left: new Set(),
   memberships: new Set(['t']),
   makerIsHere: true,
   payoutsReady: true,
@@ -71,27 +72,34 @@ describe('what a portal needs', () => {
     expect(PORTAL_PAGES.flatMap(({ needs }) => [...needs])).toEqual([]);
   });
 
-  it('is said in one order: that its maker left, what was deleted, then as the steps go, then its page', () => {
+  it('is said in one order: that its maker left, what was deleted, what it can’t take in, then as the steps go, then its page', () => {
     const bare = doc({
       title: '  ',
       film: 'gone-film',
       stages: [stage('b', 'gone-piece'), stage('gone-piece')],
       price: { ...NO_PRICE, monthly: 50, yearly: 500 },
     });
-    expect(
-      portalNeeds(
-        bare,
-        around({
-          makerIsHere: false,
-          payoutsReady: false,
-          spacePayoutsReady: false,
-          pageLacks: ['guide'],
-        })
-      )
-    ).toEqual([
+    const all = {
+      left: new Set(['b', 'gone-piece']),
+      payoutsReady: false,
+      spacePayoutsReady: false,
+      pageLacks: ['guide'],
+    };
+    const gone = ['gone:gone-film', 'gone:gone-piece'];
+    expect(portalNeeds(bare, around(all))).toEqual([
+      ...gone,
+      'left:b',
+      'name',
+      'practice',
+      'price',
+      'payouts',
+      'payouts_space',
+      'page:guide',
+    ]);
+    // Once its maker has left, nothing is asked that only they could put right.
+    expect(portalNeeds(bare, around({ ...all, makerIsHere: false }))).toEqual([
       'maker_left',
-      'gone:gone-film',
-      'gone:gone-piece',
+      ...gone,
       'name',
       'practice',
       'price',

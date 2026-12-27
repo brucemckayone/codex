@@ -205,6 +205,7 @@ describe('one opened', () => {
         leavesLibrary: true,
         portalsOnly: false,
         gone: false,
+        left: false,
       });
       expect(named('only')).toMatchObject({ portalsOnly: true, gone: false });
       expect(named('members')).toMatchObject({

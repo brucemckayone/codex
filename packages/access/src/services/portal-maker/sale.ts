@@ -94,12 +94,14 @@ async function canBeSoldAgain(
     throw new ConflictError(
       'Whoever made this portal has left this space, and what people pay for it by the month is ending. So it can’t be put on sale again from here.'
     );
-  const { live, oldPage } = await standingOf(tx, portal, null);
+  const standing = await standingOf(tx, portal, null);
+  const { live, oldPage } = standing;
   const doc: PortalDoc | null =
     live ?? (oldPage && { ...namedBy(oldPage), price: oldPage.price });
   if (!doc) throw new ConflictError('There is nothing here to put on sale');
   const { needs } = await whatItNeeds(tx, organizationId, portal, {
     doc,
+    standing,
     plan: { ...NEVER_SOLD_SO, now: doc.price, ready: false },
   });
   if (needs.length > 0) throw needsFirst(needs);
