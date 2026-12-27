@@ -88,8 +88,8 @@ describe('a row that was only begun', () => {
         d.after = ['', ' '];
         d.voices = [{ text: '', by: '' }];
         d.faq = [{ question: '', answer: ' ' }];
-        d.choices.through.rows = [{ title: '', line: '' }];
-        d.choices.through.lines = [''];
+        d.choices[DEFAULT_PORTAL_PAGE].rows = [{ title: '', line: '' }];
+        d.choices[DEFAULT_PORTAL_PAGE].lines = [''];
       })
     ).toEqual([]);
     expect(
