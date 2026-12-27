@@ -33,6 +33,7 @@ function setUp(
     state?: OpenPortal['state'];
     changes?: number;
     writeDown?: () => void;
+    learn?: (portal: Pick<OpenPortal, 'state'>) => void;
   } = {}
 ) {
   const send = vi.fn(async (rev: number) => ({
@@ -40,7 +41,7 @@ function setUp(
     rev: rev + 1,
   }));
   desk = createDesk<PortalDoc>({ doc: structuredClone(LIVE), rev: 4, send });
-  const learn = vi.fn();
+  const learn = vi.fn(now.learn);
   const work = createPublish({
     desk,
     server: server as PublishServer,
@@ -179,9 +180,14 @@ describe('publishing', () => {
     ['live', 'off', 'taken-off'],
     ['off', 'live', 'put-back'],
   ] as const)('over one that was %s and is %s by now says that', async (was, is, why) => {
+    // As in the maker: what is learnt is what the portal is from then on.
+    const now: NonNullable<Parameters<typeof setUp>[1]> = { state: was };
+    now.learn = ({ state }) => {
+      now.state = state;
+    };
     const { work, learn } = setUp(
       { publish: async () => ({ ok: false, reopened: open({ state: is }) }) },
-      { state: was }
+      now
     );
     expect(await work.publish()).toBe(false);
     expect(work.trouble).toEqual({ act: 'publish', why });

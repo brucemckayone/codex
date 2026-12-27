@@ -125,7 +125,9 @@ function saidOfStage(
       return {
         title: m.portal_maker_change_stage_new({ name }),
         was: [],
-        now: orNothing(titles(stage)),
+        now: stage?.practices.length
+          ? titles(stage)
+          : [m.portal_maker_change_stage_empty()],
         note: note(m.portal_maker_change_note_stage_new()),
       };
     case 'gone':

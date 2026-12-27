@@ -167,6 +167,19 @@ describe('of the path', () => {
     expect(said(change, { inside: nobody })).toMatchObject([{ note: '' }]);
   });
 
+  it('says what a new stage holds, and that an empty one holds nothing yet', () => {
+    const added = (...pieces: string[]) =>
+      said((d) => {
+        d.stages.push(stage('s3', 'Leave', ...pieces));
+      }).filter(({ title }) => title === 'A new stage, Leave');
+    expect(added('x', 'a')).toMatchObject([
+      { was: [], now: ['Salt bath', 'Breath'] },
+    ]);
+    expect(added()).toMatchObject([
+      { was: [], now: ['No practices in it yet'] },
+    ]);
+  });
+
   it('names a stage that was taken out by the name it had', () => {
     expect(
       said((d) => {

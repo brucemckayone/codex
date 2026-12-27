@@ -62,5 +62,8 @@ describe('a portal of the maker, in the old builder', () => {
     ]);
     expect(document.body.textContent).not.toContain('THE BUILDER');
     expect(document.querySelector('.ce__tree, .ce__stage')).toBeNull();
+    // On its way out it waits: it doesn't say that the path is empty.
+    if (from === 'curriculum')
+      expect(document.querySelector('.ce__loading')).not.toBeNull();
   });
 });

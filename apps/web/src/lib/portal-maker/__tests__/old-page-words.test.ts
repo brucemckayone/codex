@@ -1,6 +1,11 @@
 /** What an old page had that the maker has no place for, and what its visitors stop seeing. */
 import { describe, expect, it } from 'vitest';
-import { firstTimeOf, oldPartName, oldWordsBy } from '../old-page-words';
+import {
+  firstTimeOf,
+  lineBeside,
+  oldPartName,
+  oldWordsBy,
+} from '../old-page-words';
 
 const words = (part: string, text: string, title = false) => ({
   part,
@@ -72,5 +77,24 @@ describe('what visitors stop seeing', () => {
       titles: [],
       order: null,
     });
+  });
+});
+
+describe('the line on cards and inside', () => {
+  it('is said when it will be another one, as it is read', () => {
+    expect(lineBeside(' Grief moves. ', 'Ten nights ')).toEqual({
+      was: 'Grief moves.',
+      now: 'Ten nights',
+    });
+    expect(lineBeside('Grief moves.', '')).toEqual({
+      was: 'Grief moves.',
+      now: '',
+    });
+  });
+
+  it('is not said when it stays, or when there was none', () => {
+    expect(lineBeside('Ten nights ', ' Ten nights')).toBeNull();
+    expect(lineBeside(null, 'Ten nights')).toBeNull();
+    expect(lineBeside(' ', 'Ten nights')).toBeNull();
   });
 });

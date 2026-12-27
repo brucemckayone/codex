@@ -116,6 +116,48 @@ describe('what it starts from', () => {
   });
 });
 
+describe('the first time it is published from here', () => {
+  const old = {
+    from: 'oldPage' as const,
+    live: {
+      ...LIVE,
+      line: 'Ten nights',
+      oldWords: [{ part: 'faq', text: 'Ask me', title: true }],
+    },
+    oldParts: ['faq', 'hero'],
+    oldLine: 'Grief moves.',
+  };
+  const TODAYS = { ...ORG, brandFineTune: { tokenOverrides: null } };
+
+  it('says what goes from today’s page, and nothing of the kind of a drawn one', () => {
+    expect(start(old, TODAYS).portal.firstTime).toEqual({
+      titles: [{ title: 'Ask me', part: 'Questions' }],
+      order: ['The opening', 'Questions'],
+      line: { was: 'Grief moves.', now: 'Ten nights' },
+    });
+    maker?.dispose();
+    expect(start(old).portal.firstTime).toEqual({
+      titles: [],
+      order: null,
+      line: { was: 'Grief moves.', now: 'Ten nights' },
+    });
+  });
+
+  it('says the line as it is written by now', () => {
+    const { portal } = start(old);
+    portal.desk.edit((doc) => {
+      doc.line = 'Eleven nights';
+    });
+    expect(portal.firstTime?.line?.now).toBe('Eleven nights');
+  });
+
+  it('is over once it was, and never for one that nobody has yet', () => {
+    expect(start({ ...old, from: 'maker' }).portal.firstTime).toBeNull();
+    maker?.dispose();
+    expect(start({ ...old, live: null }).portal.firstTime).toBeNull();
+  });
+});
+
 describe('a change', () => {
   it('is counted at once, sent whole with the count, and shown to the page as plain data', async () => {
     const { portal, server } = start();

@@ -653,7 +653,7 @@ describe('the first time from here', () => {
     );
     expect(said()).toContain('“You may ask”, over Questions');
     expect(said()).toContain(
-      'read its line from now on: “Eleven nights”. Until now they read: “Grief is not a problem to be solved.”'
+      'read “Eleven nights” from now on. Until now they read: “Grief is not a problem to be solved.”'
     );
     expect(said()).toContain(
       'The parts come in this order: The opening, Why someone would come, Questions.'
