@@ -83,4 +83,37 @@ export const canBePaid = async (
   });
 };
 
+type Work = (tx: unknown) => Promise<unknown>;
+/** The database, with transactions of another kind. */
+export const dbWith = (
+  db: Database,
+  transaction: (work: Work) => Promise<unknown>
+) =>
+  new Proxy(db, {
+    get(target, name) {
+      if (name === 'transaction') return transaction;
+      const has = Reflect.get(target, name);
+      return typeof has === 'function' ? has.bind(target) : has;
+    },
+  });
+
+/** The database, whose nth write in a transaction never comes back. */
+export const stopsAt = (db: Database, n: number, count: { writes: number }) =>
+  dbWith(db, (work) =>
+    db.transaction((tx) =>
+      work(
+        new Proxy(tx, {
+          get(target, name) {
+            if (name === 'update' || name === 'insert' || name === 'delete') {
+              count.writes += 1;
+              if (count.writes === n) throw new Error(`stopped at ${n}`);
+            }
+            const has = Reflect.get(target, name);
+            return typeof has === 'function' ? has.bind(target) : has;
+          },
+        })
+      )
+    )
+  );
+
 export { meanwhile, type TestTx } from '@codex/test-utils';

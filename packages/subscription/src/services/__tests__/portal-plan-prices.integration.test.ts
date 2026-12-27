@@ -3,7 +3,7 @@
  * for each change, and that a failure anywhere leaves our row as it was or as it
  * should be, and never naming a price that nobody can buy.
  *
- * Our side is a real database; Stripe is the stand-in beside this file.
+ * Our side is a real database; Stripe is the stand-in of @codex/test-utils.
  */
 import {
   courseSubscriptionPlans,
@@ -17,6 +17,7 @@ import {
   createUniqueSlug,
   seedTestUsers,
   setupTestDatabase,
+  stripeStandIn,
   takeFirst,
   teardownTestDatabase,
 } from '@codex/test-utils';
@@ -32,7 +33,6 @@ import {
   vi,
 } from 'vitest';
 import { PortalPlanPrices } from '../portal-plan-prices';
-import { stripeStandIn } from './helpers/stripe-stand-in';
 
 const db = setupTestDatabase();
 let organizationId: string;

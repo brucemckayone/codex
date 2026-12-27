@@ -40,5 +40,7 @@ export * from './purchase-helpers';
 export * from './setup';
 // Stripe Mock (for subscription/purchase service testing)
 export * from './stripe-mock';
+// Stripe with a memory: keys, stored failures, a failure at the n-th call
+export * from './stripe-stand-in';
 // Subscription-specific factories (tiers, subscriptions, connect accounts, Stripe event payloads)
 export * from './subscription-factories';
