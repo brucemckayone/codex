@@ -19,7 +19,7 @@
   status line and gives the cover its determinate progress bar.
 -->
 <script lang="ts">
-  import { getHeld, type HeldPortal, NOT_SAID } from '$lib/for-you/held.svelte';
+  import { getHeld, type HeldPortal } from '$lib/for-you/held.svelte';
   import type { EnrolledJourneyCard } from '$lib/page-builder';
   import JourneyEntryCard from './JourneyEntryCard.svelte';
   import { type JourneyCardRow, type PortalCardWords, journeyViewEntry } from './journey-entry-card';
@@ -53,8 +53,8 @@
   const { journey, href, progress, words }: Props = $props();
 
   const held = getHeld();
-  const said = $derived(words ?? (held.here && held.here.portal(journey) !== 'asks' ? NOT_SAID : undefined));
-  const entry = $derived(journeyViewEntry(journey, href, progress, said));
+  const priceHeld = $derived(!words && !progress && !!held.here && held.here.portal(journey) !== 'asks');
+  const entry = $derived(journeyViewEntry(journey, href, progress, words));
 </script>
 
-<JourneyEntryCard {...entry} />
+<JourneyEntryCard {...entry} {priceHeld} />

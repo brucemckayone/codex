@@ -6,14 +6,14 @@
  * A VISITOR, and any page outside a space, has `here` null: nothing was asked
  * of them and a card says its price. Somebody INSIDE is shown a price only for
  * what is known not to be theirs: while it is on its way, and where it could
- * not be read, the card says none.
+ * not be read, the card says none. Its line is kept (`priceHeld`), so the card
+ * is one size before the answer and after it, whichever it is.
  *
  * It asks the server nothing: the answers are in the sets the frame brings
  * (`./held-here`), and that file comes only once a card with a price asks.
  */
 import { getContext, setContext } from 'svelte';
 import { browser } from '$app/environment';
-import type { PortalCardWords } from '$lib/components/journeys/journey-entry-card';
 import type { JourneyCardView } from '$lib/page-builder';
 
 /** What a thing with a price is to them. `open`: by their plan, a portal of theirs, or the team. */
@@ -31,13 +31,6 @@ export interface Held {
   portal(portal: HeldPortal): Has;
   piece(id: string): Has;
 }
-
-/** Not known, so not said: left out, a card would read the portal's own price. */
-export const NOT_SAID: PortalCardWords = {
-  priceCents: null,
-  membershipLabel: null,
-  accessLabel: null,
-};
 
 const KEY = Symbol('held');
 const NOBODY: { readonly here: Held | null } = { here: null };

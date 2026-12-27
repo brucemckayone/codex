@@ -1,9 +1,9 @@
 /**
  * No shared card asks a price of somebody for what they have (Codex-3p1wp),
- * whatever page draws it: the portal's card, and the piece's under "More from
- * this creator". A visitor, and somebody it is known not to be the case for,
- * sees the price. While it is not known, and where it could not be read, there
- * is none, and nothing more is asked of the server.
+ * whatever page draws it: the plans page, Explore, or one that is still to
+ * come. A visitor, and somebody it is known not to be the case for, sees the
+ * price. While it is not known, and where it could not be read, there is none,
+ * and nothing more is asked of the server.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
@@ -109,10 +109,10 @@ async function settled() {
   }
   return seen();
 }
-function open(inside?: boolean) {
+function open(inside?: boolean, style?: 'editorial') {
   app = mount(Cards, {
     target: document.body,
-    props: { inside, portal: PORTAL as never, pieces: [PIECE] },
+    props: { inside, portal: PORTAL as never, piece: PIECE, style },
   });
   flushSync();
 }
@@ -178,5 +178,36 @@ describe('a card with a price', () => {
     take(read);
     open(true);
     expect(await settled()).toEqual(says);
+  });
+
+  // The answer comes after the page: no card may grow or shrink as it does.
+  it.each([
+    ['today’s cards', undefined, '.jec__cta', ['.jec__price']],
+    [
+      'a card style',
+      'editorial' as const,
+      '.sc__foot',
+      ['.sc__price', '.sc__price'],
+    ],
+  ])('%s keep the price’s line, empty, before it is known and once it is theirs', async (_, style, foot, lines) => {
+    const held = () =>
+      [...document.querySelectorAll<HTMLElement>(foot)].flatMap((el) =>
+        [...el.children].slice(0, -1).map((line) => ({
+          is: `.${line.classList[0]}`,
+          says: line.textContent?.trim(),
+          seen: (line as HTMLElement).style.visibility !== 'hidden',
+        }))
+      );
+    const EMPTY = lines.map((is) => ({ is, says: '', seen: false }));
+    open(true, style);
+    expect(held()).toEqual(EMPTY);
+    take({ access: { ...NOBODY, tierId: 'gold' } });
+    await settled();
+    expect(held()).toEqual(EMPTY);
+    take();
+    await settled();
+    expect(held().map(({ is, seen }) => ({ is, seen }))).toEqual(
+      lines.map((is) => ({ is, seen: true }))
+    );
   });
 });

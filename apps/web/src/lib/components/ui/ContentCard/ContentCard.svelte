@@ -326,6 +326,7 @@
           price,
           purchased,
           included,
+          priceHeld: has !== 'asks',
           contentAccessType,
           isFollower,
           tierName,
