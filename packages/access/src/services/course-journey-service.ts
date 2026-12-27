@@ -5655,7 +5655,8 @@ export class CourseJourneyService extends BaseService {
    * Statement count is round-trip count here, so batching is the only lever.
    *
    * Courses with no stages are absent from the returned map; callers coalesce
-   * with `?? []`.
+   * with `?? []`. Two in one place go by id, as {@link loadContentPlaces} counts
+   * them: what was taken out keeps its place, so two of those may share one.
    */
   private async loadStagesForCourses(
     courseIds: readonly string[],
@@ -5692,7 +5693,7 @@ export class CourseJourneyService extends BaseService {
             : isNull(courseStages.retiredAt)
         )
       )
-      .orderBy(asc(courseStages.sortOrder));
+      .orderBy(asc(courseStages.sortOrder), asc(courseStages.id));
 
     if (stageRows.length === 0) return byCourse;
 
@@ -5730,7 +5731,7 @@ export class CourseJourneyService extends BaseService {
       .where(
         and(inArray(stagePractices.stageId, stageIds), onThePath(), listed)
       )
-      .orderBy(asc(stagePractices.sortOrder));
+      .orderBy(asc(stagePractices.sortOrder), asc(stagePractices.contentId));
 
     const practicesByStage = new Map<string, JourneyPractice[]>();
     for (const row of practiceRows) {
