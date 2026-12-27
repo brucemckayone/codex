@@ -204,12 +204,12 @@ function open(input: SalesInput): DrawnPageProps {
   flushSync();
   return props;
 }
-/** Lets every frame come that is asked for, until none is. The morning goes on for half a minute: 750 frames. */
+/** Lets every frame come that is asked for, until none is. The morning goes on for half a minute, with a wait before each of its frames: some 1,400 steps. */
 function rest(): number {
   let count = 0;
   for (; asked.length || vi.getTimerCount(); count++) {
     // Said at the first stop, or a page that never rests takes minutes to fail.
-    if (count > 1000) throw new Error(`Still moving at ${top} px`);
+    if (count > 2000) throw new Error(`Still moving at ${top} px`);
     const now = asked;
     asked = [];
     clock += 40;
