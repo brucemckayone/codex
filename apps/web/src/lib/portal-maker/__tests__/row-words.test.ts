@@ -58,7 +58,7 @@ describe('what a draft needs', () => {
 
   it('leads to the first thing, and names them all', () => {
     expect(wantOf(row({ needs: ['name', 'way_in', 'payouts'] }))).toEqual({
-      text: 'Needs a name, a way in and your payouts set up',
+      text: 'Needs a name, a way in and payouts set up',
       act: 'Name it',
       step: 'about',
     });
