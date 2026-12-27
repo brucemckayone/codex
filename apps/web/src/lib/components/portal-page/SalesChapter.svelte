@@ -13,6 +13,8 @@
   most `--text-3xl` (only the invite's is display-sized), longer words a step
   down (`data-len`), a long text or list behind Read more, a picture or clip
   framed beside the words and never under them, prices only from the offer.
+  `data-word` names a text of the creator's where it stands by itself, for the
+  portal maker (the names are the drawn pages' own).
 -->
 <script lang="ts">
   import { clock } from '$lib/utils/format';
@@ -97,9 +99,9 @@
     <a class="pp-builder" href={builder(sectionId)} data-sveltekit-reload>Open in the builder: {label}</a>
   {/if}
 {/snippet}
-{#snippet head(eyebrow: string, heading: string | null)}
+{#snippet head(eyebrow: string, heading: string | null, word?: string)}
   <p class="pp-over">{eyebrow}</p>
-  {#if heading}<h2 class="ps-h" data-len={h2Len(heading)}>{heading}</h2>{/if}
+  {#if heading}<h2 class="ps-h" data-len={h2Len(heading)} data-word={word}>{heading}</h2>{/if}
 {/snippet}
 
 {#if c.kind === 'film'}
@@ -119,7 +121,7 @@
     <div class="pp-film__words">
       <p class="pp-over">{c.eyebrow}</p>
       <h1 class="pp-film__title" id="ppTitle" data-long={c.long ? '' : undefined}>{c.title}</h1>
-      {#if c.lede}<LongText long={c.lede} cls="pp-film__lede" a={160} b={1000} />{/if}
+      {#if c.lede}<LongText long={c.lede} cls="pp-film__lede" a={160} b={1000} word="line" />{/if}
       {#if c.meta}<p class="pp-meta">{c.meta}</p>{/if}
       <div class="pp-film__acts">
         {#if c.film}
@@ -158,8 +160,8 @@
   {@const rest = c.signs.length - cap}
   <div class="ps pg" data-t="ache">
     <header class="pg-head">
-      {@render head(c.eyebrow, c.heading)}
-      {#if c.body}<LongText long={c.body} />{/if}
+      {@render head(c.eyebrow, c.heading, 'forYou')}
+      {#if c.body}<LongText long={c.body} word="forYou" />{/if}
     </header>
     {#if c.signs.length}
       <ul class="ps-signs pg-signs" data-long={c.longSigns ? '' : undefined}>
@@ -271,8 +273,8 @@
     </Awaits>
     <div class="pp-guide__words">
       <p class="pp-over">{c.eyebrow}</p>
-      <h2 class="pp-guide__name">{c.guide}</h2>
-      {#if c.role}<p class="pg-role">{c.role}</p>{/if}
+      <h2 class="pp-guide__name" data-word="guide.name">{c.guide}</h2>
+      {#if c.role}<p class="pg-role" data-word="guide.role">{c.role}</p>{/if}
       {#if c.credentials.length}
         <ul class="pg-creds">
           {#each c.credentials as credential, i (i)}
@@ -309,7 +311,7 @@
       <figure class="pg-quote" data-len={first.len}>
         <span class="pp-quotes__mark" style="--i:0" aria-hidden="true"></span>
         <blockquote><LongText long={first.quote} cls="" wrap /></blockquote>
-        {#if first.by}<figcaption class="pp-meta">{first.by}</figcaption>{/if}
+        {#if first.by}<figcaption class="pp-meta" data-word="voices.{first.at}.by">{first.by}</figcaption>{/if}
       </figure>
     {/if}
     {#if rest.length}
@@ -318,7 +320,7 @@
           <li>
             <span class="pp-quotes__mark" style="--i:{k + 1}" aria-hidden="true"></span>
             <blockquote><LongText long={q.quote} cls="" wrap /></blockquote>
-            {#if q.by}<p class="pp-meta">{q.by}</p>{/if}
+            {#if q.by}<p class="pp-meta" data-word="voices.{q.at}.by">{q.by}</p>{/if}
           </li>
         {/each}
       </ul>
@@ -340,8 +342,8 @@
     <div class="ps-faq pg-faq" data-n={c.items.length} data-fold>
       {#each c.items as q, i (i)}
         <details class="ps-q" id={i >= CAP.faq ? `${id}-${i}` : undefined} hidden={i >= CAP.faq && !open}>
-          <summary><span>{q.question}</span></summary>
-          <LongText long={q.answer} cls="" />
+          <summary><span data-word="faq.{q.at}.question">{q.question}</span></summary>
+          <LongText long={q.answer} cls="" word="faq.{q.at}.answer" />
         </details>
       {/each}
     </div>
@@ -354,9 +356,9 @@
   {#snippet words(s: SalesStage, withAbout: boolean)}
     <div class="ps-stage__words">
       <p class="ps-stage__num" aria-hidden="true">{s.num}</p>
-      <h2 class="ps-h ps-stage__name" data-len={lenOf(s.name, 28, 56)}>{s.name}</h2>
-      {#if s.gloss}<p class="ps-stage__line">{s.gloss}</p>{/if}
-      {#if withAbout && s.about}<LongText long={s.about} a={200} b={280} />{/if}
+      <h2 class="ps-h ps-stage__name" data-len={lenOf(s.name, 28, 56)} data-word="stages.{s.i}.name">{s.name}</h2>
+      {#if s.gloss}<p class="ps-stage__line" data-word="stages.{s.i}.gloss">{s.gloss}</p>{/if}
+      {#if withAbout && s.about}<LongText long={s.about} a={200} b={280} word="stages.{s.i}.about" />{/if}
       {#if s.practices.length}
         <details class="ps-detail">
           <summary><span>{s.quiet}</span></summary>

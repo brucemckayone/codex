@@ -32,6 +32,7 @@ const PAGES: Record<string, Component<DrawnPageProps>> = {
   gathering: (await import('./gathering/Gathering.svelte')).default,
   around: (await import('./around/Around.svelte')).default,
   light: (await import('./light/Light.svelte')).default,
+  between: (await import('./between/Between.svelte')).default,
   through: (await import('./through/Through.svelte')).default,
 };
 const STATES = Object.keys(PORTALS) as PortalState[];
@@ -95,6 +96,14 @@ describe.each(Object.keys(PAGES))('%s', (name) => {
       expect(wanted.filter((id) => !ids.includes(id))).toEqual([]);
     });
 
+    it('has a space after every sentence', () => {
+      const run = shown
+        .all('p, a, button, summary, footer, h2')
+        .map((el) => shown.read(el))
+        .filter((says) => /[a-z][.,:?][A-Z][a-z]|\bAll thestages/.test(says));
+      expect(run).toEqual([]);
+    });
+
     it('has no empty heading, link, button or row', () => {
       const empty = shown
         .all('h1, h2, h3, a, button, li, summary, blockquote, figcaption')
@@ -143,6 +152,124 @@ describe.each(Object.keys(PAGES))('%s', (name) => {
       expect(shown.all('.stage')).toHaveLength(stages.length);
       expect(shown.all('.stage li h3').map(shown.read)).toEqual(
         stages.flatMap((stage) => stage.practices.map((one) => one.title))
+      );
+    });
+  });
+
+  /**
+   * Where a creator's own words stand, for the maker: somebody presses them and
+   * types. It counts letters, so a marked element says that text and nothing
+   * else, and what is written twice is marked where it is read. A text that
+   * stands in several pieces has one mark on each, in order.
+   */
+  describe('marks each of the creator’s words where it stands', () => {
+    const letters = (words: string) => words.replace(/\s+/g, '');
+    it.each(STATES)('%s', (state) => {
+      const doc = portalDocumentOf(PORTALS[state]);
+      const { guide, forYou } = doc;
+      const words: [string, string | null | undefined][] = [
+        ['line', doc.line],
+        ['forYou', forYou?.say],
+        ['forYou', forYou?.more],
+        ...doc.after.map(({ text, at }): [string, string] => [
+          `after.${at}`,
+          text,
+        ]),
+        ['needs', doc.needs],
+        ['guide.name', guide?.name],
+        ['guide.role', guide?.role],
+        ['guide.words', guide?.words],
+        ...doc.voices.flatMap(({ text, by, at }): [string, string][] => [
+          [`voices.${at}.text`, text],
+          [`voices.${at}.by`, by],
+        ]),
+        ...doc.faq.flatMap(({ q, a, at }): [string, string][] => [
+          [`faq.${at}.question`, q],
+          [`faq.${at}.answer`, a],
+        ]),
+        ...doc.stages.flatMap((stage, i): [string, string | null][] => [
+          [`stages.${i}.name`, stage.name],
+          [`stages.${i}.gloss`, stage.gloss],
+          [`stages.${i}.about`, stage.about],
+        ]),
+      ];
+      const written = new Map<string, string>();
+      for (const [key, says] of words)
+        if (says) written.set(key, (written.get(key) ?? '') + letters(says));
+      const marked = page(PORTALS[state]).all('[data-word]');
+      const read = new Map<string, string>();
+      for (const el of marked) {
+        const key = el.getAttribute('data-word') ?? '';
+        read.set(key, (read.get(key) ?? '') + letters(el.textContent ?? ''));
+      }
+      expect(Object.fromEntries(read)).toEqual(Object.fromEntries(written));
+      expect(marked.filter((el) => el.closest('[aria-hidden="true"]'))).toEqual(
+        []
+      );
+    });
+  });
+
+  it('numbers a mark by what was given, so that what is typed lands in it', () => {
+    const says = Object.fromEntries(
+      page(PORTALS.writing)
+        .all('[data-word]')
+        .map((el) => [
+          el.getAttribute('data-word') ?? '',
+          el.textContent?.replace(/\s+/g, ' ').trim(),
+        ])
+    );
+    // The first and the third of each are empty: they are not shown, and they count.
+    expect(says).toMatchObject({
+      'after.1': 'You will know how to go down.',
+      'after.3': 'And come back.',
+      'voices.1.text': 'I was not afraid of it.',
+      'voices.3.by': 'Walker 3',
+      // The section's own come after the course's four.
+      'voices.5.text': 'It is slower than you want it to be.',
+      'voices.7.by': 'Another',
+      'faq.1.question': 'Do I need to have done this before?',
+      'faq.3.answer': 'Yes, and then it is not.',
+      'stages.1.name': 'The dark',
+      'stages.2.gloss': 'Come back up, changed.',
+    });
+    expect(
+      Object.keys(says).filter((key) =>
+        /^(after|faq)\.[02]\b|^voices\.[0246]\b/.test(key)
+      )
+    ).toEqual([]);
+  });
+
+  it('says where the reader is, from the first moment', () => {
+    expect(page(PORTALS.full).all('[data-here]')).toHaveLength(1);
+    expect(page(PORTALS.full).all('.dp > [data-here="start"]')).toHaveLength(1);
+  });
+
+  describe('what to have ready', () => {
+    const SAYS = /What you need|have ready|What do I need\?/i;
+    const needs = 'A quiet room, and a candle.';
+
+    it.each([
+      'full',
+      'closed',
+      'unread',
+      'paused',
+      'empty',
+    ] as const)('is said once, and what it is, whether or not there is a way in: %s', (state) => {
+      const says = page({ ...PORTALS[state], needs }).text();
+      expect(says.split(needs)).toHaveLength(2);
+      expect(says.match(new RegExp(SAYS, 'gi'))).toHaveLength(1);
+    });
+
+    it.each([
+      'closed',
+      'dear',
+      'empty',
+    ] as const)('leaves nothing behind when nobody wrote it: %s', (state) => {
+      const without = page(PORTALS[state]);
+      expect(without.text()).not.toMatch(SAYS);
+      const blank = page({ ...PORTALS[state], needs: '  ' });
+      expect(blank.document.body.innerHTML).toBe(
+        without.document.body.innerHTML
       );
     });
   });
@@ -290,6 +417,36 @@ describe.each(Object.keys(PAGES))('%s', (name) => {
           return Math.min(sides[0], sides[2] ?? sides[0]) < 80;
         });
       expect(under.map((el) => el.outerHTML.slice(0, 90))).toEqual([]);
+    });
+
+    // A button's own thin edge was once drawn as a shadow, which is what the dark half of the ring is.
+    it('leaves the ring of the keyboard alone, both halves of it', () => {
+      const sheet = pageFiles.find((one) => one.name === name)?.sheet ?? '';
+      const RING = /^(outline(-.+)?|box-shadow)$/;
+      const ring = saidIn(shell).filter(
+        ({ selector, property }) =>
+          RING.test(property) &&
+          selector.includes(':focus-visible') &&
+          !selector.includes('tabindex')
+      );
+      expect(ring.map(({ property }) => property)).toEqual(
+        expect.arrayContaining(['outline', 'box-shadow'])
+      );
+      const least = Math.min(...ring.map(({ weight }) => weight));
+      const over = saidIn(sheet).filter(
+        ({ selector, property, weight }) =>
+          RING.test(property) &&
+          weight >= least &&
+          !selector.includes('::') &&
+          !selector.includes(':focus-visible')
+      );
+      const shown = page(PORTALS.full);
+      const pressed = shown.all('.dp :is(a[href], button, summary, label)');
+      expect(
+        over
+          .filter(({ selector }) => pressed.some((el) => el.matches(selector)))
+          .map(({ selector, property }) => `${selector}: ${property}`)
+      ).toEqual([]);
     });
 
     // The rows of every price list once stood in 500 for 400: the app says that of each label, and nobody had taken it back.

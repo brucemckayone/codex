@@ -11,6 +11,7 @@ import {
   deriveOfferPaths,
   deriveOfferPathsForPage,
 } from '$lib/page-builder/offer-paths';
+import { PORTALS } from './__fixtures__/portals';
 import type { SalesInput } from './chapters';
 import {
   portalDocumentOf,
@@ -457,6 +458,20 @@ describe('a half-filled page', () => {
     expect(doc.guide?.words?.endsWith('first.')).toBe(true);
   });
 
+  it('says what to have ready as it was written, and nothing when that is blank', () => {
+    const needs = (written?: string | null) =>
+      portalDocumentOf({ ...PORTALS.half, needs: written }).needs;
+    expect(needs(' A quiet room, and a candle. ')).toBe(
+      'A quiet room, and a candle.'
+    );
+    expect([needs('  '), needs(''), needs(null), needs()]).toEqual([
+      null,
+      null,
+      null,
+      null,
+    ]);
+  });
+
   it('nothing but a title still gives a whole document', () => {
     const doc = read([], {
       course: {
@@ -476,6 +491,7 @@ describe('a half-filled page', () => {
       line: null,
       forYou: null,
       after: [],
+      needs: null,
       guide: null,
       film: null,
       stages: [],

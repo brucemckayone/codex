@@ -420,6 +420,10 @@
     font: 400 var(--body) / 1.5 var(--font-body);
     letter-spacing: 0;
   }
+  /* The totals and what to have ready, in one line where there is room. */
+  .tell > * {
+    display: inline;
+  }
   .plan ol {
     display: grid;
     align-content: space-between;
@@ -1269,6 +1273,9 @@
     }
     .plan {
       padding-block: 6svh 6.4rem;
+    }
+    .tell > * {
+      display: block;
     }
     .plan ol {
       gap: 1.6rem;

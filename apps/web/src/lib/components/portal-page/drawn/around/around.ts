@@ -645,6 +645,11 @@ function around(
       }
     },
     frame,
+    go(to) {
+      const at = find(to);
+      if (at) goTo(at.i, at.up);
+      return !!at;
+    },
     release() {
       view?.destroy();
       view = null;

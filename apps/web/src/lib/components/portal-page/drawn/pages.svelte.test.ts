@@ -12,6 +12,7 @@ import {
   unmount,
 } from '$tests/utils/component-test-utils.svelte';
 import Around from './around/Around.svelte';
+import Between from './between/Between.svelte';
 import { MARROW } from './brand';
 import Gathering from './gathering/Gathering.svelte';
 import Light from './light/Light.svelte';
@@ -32,6 +33,7 @@ vi.mock('./touch/touch', () => ({ startTouch: drawing }));
 vi.mock('./gathering/gathering', () => ({ startGathering: drawing }));
 vi.mock('./around/around', () => ({ startAround: drawing }));
 vi.mock('./light/light', () => ({ startLight: drawing }));
+vi.mock('./between/between', () => ({ startBetween: drawing }));
 vi.mock('./through/through', () => ({ startThrough: drawing }));
 
 const PAGES: [string, Component<DrawnPageProps>][] = [
@@ -39,6 +41,7 @@ const PAGES: [string, Component<DrawnPageProps>][] = [
   ['gathering', Gathering],
   ['around', Around],
   ['light', Light],
+  ['between', Between],
   ['through', Through],
 ];
 
@@ -104,6 +107,46 @@ describe.each(PAGES)('%s', (name, Page) => {
     const stays = name === OPENS_EMPTY ? 1 : 0;
     expect(picture.destroy).toHaveBeenCalledTimes(1 - stays);
     expect(picture.refresh).toHaveBeenCalledTimes(stays);
+  });
+
+  it('keeps the way to pay somebody picked: marked, on the button and sent', () => {
+    const props = open('full');
+    const chosen = () => {
+      const form = document.querySelector('form');
+      return {
+        button: form?.querySelector('[type=submit]')?.textContent?.trim(),
+        sends: new FormData(form ?? undefined).getAll('offer'),
+      };
+    };
+    expect(chosen()).toEqual({
+      button: 'Join for £4.99 a month',
+      sends: ['tier:t1'],
+    });
+    document.querySelector<HTMLInputElement>('[value=purchase]')?.click();
+    flushSync();
+    const theirs = { button: 'Begin for £898', sends: ['purchase'] };
+    expect(chosen()).toEqual(theirs);
+    props.doc = portalDocumentOf(structuredClone(PORTALS.full));
+    flushSync();
+    expect(chosen()).toEqual(theirs);
+  });
+
+  it('says which part the reader is in, for the maker beside it', () => {
+    open('full');
+    // However a page hands it over, there is one thing its drawing tells it.
+    const tell = picture.start.mock.calls[0]
+      .flatMap((given) =>
+        typeof given === 'object' && given && 'at' in given
+          ? [given.at]
+          : [given]
+      )
+      .find((given) => typeof given === 'function');
+    tell('guide');
+    flushSync();
+    expect(document.querySelector('[data-here]')).toHaveProperty(
+      'dataset.here',
+      'guide'
+    );
   });
 
   it('lets go when the page is left', () => {

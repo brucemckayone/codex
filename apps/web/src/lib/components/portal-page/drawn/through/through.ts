@@ -551,6 +551,10 @@ function through(
       if (to) go(to, 'at once');
     },
     frame,
+    go(to) {
+      go(to, 'walk');
+      return true;
+    },
     release() {
       view?.destroy();
       view = null;

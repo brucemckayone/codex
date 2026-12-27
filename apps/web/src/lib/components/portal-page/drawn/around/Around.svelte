@@ -36,9 +36,11 @@
   import { hex } from '../colour';
   import Cover from '../Cover.svelte';
   import { keepDrawn } from '../keep-drawn.svelte';
+  import Leads from '../Leads.svelte';
   import { priceWidth } from '../letters';
   import Lines from '../Lines.svelte';
   import { type DrawnPageProps, OFFER_PARAM } from '../props';
+  import { wayIn } from '../way-in.svelte';
   import { startAround } from './around';
   import { aroundColours } from './colours';
   import { bigOf, everyStage, showMore } from './words';
@@ -65,8 +67,8 @@
   const doubt = $derived(unsure(doc));
   const ways = $derived(doc.offer.state === 'open' ? doc.offer.ways : null);
 
-  let picked = $state<string | null>(null);
-  const way = $derived(ways?.find((one) => one.pathId === picked) ?? ways?.[0]);
+  const choice = wayIn(() => ways);
+  const way = $derived(choice.way);
 
   /** The part of the page that is being read. */
   let here = $state('');
@@ -76,9 +78,6 @@
   keepDrawn({
     root: () => (n ? root : null),
     start(on) {
-      // What was chosen before the page was ready counts.
-      const chosen = on.querySelector<HTMLInputElement>(`[name=${OFFER_PARAM}]:checked`);
-      if (chosen) picked = chosen.value;
       return startAround(on, {
         colours,
         stages: () => doc.stages,
@@ -92,10 +91,10 @@
   });
 </script>
 
-{#snippet bigHead(id: string, text: string, before: string | null)}
+{#snippet bigHead(id: string, text: string, before: string | null, word?: string)}
   {@const set = bigOf(text, track)}
   <h2 {id} class={['big', set.long && 'long']}>
-    {#if before}<span class="vh">{before} </span>{/if}<Lines {set} />
+    {#if before}<span class="vh">{before} </span>{/if}<Lines {set} {word} />
   </h2>
 {/snippet}
 
@@ -112,7 +111,7 @@
   {#if about || practices.length}
     <div class="stop work" data-stop="work" data-stage={i} data-part="stage-{i + 1}">
       <div class="in">
-        {#if about}<p class="about">{about}</p>{/if}
+        {#if about}<p class="about" data-word="stages.{i}.about">{about}</p>{/if}
         {#if practices.length}
           <ol class="rows">
             {#each practices.slice(0, shown) as one, k (k)}{@render practice(one)}{/each}
@@ -134,6 +133,7 @@
 <div
   bind:this={root}
   class={['dp-around', !n && 'bare']}
+  data-here={here || 'start'}
   style:--ink={brand.ink}
   style:--words={brand.words}
   style:--paper={brand.paper}
@@ -164,7 +164,7 @@
     >
       <div class="in">
         <h1 id="title" class="big"><Lines set={bigOf(doc.title, track, true)} /></h1>
-        {#if doc.line}<p class="line">{doc.line}</p>{/if}
+        {#if doc.line}<p class="line" data-word="line">{doc.line}</p>{/if}
         {#if act}
           <p class="do">
             <a class="go" href="#price">{act.label}</a>
@@ -185,7 +185,7 @@
       </div>
     </section>
 
-    {#if n || doc.forYou}
+    {#if n || doc.forYou || doc.needs}
       <section
         id="whole"
         class="stop plan"
@@ -196,11 +196,14 @@
       >
         <div class="in">
           {#if doc.forYou}
-            <p class="say">{doc.forYou.say}</p>
-            {#if doc.forYou.more}<p class="more-of">{doc.forYou.more}</p>{/if}
+            <p class="say" data-word="forYou">{doc.forYou.say}</p>
+            {#if doc.forYou.more}<p class="more-of" data-word="forYou">{doc.forYou.more}</p>{/if}
           {/if}
-          <h2 id="wt" class={doc.forYou ? 'vh' : 'say'}>
-            {n ? everyStage(n) : 'Who it is for'}
+          {#if doc.needs}
+            <p class="needs"><b>What to have ready.</b> <span data-word="needs">{doc.needs}</span></p>
+          {/if}
+          <h2 id="wt" class={doc.forYou || doc.needs ? 'vh' : 'say'}>
+            {n ? everyStage(n) : doc.forYou ? 'Who it is for' : 'Before you begin'}
           </h2>
           {#if n}
             <ol class={['rows', n > MANY && 'many']}>
@@ -230,8 +233,8 @@
           tabindex="-1"
         >
           <div class="in">
-            {@render bigHead(`n${i + 1}`, stage.name, n > 1 ? `Stage ${i + 1} of ${n}:` : null)}
-            {#if stage.gloss && i !== low}<p class="gloss">{stage.gloss}</p>{/if}
+            {@render bigHead(`n${i + 1}`, stage.name, n > 1 ? `Stage ${i + 1} of ${n}:` : null, `stages.${i}.name`)}
+            {#if stage.gloss && i !== low}<p class="gloss" data-word="stages.{i}.gloss">{stage.gloss}</p>{/if}
             <p class="count num">{holds(stage)}</p>
           </div>
         </div>
@@ -239,7 +242,7 @@
         {#if stage.gloss && i === low}
           <div class="stop low" data-stop="low" data-stage={i} data-part="stage-{i + 1}">
             <div class="in">
-              <p class={['still', stage.gloss.length > SHORT && 'lots']}>{stage.gloss}</p>
+              <p class={['still', stage.gloss.length > SHORT && 'lots']} data-word="stages.{i}.gloss">{stage.gloss}</p>
             </div>
           </div>
         {/if}
@@ -257,7 +260,7 @@
       >
         <div class="in">
           <h2 id="at" class="small">Afterwards</h2>
-          {#each doc.after as line, i (i)}<p class="say">{line}</p>{/each}
+          {#each doc.after as { text, at }, i (i)}<p class="say" data-word="after.{at}">{text}</p>{/each}
         </div>
       </section>
     {/if}
@@ -277,9 +280,9 @@
           <img class="portrait" src={guideImage} alt={doc.guide.name} crossorigin="anonymous" />
         {/if}
         <div class="in">
-          {#if doc.guide.words}<blockquote class="say">{doc.guide.words}</blockquote>{/if}
-          <h2 id="gt">{doc.guide.name}</h2>
-          <p class="by">{doc.guide.role ? `${doc.guide.role}. ` : ''}Leads you through.</p>
+          {#if doc.guide.words}<blockquote class="say" data-word="guide.words">{doc.guide.words}</blockquote>{/if}
+          <h2 id="gt" data-word="guide.name">{doc.guide.name}</h2>
+          <p class="by"><Leads role={doc.guide.role} /></p>
         </div>
       </section>
     {/if}
@@ -297,8 +300,8 @@
           <h2 id="vt" class="small">What people said</h2>
           {#each doc.voices as voice, i (i)}
             <figure>
-              <blockquote class="say">{voice.text}</blockquote>
-              {#if voice.by}<figcaption>{voice.by}</figcaption>{/if}
+              <blockquote class="say" data-word="voices.{voice.at}.text">{voice.text}</blockquote>
+              {#if voice.by}<figcaption data-word="voices.{voice.at}.by">{voice.by}</figcaption>{/if}
             </figure>
           {/each}
         </div>
@@ -339,8 +342,7 @@
                       type="radio"
                       name={OFFER_PARAM}
                       value={one.pathId}
-                      checked={one === way}
-                      onchange={() => (picked = one.pathId)}
+                      bind:group={choice.id}
                     />
                     <span class="rn">{one.name}</span>
                     <span class="rc num"><b>{one.price}</b> {one.per}</span>
@@ -413,8 +415,8 @@
           <div class="rows">
             {#each doc.faq as asked, i (i)}
               <div class="row">
-                <h3>{asked.q}</h3>
-                <p>{asked.a}</p>
+                <h3 data-word="faq.{asked.at}.question">{asked.q}</h3>
+                <p data-word="faq.{asked.at}.answer">{asked.a}</p>
               </div>
             {/each}
           </div>

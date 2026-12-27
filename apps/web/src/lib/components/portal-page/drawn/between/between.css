@@ -1,0 +1,1127 @@
+/*
+  "Between", a drawn sales page (`Between.svelte`). Its own file, linked only
+  where the page is drawn (`../index.ts`), and everything in it is inside the
+  page's one element.
+
+  Two states. As the server sends it, and for as long as nothing has started,
+  it is one page read downwards on the paper, and its opening stands as it will
+  stand on the slabs. Once it has started ([data-run]) every piece of writing
+  (.on) is held on the screen and `between.ts` moves it with its slab: here is
+  only its size, its weight and its colour. A piece never says where it is.
+
+  The class is written three times so that this page outranks the look's own
+  rules for headings and paragraphs (`$lib/look/drawn/styles/tokens.css`).
+*/
+.dp-between.dp-between.dp-between {
+  --margin: clamp(1.65rem, 4.2vw, 5.25rem);
+  /* --fit: the script sets the words smaller where they do not fit, but nothing under 1rem. */
+  --small: max(1rem, clamp(1.0625rem, 1.16vw, 1.6rem) * var(--fit, 1));
+  --mid: calc(clamp(1.35rem, 2vw, 2.5rem) * var(--fit, 1));
+  --big: calc(clamp(1.7rem, 3.05vw, 3.7rem) * var(--fit, 1));
+  /* What is read, a little larger than the small. */
+  --text: max(1rem, clamp(1.0625rem, 1.4vw, 1.6rem) * var(--fit, 1));
+  position: relative;
+  overflow-x: clip;
+  background: var(--paper);
+  color: var(--ink);
+  font: 400 1rem / 1.55 var(--font-body);
+  letter-spacing: normal;
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  /* A question opens by itself to as tall as its answer is. */
+  interpolate-size: allow-keywords;
+
+  &,
+  & *,
+  & *::before,
+  & *::after {
+    box-sizing: border-box;
+  }
+  h1,
+  h2,
+  h3,
+  p,
+  ol,
+  ul,
+  blockquote,
+  fieldset {
+    margin: 0;
+    padding: 0;
+  }
+  ol,
+  ul {
+    list-style: none;
+  }
+  h1,
+  h2,
+  h3 {
+    color: inherit;
+    font-family: var(--font-head);
+    font-weight: var(--head-weight);
+  }
+  p {
+    color: inherit;
+    font-size: inherit;
+    line-height: inherit;
+    text-wrap: pretty;
+  }
+  img {
+    display: block;
+    max-width: 100%;
+  }
+  button {
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    letter-spacing: inherit;
+    cursor: pointer;
+  }
+  fieldset {
+    min-width: 0;
+    border: 0;
+  }
+  a {
+    color: inherit;
+    text-decoration-thickness: 1px;
+    text-underline-offset: 0.24em;
+  }
+  summary {
+    list-style: none;
+    cursor: pointer;
+  }
+  summary::-webkit-details-marker {
+    display: none;
+  }
+  h3 {
+    font-size: 1.1em;
+  }
+  .num {
+    font-variant-numeric: lining-nums tabular-nums;
+  }
+  /* For a screen reader. */
+  .vh {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .probe {
+    position: absolute;
+    top: 0;
+    width: 0;
+    height: 100svh;
+    visibility: hidden;
+  }
+  /* The slabs stay on the screen while the page goes by, and leave with it. */
+  & > .view {
+    position: sticky;
+    top: 0;
+    z-index: 0;
+    display: block;
+    width: 100%;
+    height: 100lvh;
+    margin-bottom: -100lvh;
+    pointer-events: none;
+  }
+
+  /* ── What every state has: sizes and weights ── */
+  .go {
+    justify-content: center;
+    min-height: max(3.3em, 3.3rem);
+    padding: 0.2em 1.6em;
+    border-radius: var(--radius);
+    background: var(--primary);
+    color: var(--on-primary);
+    font-weight: 700;
+    line-height: 1.25;
+    text-align: center;
+    text-decoration: none;
+    white-space: nowrap;
+  }
+  .go:hover {
+    background: color-mix(in oklab, var(--primary), #000 12%);
+  }
+  .play {
+    gap: 0.6em;
+    text-align: left;
+  }
+  .play i {
+    flex: none;
+    width: 0;
+    height: 0;
+    border: 0.36em solid transparent;
+    border-left: 0.6em solid;
+    border-right: 0;
+  }
+  .play span {
+    padding-bottom: 0.1em;
+    border-bottom: 1px solid;
+  }
+  .play:hover span {
+    padding-bottom: calc(0.1em - 1px);
+    border-bottom-width: 2px;
+  }
+  /* It keeps its room until it is known what a press plays. */
+  .play[data-wait] {
+    visibility: hidden;
+  }
+
+  /* The large words, and nothing else, are in the brand's own colour. On dark stone they are pale, like the rest. */
+  .on {
+    --say: var(--words);
+  }
+  .on[data-pale] {
+    --say: var(--paper);
+    color: var(--paper);
+  }
+  .t,
+  .big,
+  .whole,
+  .for,
+  .after li,
+  .step b,
+  .lead h2,
+  .words p,
+  .voice p,
+  .faq h2 {
+    color: var(--say, var(--words));
+  }
+  .t,
+  .big,
+  .whole {
+    font-family: var(--font-head);
+    font-weight: var(--head-weight);
+    letter-spacing: var(--track);
+    line-height: 0.98;
+  }
+  .org,
+  .in {
+    font-size: var(--small);
+    text-decoration: none;
+  }
+  .org:hover,
+  .in:hover {
+    text-decoration: underline;
+  }
+  .line {
+    font-size: var(--mid);
+    line-height: 1.36;
+  }
+  .offer {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.3rem 1.7em;
+    font-size: var(--small);
+  }
+  .facts {
+    font-size: var(--small);
+    line-height: 1.6;
+  }
+  .facts > span {
+    display: block;
+  }
+  .for {
+    font-size: var(--big);
+    letter-spacing: -0.022em;
+    line-height: 1.1;
+  }
+  .more-of {
+    font-size: var(--text);
+    line-height: 1.6;
+  }
+  .all {
+    max-width: 13em;
+    font-size: var(--mid);
+    font-weight: 400;
+    letter-spacing: -0.01em;
+    line-height: 1.3;
+  }
+  .step {
+    font-size: var(--small);
+  }
+  .step a {
+    display: block;
+    text-decoration: none;
+  }
+  .step .st {
+    display: block;
+    font-family: var(--font-head);
+    font-size: 1.12em;
+    font-weight: var(--head-weight);
+  }
+  &.lots .step .st {
+    line-height: 1.15;
+  }
+  .step b {
+    display: block;
+    padding: 0.06em 0 0.1em;
+    font-family: var(--font-head);
+    font-size: var(--step, clamp(1.5rem, 5vw, 4rem));
+    font-weight: var(--head-weight);
+    letter-spacing: var(--track);
+    line-height: 1.1;
+  }
+  .step a:hover b {
+    text-decoration: underline;
+    text-decoration-thickness: 0.04em;
+    text-underline-offset: 0.12em;
+  }
+  &.lots .step .num {
+    display: none;
+  }
+  .title {
+    font-size: calc(var(--mid) * 1.1);
+    letter-spacing: -0.012em;
+    line-height: 1.2;
+  }
+  .about {
+    font-size: var(--text);
+    line-height: 1.6;
+  }
+  .about .sum {
+    font-size: 0.86em;
+  }
+  .about p + .sum {
+    margin-top: 1em;
+  }
+  .pr {
+    font-size: max(1rem, clamp(1.0625rem, 1.42vw, 1.6rem) * var(--fit, 1));
+    line-height: 1.55;
+  }
+  .pr h3 {
+    font-size: calc(clamp(1.4rem, 2.08vw, 2.6rem) * var(--fit, 1));
+    letter-spacing: -0.018em;
+    line-height: 1.2;
+    overflow-wrap: anywhere;
+  }
+  .kind {
+    margin-top: 0.5em;
+  }
+  .more {
+    font-size: max(1rem, clamp(1.0625rem, 1.42vw, 1.6rem) * var(--fit, 1));
+  }
+  .words {
+    font-size: calc(var(--big) * 1.08);
+    letter-spacing: -0.018em;
+    line-height: 1.2;
+  }
+  .words[data-long='1'] {
+    font-size: calc(var(--big) * 0.8);
+    line-height: 1.26;
+  }
+  .words[data-long='2'] {
+    font-size: calc(var(--big) * 0.64);
+    line-height: 1.34;
+  }
+  .words footer {
+    margin-top: 0.9em;
+    font-size: var(--small);
+    letter-spacing: 0;
+  }
+  .after h2 {
+    font-size: calc(var(--mid) * 1.1);
+    letter-spacing: -0.012em;
+    line-height: 1.2;
+  }
+  .after ul {
+    margin-top: 0.9rem;
+  }
+  .after li {
+    font-size: calc(clamp(1.9rem, 3.5vw, 4.6rem) * var(--fit, 1));
+    letter-spacing: -0.02em;
+    line-height: 1.14;
+    text-wrap: balance;
+  }
+  .after li:first-child {
+    font-size: calc(clamp(2.6rem, 6.3vw, 8.4rem) * var(--fit, 1));
+    letter-spacing: -0.026em;
+    line-height: 1.02;
+  }
+  .after li + li {
+    margin-top: 0.8em;
+  }
+  .after[data-long='1'] li {
+    font-size: calc(clamp(1.6rem, 2.9vw, 3.8rem) * var(--fit, 1));
+  }
+  .after[data-long='1'] li:first-child {
+    font-size: calc(clamp(2.2rem, 4.7vw, 6.2rem) * var(--fit, 1));
+    line-height: 1.06;
+  }
+  .after[data-long='2'] li {
+    font-size: calc(clamp(1.4rem, 2.4vw, 3.2rem) * var(--fit, 1));
+    line-height: 1.2;
+  }
+  .after[data-long='2'] li:first-child {
+    font-size: calc(clamp(1.9rem, 3.5vw, 4.6rem) * var(--fit, 1));
+    line-height: 1.12;
+  }
+  .lead {
+    font-size: var(--mid);
+  }
+  .lead h2 {
+    margin-bottom: 0.25em;
+    font-size: calc(var(--big) * 1.5);
+    letter-spacing: -0.022em;
+    line-height: 1.1;
+  }
+  .lead[data-long='1'],
+  .lead[data-long='2'] {
+    font-size: var(--small);
+  }
+  .lead[data-long='1'] h2 {
+    font-size: calc(var(--big) * 0.92);
+  }
+  .lead[data-long='2'] h2 {
+    font-size: calc(var(--big) * 0.68);
+    line-height: 1.2;
+  }
+  .voice {
+    font-size: calc(var(--big) * 0.86);
+    line-height: 1.3;
+  }
+  .voice[data-long='1'] {
+    font-size: var(--mid);
+    line-height: 1.4;
+  }
+  .voice[data-long='2'] {
+    font-size: var(--text);
+    line-height: 1.5;
+  }
+  .voice footer {
+    margin-top: 1em;
+    font-size: var(--small);
+  }
+
+  /* ── The price ── */
+  .ways {
+    font-size: calc(clamp(1.0625rem, 1.42vw, 1.7rem) * var(--tight, 1));
+  }
+  .way {
+    position: relative;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 0 1.5em;
+    align-items: baseline;
+    padding: 0.75em 0 0.75em 2em;
+    cursor: pointer;
+  }
+  /* More ways than there is room for: they stand closer; then only the chosen one says what it is, but to a screen reader they all do. */
+  &[data-tight] .way {
+    padding-block: 0.36em;
+  }
+  &[data-tight] label.way::before {
+    top: 0.5em;
+    bottom: 0.5em;
+  }
+  &[data-tight] .do {
+    margin-top: 0.75em;
+  }
+  &[data-tight='2']
+    .way:not(:has(:checked))
+    .wk {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  /* The only way in: its price is the large thing. */
+  .cost {
+    --large: min(9vw, 15svh);
+    --room: min(43vw, 50rem);
+    color: var(--words);
+    font-family: var(--font-head);
+    font-weight: var(--head-weight);
+    letter-spacing: var(--track);
+    line-height: 1.1;
+    white-space: nowrap;
+  }
+  .way input {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    opacity: 0;
+    cursor: pointer;
+  }
+  /* A gap, narrow until it is chosen. */
+  label.way::before {
+    content: '';
+    position: absolute;
+    left: 0;
+    top: 0.9em;
+    bottom: 0.9em;
+    width: 0.75em;
+    background: currentColor;
+    transform: scaleX(0.16);
+    transform-origin: 0 0;
+    transition: transform 0.5s cubic-bezier(0.2, 0.7, 0.2, 1);
+  }
+  label.way:hover::before {
+    transform: scaleX(0.4);
+  }
+  label.way:has(:checked)::before {
+    background: var(--primary);
+    transform: none;
+  }
+  .wn {
+    font-size: 1.25em;
+    letter-spacing: -0.012em;
+  }
+  .wp b {
+    font-size: 1.9em;
+    font-weight: var(--head-weight);
+    letter-spacing: -0.03em;
+  }
+  .wk {
+    grid-column: 1 / -1;
+    margin-top: 0.15em;
+    line-height: 1.5;
+  }
+  .do {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.6em 1.5em;
+    margin-top: 1.3em;
+  }
+  .small {
+    max-width: 22em;
+    font-size: 0.86em;
+    line-height: 1.45;
+  }
+  .mine {
+    font-size: var(--big);
+    line-height: 1.25;
+  }
+  .mine ~ p {
+    margin-top: 0.8em;
+  }
+  .costs,
+  .then,
+  .needs,
+  .sure {
+    font-size: max(1rem, clamp(1.0625rem, 1.3vw, 1.5rem) * var(--fit, 1));
+    line-height: 1.6;
+  }
+  .costs p + p {
+    margin-top: 0.8em;
+  }
+  .needs {
+    font-size: max(1rem, clamp(1.0625rem, 1.4vw, 1.6rem) * var(--fit, 1));
+    line-height: 1.5;
+  }
+  .then ol {
+    padding-left: 1.4em;
+    list-style: decimal;
+  }
+  .then li,
+  :is(.needs, .sure) p {
+    margin-top: 0.5em;
+  }
+
+  /* ── The questions. Each is two edges that touch: it opens, and there is light in it, with the answer standing there. ── */
+  .faq {
+    font-size: clamp(1.0625rem, 1.5vw, 1.7rem);
+    line-height: 1.6;
+  }
+  .faq h2 {
+    margin-bottom: 0.4em;
+    font-size: var(--big);
+  }
+  details {
+    margin-bottom: 0.9em;
+  }
+  summary {
+    padding: 0.55em 0 0.3em;
+    font-size: 1.2em;
+    line-height: 1.35;
+  }
+  summary:hover {
+    text-decoration: underline;
+    text-decoration-thickness: 1px;
+    text-underline-offset: 0.2em;
+  }
+  details p {
+    max-width: min(36em, 76%);
+    padding: 1.9em 0;
+  }
+  details::details-content {
+    display: block;
+    block-size: 14px;
+    margin-inline: -11.8vw -4em;
+    padding-inline: 11.8vw 4em;
+    overflow: clip;
+    clip-path: var(--rift);
+    background: linear-gradient(
+      color-mix(in oklab, var(--words), #000 45%),
+      color-mix(in oklab, var(--words) 42%, var(--paper)) 8px,
+      color-mix(in oklab, var(--words) 5%, var(--paper)) 22px,
+      var(--lit) 46px
+    );
+    transition:
+      block-size 0.9s cubic-bezier(0.3, 0.1, 0.2, 1),
+      content-visibility 0.9s allow-discrete,
+      opacity 0.7s;
+  }
+  details[open]::details-content {
+    block-size: auto;
+    background: linear-gradient(
+      color-mix(in oklab, var(--words) 22%, var(--paper)),
+      color-mix(in oklab, var(--words) 5%, var(--paper)) 8px,
+      color-mix(in oklab, var(--lit) 55%, var(--paper)) 24px,
+      var(--lit) 52px
+    );
+  }
+  .end {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.4rem 2.2rem;
+    align-items: baseline;
+    font-size: var(--small);
+  }
+  .space {
+    font-size: 1.4em;
+    text-decoration: none;
+  }
+
+  /* ── As the server sends it: one page, read downwards ── */
+  &:not([data-run]) {
+    & > .view {
+      display: none;
+    }
+    section {
+      padding: clamp(3rem, 9svh, 7rem) var(--margin);
+    }
+    /* The opening stands where the slabs will have it. */
+    #start {
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      justify-content: flex-end;
+      gap: 1.4rem;
+      min-height: 100svh;
+      padding-block: 6rem clamp(2rem, 7.8svh, 5rem);
+    }
+    .top {
+      position: absolute;
+      inset: 1.4svh var(--margin) auto;
+      display: flex;
+      justify-content: space-between;
+    }
+    .full {
+      display: block;
+      max-width: 12em;
+      font-size: min(13vw, 16svh);
+      text-wrap: balance;
+      overflow-wrap: anywhere;
+    }
+    .line {
+      max-width: 20em;
+    }
+    .big,
+    .whole {
+      font-size: clamp(2.6rem, 9vw, 8rem);
+      text-wrap: balance;
+      overflow-wrap: anywhere;
+    }
+    .title + .big,
+    .about,
+    .words,
+    .prs,
+    .steps,
+    .after,
+    .lead,
+    .voice,
+    .ways,
+    .costs,
+    .then,
+    .needs,
+    .sure,
+    .cover,
+    .end {
+      margin-top: clamp(1.6rem, 4svh, 3rem);
+    }
+    .about,
+    .words,
+    .prs,
+    .ways,
+    .costs,
+    .then,
+    .needs,
+    .sure,
+    .faq,
+    .voice,
+    .more-of {
+      max-width: 42rem;
+    }
+    .for {
+      max-width: 18em;
+      font-size: clamp(1.9rem, 5vw, 4.6rem);
+    }
+    .more-of {
+      margin-top: 1.6rem;
+    }
+    .steps {
+      display: grid;
+      gap: 1.8rem;
+    }
+    .prs {
+      display: grid;
+      gap: 1.6rem;
+    }
+    .portrait {
+      width: min(100%, 26rem);
+      aspect-ratio: 4 / 5;
+      object-fit: cover;
+    }
+    .cover {
+      max-width: 30rem;
+    }
+    details::details-content {
+      margin-inline: 0;
+      padding-inline: 1rem;
+    }
+    /* What only a script can do, and what is held on the screen. */
+    :is(.cells, .shot, .more, .bar) {
+      display: none;
+    }
+  }
+
+  /* ── Once it has started: each piece is held on the screen, and moved with its slab ── */
+  &[data-run] {
+    section {
+      height: 100svh;
+    }
+    h1,
+    .top,
+    .steps,
+    .prs {
+      display: contents;
+    }
+    .on {
+      position: fixed;
+      left: 0;
+      top: 0;
+      z-index: 1;
+      width: max-content;
+      opacity: var(--seen, 1);
+      transform: translate(-300vw, 0);
+      transform-origin: 0 0;
+      transition: opacity 0.35s;
+    }
+    .on[data-wait] {
+      opacity: 0;
+    }
+    .on[data-rest] {
+      visibility: hidden;
+    }
+    /* Read out whole. What is seen of it is in pieces. */
+    .full {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+      white-space: nowrap;
+    }
+    .portrait {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      clip-path: inset(50%);
+    }
+    /* Its lines are broken by the script. */
+    .t,
+    .big,
+    .whole,
+    .for,
+    .step b {
+      white-space: pre;
+    }
+    .t {
+      font-size: var(--f, min(10vw, 24svh));
+      line-height: 1;
+    }
+    .whole {
+      line-height: 1;
+    }
+    .cells .t {
+      /* In a heading that is not a box of its own. */
+      display: block;
+    }
+    .line {
+      max-width: min(20em, var(--line, 50vw));
+    }
+    .offer {
+      max-width: var(--line, 52vw);
+    }
+    .facts {
+      max-width: min(20em, var(--facts, 24vw));
+    }
+    .more-of {
+      width: min(67vw, 40rem);
+    }
+    .title {
+      max-width: 34vw;
+    }
+    :is([data-set='lines'], [data-set='stack'], [data-set='brief']) .title {
+      max-width: 60vw;
+    }
+    .about {
+      width: min(33vw, 40rem);
+    }
+    .pr {
+      width: min(25.5vw, 32rem);
+    }
+    [data-set='brief'] .pr {
+      width: min(21vw, 26rem);
+    }
+    [data-set='brief'] .pr h3 {
+      font-size: calc(clamp(1.2rem, 1.65vw, 2.1rem) * var(--fit, 1));
+    }
+    [data-set='lines'] .pr {
+      display: grid;
+      grid-template-columns: 1fr auto;
+      gap: 0 2rem;
+      align-items: baseline;
+      width: min(49vw, 62rem);
+    }
+    [data-set='lines'] .pr h3 {
+      font-size: var(--big);
+    }
+    [data-set='lines'] .kind {
+      margin: 0;
+    }
+    .words {
+      width: min(32vw, 15em);
+    }
+    .after {
+      width: 71vw;
+    }
+    .lead {
+      max-width: 31vw;
+    }
+    .voice {
+      width: 34vw;
+    }
+    .ways {
+      width: min(43vw, 50rem);
+    }
+    .costs,
+    .cover {
+      width: min(26vw, 30rem);
+    }
+    .cover img {
+      width: 100%;
+      height: auto;
+    }
+    .then,
+    .needs,
+    .sure {
+      width: min(26vw, 28rem);
+    }
+    .faq {
+      width: min(43vw, 52rem);
+    }
+    &:not([data-at='faq']) details::details-content {
+      opacity: 0;
+    }
+  }
+  /* Only their names, where a phone has too many to say more of. */
+  &[data-few] .step :is(.st, .num) {
+    display: none;
+  }
+  @media (min-width: 900px) and (min-aspect-ratio: 1/1) {
+    &[data-run] [data-set='stack'] .prs:not(:has(.pr:nth-child(3))) .pr {
+      width: 38vw;
+    }
+  }
+  /* While the page goes straight to a part far away. */
+  & > .view,
+  & > section,
+  .bar {
+    transition: opacity 0.2s;
+  }
+  &[data-cut] :is(.view, section, .bar) {
+    opacity: 0;
+  }
+
+  /* ── Always in reach ── */
+  .bar {
+    position: fixed;
+    inset: 0 0 auto;
+    z-index: 2;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 1rem;
+    padding: 1.4svh var(--margin) 0;
+    pointer-events: none;
+  }
+  .bar a {
+    font-size: 1rem;
+    pointer-events: auto;
+  }
+  .bar .here {
+    height: 44px;
+    padding: 0 calc(1.1em - 1px);
+    overflow: hidden;
+    /* Not a shadow: that is the dark half of the keyboard's ring. */
+    border: 1px solid color-mix(in oklab, var(--words) 26%, var(--paper));
+    border-radius: var(--radius);
+    background: var(--paper);
+    color: var(--ink);
+    text-decoration: none;
+    white-space: nowrap;
+  }
+  .bar .here:hover {
+    text-decoration: underline;
+  }
+  .bar .here > span:last-child {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .bar .here > span:last-child::first-letter {
+    text-transform: uppercase;
+  }
+  .bar .go {
+    min-height: 44px;
+    padding: 0 1.2em;
+  }
+  &:is([data-at='start'], [data-at='price'], [data-at='whole'], :not([data-at]))
+    .bar {
+    opacity: 0;
+    visibility: hidden;
+  }
+
+  /* ── A phone, or anything taller than wide: one slab at a time ── */
+  @media (max-width: 899px), (max-aspect-ratio: 1/1) {
+    --margin: 5.4vw;
+    --big: clamp(1.55rem, 7vw, 2.8rem);
+    --mid: clamp(1.1rem, 5vw, 1.8rem);
+    --small: 1rem;
+    --text: clamp(1rem, 2.2vw, 1.4rem);
+
+    .line {
+      line-height: 1.4;
+    }
+    .offer {
+      display: grid;
+      grid-template-columns: auto auto;
+      justify-content: space-between;
+      gap: 0.35rem 1rem;
+    }
+    .offer .go {
+      grid-column: 1 / -1;
+      font-size: 1.09rem;
+    }
+    .offer .play {
+      justify-self: end;
+    }
+    .facts {
+      font-size: 0.975rem;
+    }
+    .all {
+      font-size: 1rem;
+      text-align: right;
+    }
+    .step {
+      font-size: 0.875rem;
+    }
+    .after li {
+      font-size: calc(min(7vw, 2.2rem) * var(--fit, 1));
+    }
+    .after li:first-child {
+      font-size: calc(min(11.6vw, 3.4rem) * var(--fit, 1));
+    }
+    .after[data-long='1'] li {
+      font-size: calc(min(5.6vw, 1.8rem) * var(--fit, 1));
+    }
+    .after[data-long='1'] li:first-child {
+      font-size: calc(min(8.6vw, 2.6rem) * var(--fit, 1));
+    }
+    .after[data-long='2'] li {
+      font-size: calc(min(5.2vw, 1.6rem) * var(--fit, 1));
+    }
+    .after[data-long='2'] li:first-child {
+      font-size: calc(min(6.4vw, 2rem) * var(--fit, 1));
+    }
+    .words {
+      font-size: calc(min(9vw, 2.7rem) * var(--fit, 1));
+      line-height: 1.14;
+    }
+    .words[data-long='1'] {
+      font-size: calc(min(6.6vw, 2rem) * var(--fit, 1));
+      line-height: 1.24;
+    }
+    .words[data-long='2'] {
+      font-size: calc(min(5.6vw, 1.7rem) * var(--fit, 1));
+      line-height: 1.24;
+    }
+    .about,
+    .pr {
+      font-size: var(--text);
+      line-height: 1.5;
+    }
+    .about .sum {
+      font-size: 1em;
+    }
+    .about p + .sum {
+      margin-top: 0.7em;
+    }
+    .pr h3 {
+      font-size: calc(clamp(1.25rem, 5.4vw, 2rem) * var(--fit, 1));
+    }
+    .kind {
+      margin-top: 0.15em;
+    }
+    .more {
+      font-size: var(--text);
+    }
+    .voice {
+      font-size: calc(min(6.5vw, 1.95rem) * var(--fit, 1));
+    }
+    .voice[data-long='1'] {
+      font-size: var(--mid);
+    }
+    .ways,
+    .costs,
+    .then,
+    .needs,
+    .sure,
+    .faq {
+      font-size: 1rem;
+      line-height: 1.5;
+    }
+    .ways {
+      font-size: calc(1rem * var(--tight, 1));
+    }
+    .way {
+      padding: 0.55em 0 0.55em 1.7em;
+    }
+    .wn {
+      font-size: 1.15em;
+    }
+    .cost {
+      --large: min(18vw, 13svh);
+      --room: 89vw;
+    }
+    .wp b {
+      font-size: 1.6em;
+    }
+    .do {
+      margin-top: 0.8em;
+    }
+    .do .go {
+      width: 100%;
+      font-size: 1.09rem;
+    }
+    details p {
+      max-width: none;
+    }
+
+    &[data-run] {
+      .line,
+      .offer {
+        width: min(89vw, 34rem);
+        max-width: none;
+      }
+      .facts {
+        max-width: 89vw;
+      }
+      .more-of {
+        width: 68vw;
+      }
+      .after,
+      .words,
+      .voice,
+      .ways,
+      .costs,
+      .then,
+      .needs,
+      .sure {
+        width: 89vw;
+      }
+      .about,
+      .pr,
+      [data-set='lines'] .pr {
+        width: min(89vw, 40rem);
+      }
+      [data-set='lines'] .pr h3 {
+        font-size: calc(clamp(1.25rem, 5.4vw, 2rem) * var(--fit, 1));
+      }
+      .title,
+      :is([data-set='lines'], [data-set='stack']) .title {
+        max-width: 62vw;
+      }
+      [data-set='steps'] .title {
+        max-width: 40vw;
+      }
+      [data-set='brief'] .title {
+        max-width: 50vw;
+      }
+      [data-set='brief'] .pr {
+        width: min(53vw, 26rem);
+      }
+      [data-set='brief'] .pr h3 {
+        font-size: 1.12rem;
+      }
+      [data-set='brief'] .kind {
+        margin: 0;
+        font-size: 0.9375rem;
+      }
+      .lead {
+        max-width: 86vw;
+      }
+      .end {
+        max-width: 86vw;
+      }
+      .cover {
+        width: min(62vw, 24rem);
+      }
+      .faq {
+        width: 83vw;
+      }
+      details::details-content {
+        margin-inline: -12vw -60vw;
+        padding-inline: 12vw 60vw;
+      }
+    }
+
+    .bar {
+      inset: auto 0 0;
+      gap: 0.6rem;
+      padding: 0 var(--margin) max(1rem, env(safe-area-inset-bottom));
+    }
+    .bar a {
+      font-size: 0.9375rem;
+    }
+    .bar .here {
+      min-width: 0;
+      padding: 0 calc(0.9em - 1px);
+    }
+    .bar .go {
+      flex: none;
+      padding: 0 1em;
+    }
+    .bar .wide {
+      display: none;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    details::details-content,
+    label.way::before {
+      transition: none;
+    }
+  }
+}

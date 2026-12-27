@@ -30,6 +30,7 @@
   import { getThumbnailUrl } from '$lib/utils/image';
   import { MARROW } from './brand';
   import type { DrawnSalesPage } from './index';
+  import { OFFER_PARAM } from './props';
 
   /** As the server sends it: with the photograph that was chosen for the guide. */
   type Preview = SellPreview & Pick<CourseSellPreview, 'guidePictureUrl'>;
@@ -97,6 +98,21 @@
   /** The photograph chosen for them, else a frame of a film of theirs. */
   const guideFrom = $derived(streamed?.guidePictureUrl ?? streamed?.guidePortraitUrl);
   const guideImage = $derived(guideFrom ? getThumbnailUrl(guideFrom, 'lg') : null);
+
+  let root: HTMLElement | undefined = $state();
+  const radios = () => [
+    ...(root?.querySelectorAll<HTMLInputElement>(`input[type=radio][name=${OFFER_PARAM}]`) ?? []),
+  ];
+  /** The way in that is picked, for a page that is come back to. Null where there is nothing to choose. */
+  export function chosen(): string | null {
+    return radios().find((one) => one.checked)?.value ?? null;
+  }
+  /** Picks it as a press would. One that is no longer offered is let be. */
+  export function choose(way: string): void {
+    radios()
+      .find((one) => one.value === way)
+      ?.click();
+  }
 </script>
 
 <svelte:head>
@@ -105,7 +121,7 @@
   {/each}
 </svelte:head>
 
-<div class="dp" style:--dp-dark={MARROW.ink} style:--dp-light={MARROW.paper}>
+<div bind:this={root} class="dp" style:--dp-dark={MARROW.ink} style:--dp-light={MARROW.paper}>
   {#if builder}
     <a class="dp-draft" href={builder} data-sveltekit-reload>A draft. Open it in the builder</a>
   {/if}

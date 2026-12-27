@@ -18,7 +18,9 @@ import {
   mount,
   unmount,
 } from '$tests/utils/component-test-utils.svelte';
+import { askFor } from '../__fixtures__/ask';
 import { play } from '../__fixtures__/canvas';
+import { watcher } from '../__fixtures__/watcher';
 import { MARROW } from '../brand';
 import type { DrawnPageProps } from '../props';
 import Through from './Through.svelte';
@@ -80,6 +82,8 @@ function box(this: Element): DOMRect {
 vi.setConfig({ testTimeout: 60_000 });
 
 beforeEach(() => {
+  // What every drawn page stands in (`SalesPage.svelte`).
+  document.body.className = 'dp';
   asked = [];
   still = false;
   top = 0;
@@ -100,13 +104,7 @@ beforeEach(() => {
     matches: query.includes('reduced-motion') && still,
     addEventListener() {},
   }));
-  vi.stubGlobal(
-    'ResizeObserver',
-    class {
-      observe() {}
-      disconnect() {}
-    }
-  );
+  vi.stubGlobal('ResizeObserver', watcher());
   vi.stubGlobal('fetch', () => Promise.reject(new Error('Nothing to fetch')));
   vi.stubGlobal('scrollBy', (by: ScrollToOptions) => {
     top += by.top ?? 0;
@@ -342,6 +340,14 @@ it('takes a link inside the page to its room, and the keyboard with it', () => {
   settle();
   expect(top).toBe(roomAt(2));
   expect(document.activeElement?.id).toBe('stage-2');
+});
+
+it('comes to a part the maker asks for, and leaves the keyboard where somebody types', () => {
+  open(PORTALS.full);
+  settle();
+  expect(askFor('stage-2')).toEqual({ went: true, types: true });
+  settle();
+  expect(top).toBe(roomAt(2));
 });
 
 it('opens in the room its address names', () => {

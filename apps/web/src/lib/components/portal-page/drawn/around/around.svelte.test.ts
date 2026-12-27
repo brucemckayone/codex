@@ -17,8 +17,10 @@ import {
   mount,
   unmount,
 } from '$tests/utils/component-test-utils.svelte';
+import { askFor } from '../__fixtures__/ask';
 import { play } from '../__fixtures__/canvas';
 import { pageFiles, saidIn } from '../__fixtures__/sheets';
+import { watcher } from '../__fixtures__/watcher';
 import { MARROW } from '../brand';
 import type { DrawnPageProps } from '../props';
 import Around from './Around.svelte';
@@ -100,6 +102,8 @@ function box(this: Element): DOMRect {
 vi.setConfig({ testTimeout: 60_000 });
 
 beforeEach(() => {
+  // What every drawn page stands in (`SalesPage.svelte`).
+  document.body.className = 'dp';
   asked = [];
   still = false;
   top = 0;
@@ -124,13 +128,7 @@ beforeEach(() => {
     matches: query.includes('reduced-motion') ? still : width < 760,
     addEventListener() {},
   }));
-  vi.stubGlobal(
-    'ResizeObserver',
-    class {
-      observe() {}
-      disconnect() {}
-    }
-  );
+  vi.stubGlobal('ResizeObserver', watcher());
   vi.stubGlobal('scrollBy', (by: ScrollToOptions) => {
     top += by.top ?? 0;
     dispatchEvent(new Event('scroll'));
@@ -314,6 +312,17 @@ it('takes a link inside the page to its stop, and the keyboard with it', () => {
   rest();
   expect(shown().map((el) => el.id)).toEqual(['price']);
   expect(document.activeElement?.id).toBe('price');
+});
+
+it('comes to a part the maker asks for, and leaves the keyboard where somebody types', () => {
+  open(PORTALS.full);
+  rest();
+  expect(askFor('price')).toEqual({ went: true, types: true });
+  rest();
+  expect(shown().map((el) => el.id)).toEqual(['price']);
+  askFor('stage-2');
+  rest();
+  expect(shown().map((el) => el.id)).toEqual(['stage-2']);
 });
 
 it('opens at the stop its address names', () => {

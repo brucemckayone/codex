@@ -34,6 +34,7 @@ const doc = (over: Partial<PortalDocument> = {}): PortalDocument => ({
   line: null,
   forYou: null,
   after: [],
+  needs: null,
   guide: null,
   film: null,
   stages: [

@@ -35,7 +35,6 @@ import { heroDefinition } from '$lib/page-builder/kit/blocks/hero/definition';
 import { instructorDefinition } from '$lib/page-builder/kit/blocks/instructor/definition';
 import { problemDefinition } from '$lib/page-builder/kit/blocks/problem/definition';
 import { testimonialsDefinition } from '$lib/page-builder/kit/blocks/testimonials/definition';
-import { voices as voicesOf } from '$lib/page-builder/kit/blocks/testimonials/voices';
 import { transformationDefinition } from '$lib/page-builder/kit/blocks/transformation/definition';
 import { COPY } from '$lib/page-builder/kit/model/copy';
 import { pausedLine } from '$lib/page-builder/kit/model/cta';
@@ -48,6 +47,7 @@ import {
 } from '$lib/page-builder/offer-paths';
 import { getShareImage, getThumbnailUrl } from '$lib/utils/image';
 import type { SalesInput } from './chapters';
+import { placedVoices, placesIn, questionPlaces } from './places';
 
 /** Something said large, and what the creator wrote after it, said small. */
 export interface Said {
@@ -122,8 +122,13 @@ export interface PortalDocument {
   line: string | null;
   /** Who it is for, or where they are now. */
   forYou: Said | null;
-  /** What will be different, a line each. */
-  after: string[];
+  /**
+   * What will be different, a line each. `at`, here and in the lists below: its
+   * place in the list that was given, empty ones counted (`places.ts`).
+   */
+  after: { text: string; at: number }[];
+  /** What to have ready: a quiet room, a candle. */
+  needs: string | null;
   guide: {
     name: string;
     role: string | null;
@@ -133,8 +138,8 @@ export interface PortalDocument {
   film: 'intro' | 'hero' | null;
   stages: DocStage[];
   totals: { stages: number; practices: number; min: number | null };
-  voices: { text: string; by: string }[];
-  faq: { q: string; a: string }[];
+  voices: { text: string; by: string; at: number }[];
+  faq: { q: string; a: string; at: number }[];
   cover: {
     src: string;
     width: number | null;
@@ -392,7 +397,15 @@ export function portalDocumentOf(input: SalesInput): PortalDocument {
   const stages = stagesOf(input.stages);
   const practices = stages.flatMap((stage) => stage.practices);
   const change = writtenIn(input, transformationDefinition);
-  const asked = writtenIn(input, faqDefinition);
+  const after = change.after ?? [];
+  const afterAt = placesIn(
+    propsOf(sections, 'transformation')?.after,
+    after,
+    (line) => transformationDefinition.coerce({ after: [line] }).after?.[0]
+  );
+  const asked = writtenIn(input, faqDefinition).items ?? [];
+  const askedAt = questionPlaces(propsOf(sections, 'faq'), asked);
+  const told = propsOf(sections, 'testimonials');
   const cover = course.coverImageUrl
     ? getShareImage(course.coverImageUrl)
     : null;
@@ -401,7 +414,8 @@ export function portalDocumentOf(input: SalesInput): PortalDocument {
     org: input.orgName,
     title: text(course.title) ?? 'Untitled',
     ...openingOf(input),
-    after: (change.after ?? []).flatMap((line) => text(line) ?? []),
+    after: after.map((line, i) => ({ text: line, at: afterAt[i] })),
+    needs: text(input.needs),
     guide: guideOf(input),
     film: filmOf(input),
     stages,
@@ -410,20 +424,22 @@ export function portalDocumentOf(input: SalesInput): PortalDocument {
       practices: practices.length,
       min: sumOf(practices.map((p) => p.min)),
     },
-    voices: propsOf(sections, 'testimonials')
-      ? voicesOf(
+    voices: told
+      ? placedVoices(
           input.testimonials,
+          told,
           writtenIn(input, testimonialsDefinition).items
-        ).map((voice) => ({
-          text: voice.quote,
-          by: [voice.name, voice.detail].filter(Boolean).join(', '),
+        ).map(({ quote, name, detail, at }) => ({
+          text: quote,
+          by: [name, detail].filter(Boolean).join(', '),
+          at,
         }))
       : [],
-    faq: (asked.items ?? []).flatMap((item) => {
-      const q = text(item.question);
-      const a = text(item.answer);
-      return q && a ? [{ q, a }] : [];
-    }),
+    faq: asked.map(({ question, answer }, i) => ({
+      q: question,
+      a: answer,
+      at: askedAt[i],
+    })),
     cover: cover
       ? {
           src: cover.url,

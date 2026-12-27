@@ -232,6 +232,9 @@ const SIZED_AT_DECLARATION: Record<
   'lib/components/portal-page/drawn/light/Light.svelte': {
     guideImage: [GUIDE_ON_A_DRAWN_PAGE],
   },
+  'lib/components/portal-page/drawn/between/Between.svelte': {
+    guideImage: [GUIDE_ON_A_DRAWN_PAGE],
+  },
 };
 
 function svelteFiles(dir: string): string[] {
