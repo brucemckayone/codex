@@ -32,6 +32,7 @@ import {
   type StoredFront,
 } from '@codex/validation/pure';
 import * as m from '$paraglide/messages';
+import { enoughToCount } from './enough';
 
 // ── The data the Front is drawn from (mapped from the API in front-data) ──
 
@@ -318,9 +319,9 @@ export interface Fact {
   hours?: true;
 }
 
-/** The first screen's facts, once there are six pieces or more (H `factsOf`). */
+/** The first screen's facts, once there is enough to count (H `factsOf`). */
 export function factsOf(counts: FrontCounts): Fact[] {
-  if (counts.pieces < 6) return [];
+  if (!enoughToCount(counts.pieces)) return [];
   const facts: Fact[] = [{ n: counts.pieces, words: 'pieces' }];
   if (counts.portals > 0) {
     facts.push({

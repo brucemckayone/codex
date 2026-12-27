@@ -77,17 +77,22 @@ const AT_ONCE = 24;
 /**
  * For the creators' own address, as its layout is made. A page's cards ask
  * together, in one request, after they are drawn, and about each piece once a
- * visit. `of` says who asks: nobody for a visitor, nor for a creator on their
- * own page, where they look at what they charge.
+ * visit. `of` says who asks, by their id: nobody for a visitor, nor for a
+ * creator on their own page, where they look at what they charge.
+ *
+ * What is asked and answered is kept by person. The layout can outlive one:
+ * signed in as somebody else in another tab, this one takes them over without
+ * a load, and what the first may open says nothing of the second.
  */
-export function provideHeldByAsking(of: () => boolean): void {
+export function provideHeldByAsking(of: () => string | null | undefined): void {
   const answers = new SvelteMap<string, Has>();
   const asked = new Set<string>();
-  let next: string[] = [];
+  const next = new Map<string, string[]>();
+  const key = (who: string, id: string) => `${who} ${id}`;
 
-  async function send() {
-    const ids = next;
-    next = [];
+  async function send(who: string) {
+    const ids = next.get(who) ?? [];
+    next.delete(who);
     for (let at = 0; at < ids.length; at += AT_ONCE) {
       const some = ids.slice(at, at + AT_ONCE);
       try {
@@ -95,7 +100,7 @@ export function provideHeldByAsking(of: () => boolean): void {
         const open = await readMayOpenNow(some);
         some.forEach((id, i) => {
           const may = open[i];
-          if (may != null) answers.set(id, may ? 'theirs' : 'asks');
+          if (may != null) answers.set(key(who, id), may ? 'theirs' : 'asks');
         });
       } catch {
         // Not read: they stay unknown, and no price is said.
@@ -107,12 +112,19 @@ export function provideHeldByAsking(of: () => boolean): void {
     // No portal is drawn there, and nothing there could say whose one is.
     portal: () => 'unknown',
     piece(id) {
-      const has = answers.get(id);
-      if (!has && browser && !asked.has(id)) {
-        asked.add(id);
-        // Once every card of the page has been drawn, and out of the breath a
-        // card works itself out in, where no state may change.
-        if (next.push(id) === 1) setTimeout(send);
+      const who = of();
+      if (!who) return 'unknown';
+      const has = answers.get(key(who, id));
+      if (!has && browser && !asked.has(key(who, id))) {
+        asked.add(key(who, id));
+        const waiting = next.get(who);
+        if (waiting) waiting.push(id);
+        else {
+          next.set(who, [id]);
+          // Once every card of the page has been drawn, and out of the breath a
+          // card works itself out in, where no state may change.
+          setTimeout(send, 0, who);
+        }
       }
       return has ?? 'unknown';
     },
