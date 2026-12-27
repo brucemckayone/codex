@@ -1,6 +1,8 @@
 // @vitest-environment node
 
 import { expect, it } from 'vitest';
+import { MARROW } from '../brand';
+import { letterWidth } from '../letters';
 import { across, inLines, type Wide } from './breaks';
 
 const ew: Wide = (text) => text.length * 0.5;
@@ -57,6 +59,25 @@ it.each([
     const begun = rows.findIndex(([left]) => !left);
     if (begun >= 0)
       expect(rows.slice(begun).filter(([left]) => left)).toEqual([]);
+  }
+});
+
+it.each([
+  'Bone Deep',
+  'Tending the Grief',
+  'Ancestral Threads',
+  'Return to the Shoreline',
+])('stands on both slabs in its own letters, in any wide window: %s', (title) => {
+  const own: Wide = (text) => letterWidth(text, MARROW.head.track);
+  for (const [w, h] of [
+    [1024, 768],
+    [1366, 625],
+    [1440, 900],
+    [1920, 1080],
+  ]) {
+    const { rows } = across(title, own, { room: 0.84 * w, tall: 0.55 * h });
+    for (const side of [0, 1])
+      expect(rows.map((row) => row[side]).filter(Boolean)).not.toEqual([]);
   }
 });
 

@@ -137,9 +137,11 @@ export function across(
         // The left is read first: what stands there alone, under a line that begins on the right, is read before it.
         if (rows.some(([l], i) => l && i && !rows[i - 1][0])) continue;
         const none = rows.filter(([l]) => !l).length;
+        // Smaller, and on both slabs, rather than larger with one of them left empty.
+        const lopsided = none === n ? 0.35 : (0.12 * none) / n;
         const f =
           Math.min(room / (left + right + 0.5), tall / (n * 0.97)) *
-          (1 - 0.12 * (words.length > 1 ? none / n : 0));
+          (1 - (words.length > 1 ? lopsided : 0));
         if (!best || f > best.f) best = { f, rows };
       }
   return { rows: best?.rows ?? [['', title]], joined: false, columns: false };

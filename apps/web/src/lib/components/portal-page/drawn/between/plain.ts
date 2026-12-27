@@ -329,7 +329,16 @@ export function makePlain(
             (r) => r.BL,
             (r) => r.BR
           );
-          fill(css(hourOf(day, one.hue * 0.3)));
+          // Where it is as wide as the page, words stand in it: there it is the stone's own cream.
+          const own = 0.3 + 0.63 * (one.skin.full ?? 0);
+          fill(
+            css(
+              each(
+                hourOf(day, one.hue * 0.3),
+                (v, i) => v * (1 + (face[i] - 1) * own)
+              )
+            )
+          );
         }
       }
     },
