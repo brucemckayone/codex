@@ -14,7 +14,7 @@
  * "The shared sandbox").
  */
 
-import { stripeEnvMetadata } from '@codex/constants';
+import { STRIPE_ENV_METADATA_KEY, stripeEnvMetadata } from '@codex/constants';
 import { createStripeClient } from '@codex/purchase';
 import { waitFor } from './wait-for';
 
@@ -386,6 +386,10 @@ export const disputeOn = (
  * one takes the payment and a fee off the platform's test balance, which the
  * live site's test transfers are paid from, so the same amount is paid back
  * in (in `cleanUp`).
+ *
+ * Refused unless the charge carries the tests' environment. A dispute has no
+ * tag of its own, and production, which gets its events too, tells whose it is
+ * by the charge's.
  */
 export async function decideDispute(
   stripe: StripeClient,
@@ -393,6 +397,18 @@ export async function decideDispute(
   outcome: 'won' | 'lost',
   cleanUp: CleanUp
 ): Promise<Dispute> {
+  const { charge } = await stripe.disputes.retrieve(disputeId, {
+    expand: ['charge'],
+  });
+  const env =
+    typeof charge === 'string'
+      ? undefined
+      : charge.metadata[STRIPE_ENV_METADATA_KEY];
+  if (env !== E2E_STRIPE_ENVIRONMENT) {
+    throw new Error(
+      `Dispute ${disputeId} is not decided: its charge is not tagged "${E2E_STRIPE_ENVIRONMENT}"`
+    );
+  }
   await stripe.disputes.update(disputeId, {
     evidence: {
       uncategorized_text:
