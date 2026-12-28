@@ -1247,6 +1247,41 @@ describe('Course-plan subscription drift (Codex-2hxff.15)', () => {
         await isOver(ctx);
       });
 
+      it('paid only after it was ended: paid back all the same', async () => {
+        const ctx = await paidForNothing();
+        await goneIs(ctx.cId, new Date(Date.now() - 60_000));
+        // A direct debit: begun, and the money comes days later.
+        ctx.invoices.set(ctx.invoice.id, { ...ctx.invoice, status: 'open' });
+        await ctx.service.handleCourseSubscriptionCreated(ctx.sub);
+        expect(ctx.refunded.size).toBe(0);
+        const paid = () =>
+          ctx.service.handleCourseInvoicePaymentSucceeded(
+            ctx.invoice,
+            ctx.subs.get(ctx.sub.id) as Stripe.Subscription
+          );
+        await paid();
+        await isOver(ctx);
+        await paid();
+        expect(ctx.stripe.refunds.create).toHaveBeenCalledTimes(1);
+        await isOver(ctx);
+      });
+
+      it('paid only after both had ended, for time they had: that stays paid', async () => {
+        const ctx = await paidForNothing();
+        await ctx.service.handleCourseSubscriptionCreated(ctx.sub);
+        await ctx.service.handleCourseSubscriptionDeleted(
+          as(ctx.sub, 'canceled')
+        );
+        await goneIs(ctx.cId);
+        await ctx.service.handleCourseInvoicePaymentSucceeded(
+          ctx.invoice,
+          as(ctx.sub, 'canceled')
+        );
+        expect(ctx.refunded.size).toBe(0);
+        const row = await rowFor(ctx.sub.id);
+        expect((await payoutsFor(row?.id ?? '')).length).toBeGreaterThan(0);
+      });
+
       it('a refused refund is asked for again, and the row waits', async () => {
         const ctx = await paidForNothing();
         await goneIs(ctx.cId);
