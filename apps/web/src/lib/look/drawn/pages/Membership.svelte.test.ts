@@ -968,6 +968,37 @@ describe('a portal’s own plan', () => {
     expect(said()).toContain('£80 a year.');
   });
 
+  it('in dispute says so and not that it renews, and can only be stopped', async () => {
+    subscription.listOrgCoursePlans.mockResolvedValue([
+      plan({ disputedAt: '2030-12-20T10:00:00.000Z', status: 'past_due' }),
+    ]);
+    await show(null);
+    expect(said()).toContain('A payment for your plan is being looked into.');
+    expect(said()).not.toContain('Renews on');
+    // No failed payment and no card to put right: that is not what is wrong.
+    expect(document.body.querySelector('.mb__due')).toBeNull();
+    expect(buttons(/^Cancel, Bone Deep$/)).toHaveLength(1);
+    expect(buttons(/^Move to a year, Bone Deep$/)).toHaveLength(0);
+    await press(/^Cancel, Bone Deep$/);
+    expect(said()).toContain('It ends on 30 January 2031.');
+    expect(said()).not.toContain('It stays open until 30 January 2031');
+  });
+
+  it('no longer offered says that is why it ends', async () => {
+    subscription.listOrgCoursePlans.mockResolvedValue([
+      plan({
+        cancelAtPeriodEnd: true,
+        course: { ...plan().course, offSale: true },
+      }),
+    ]);
+    await show(null);
+    expect(said()).toContain(
+      'This portal is no longer offered. It stays open until 30 January 2031, and you are not charged again.'
+    );
+    expect(said()).not.toContain('You cancelled.');
+    expect(buttons(/^Keep/)).toHaveLength(0);
+  });
+
   it('is cancelled only after what it means is said', async () => {
     subscription.listOrgCoursePlans.mockResolvedValue([plan()]);
     subscription.cancelCourseSubscription.mockResolvedValue({

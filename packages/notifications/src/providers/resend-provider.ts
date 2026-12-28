@@ -1,4 +1,5 @@
 import { Resend } from 'resend';
+import { mailbox } from './mailbox';
 import type {
   EmailFrom,
   EmailMessage,
@@ -20,8 +21,8 @@ export class ResendProvider implements EmailProvider {
   async send(message: EmailMessage, from: EmailFrom): Promise<SendResult> {
     try {
       const result = await this.client.emails.send({
-        from: from.name ? `${from.name} <${from.email}>` : from.email,
-        to: message.toName ? `${message.toName} <${message.to}>` : message.to,
+        from: mailbox(from.email, from.name),
+        to: mailbox(message.to, message.toName),
         subject: message.subject,
         html: message.html,
         text: message.text,

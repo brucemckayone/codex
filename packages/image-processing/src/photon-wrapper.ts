@@ -106,6 +106,27 @@ export class SafePhotonImage {
   }
 
   /**
+   * Get PNG bytes, at least `leastHeight` tall: a lower picture stands in the
+   * middle of clear rows. Called through `processor.ts`'s encoder, as
+   * `getBytesWebP` is.
+   */
+  // fallow-ignore-next-line unused-class-member
+  getBytesPng(leastHeight: number): Uint8Array {
+    this.checkFreed();
+    const width = this.inner.get_width();
+    const missing = leastHeight - this.inner.get_height();
+    if (missing <= 0) return this.inner.get_bytes();
+    const rows = new Uint8Array(width * leastHeight * 4);
+    rows.set(this.inner.get_raw_pixels(), Math.floor(missing / 2) * width * 4);
+    const taller = new PhotonImage(rows, width, leastHeight);
+    try {
+      return taller.get_bytes();
+    } finally {
+      taller.free();
+    }
+  }
+
+  /**
    * Free the underlying Wasm memory.
    * Must be called exactly once.
    *

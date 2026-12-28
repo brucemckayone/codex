@@ -308,6 +308,7 @@ describe('PurchaseService refund clawback (Codex-2hxff.8)', () => {
 
     expect(result).toEqual({
       userId: buyerId,
+      orgId,
       accessEnded: false,
       duplicatePayment: false,
       itemTitle: expect.any(String),
@@ -442,6 +443,7 @@ describe('PurchaseService refund clawback (Codex-2hxff.8)', () => {
       refundEvent(seeded, `re_refused_${seeded.tag}`, 1000)
     ).resolves.toEqual({
       userId: buyerId,
+      orgId,
       accessEnded: true,
       duplicatePayment: false,
       itemTitle: expect.any(String),

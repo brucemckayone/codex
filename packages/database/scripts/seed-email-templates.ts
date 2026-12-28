@@ -3,6 +3,7 @@ import { fileURLToPath } from 'node:url';
 import { config } from 'dotenv';
 import { and, eq } from 'drizzle-orm';
 import { dbWs, schema } from '../src';
+import { MEMBER_LETTERS } from './member-letters';
 
 // ES Module equivalent of __dirname
 const __filename = fileURLToPath(import.meta.url);
@@ -21,35 +22,7 @@ const globalTemplates = [
     name: 'email-verification',
     scope: 'global' as const,
     subject: 'Verify your email address',
-    htmlBody: `
-<!DOCTYPE html>
-<html>
-<head>
-  <style>
-    body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; line-height: 1.6; color: #333; }
-    .container { max-width: 600px; margin: 0 auto; padding: 20px; border: 1px solid #eee; border-radius: 8px; }
-    .button { background-color: {{primaryColor}}; color: white; padding: 12px 24px; text-decoration: none; border-radius: 4px; display: inline-block; font-weight: bold; }
-    .logo { max-height: 40px; margin-bottom: 20px; }
-    .footer { margin-top: 30px; padding-top: 20px; border-top: 1px solid #eee; color: #666; font-size: 12px; }
-  </style>
-</head>
-<body>
-  <div class="container">
-    <img src="{{logoUrl}}" alt="{{platformName}}" class="logo" />
-    <h1>Verify your email</h1>
-    <p>Hi {{userName}},</p>
-    <p>Welcome to {{platformName}}! Please verify your email address by clicking the button below:</p>
-    <p style="text-align: center; margin: 30px 0;">
-      <a href="{{verificationUrl}}" class="button" style="color: white;">Verify Email</a>
-    </p>
-    <p>This link expires in {{expiryHours}} hours.</p>
-    <p>If you didn't create an account, you can safely ignore this email.</p>
-    <div class="footer">
-      <p>{{platformName}} - <a href="{{contactUrl}}">{{contactUrl}}</a></p>
-    </div>
-  </div>
-</body>
-</html>`,
+    htmlBody: MEMBER_LETTERS['email-verification'],
     textBody: `Hi {{userName}},
 
 Welcome to {{platformName}}! Please verify your email address by visiting the link below:
@@ -69,35 +42,7 @@ If you didn't create an account, you can safely ignore this email.
     name: 'password-reset',
     scope: 'global' as const,
     subject: 'Reset your password',
-    htmlBody: `
-<!DOCTYPE html>
-<html>
-<head>
-  <style>
-    body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; line-height: 1.6; color: #333; }
-    .container { max-width: 600px; margin: 0 auto; padding: 20px; border: 1px solid #eee; border-radius: 8px; }
-    .button { background-color: {{primaryColor}}; color: white; padding: 12px 24px; text-decoration: none; border-radius: 4px; display: inline-block; font-weight: bold; }
-    .logo { max-height: 40px; margin-bottom: 20px; }
-    .footer { margin-top: 30px; padding-top: 20px; border-top: 1px solid #eee; color: #666; font-size: 12px; }
-  </style>
-</head>
-<body>
-  <div class="container">
-    <img src="{{logoUrl}}" alt="{{platformName}}" class="logo" />
-    <h1>Reset your password</h1>
-    <p>Hi {{userName}},</p>
-    <p>We received a request to reset your password for your {{platformName}} account. Click the button below to choose a new password:</p>
-    <p style="text-align: center; margin: 30px 0;">
-      <a href="{{resetUrl}}" class="button" style="color: white;">Reset Password</a>
-    </p>
-    <p>You can use this link once, and it stops working after {{expiryHours}} hour.</p>
-    <p>If you didn't request this change, you can safely ignore this email. Your password will remain unchanged.</p>
-    <div class="footer">
-      <p>{{platformName}} - <a href="{{contactUrl}}">{{contactUrl}}</a></p>
-    </div>
-  </div>
-</body>
-</html>`,
+    htmlBody: MEMBER_LETTERS['password-reset'],
     textBody: `Hi {{userName}},
 
 We received a request to reset your password for your {{platformName}} account. Visit the link below to choose a new password:
@@ -117,33 +62,7 @@ If you didn't request this change, you can safely ignore this email. Your passwo
     name: 'password-changed',
     scope: 'global' as const,
     subject: 'Your password has been changed',
-    htmlBody: `
-<!DOCTYPE html>
-<html>
-<head>
-  <style>
-    body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; line-height: 1.6; color: #333; }
-    .container { max-width: 600px; margin: 0 auto; padding: 20px; border: 1px solid #eee; border-radius: 8px; }
-    .logo { max-height: 40px; margin-bottom: 20px; }
-    .footer { margin-top: 30px; padding-top: 20px; border-top: 1px solid #eee; color: #666; font-size: 12px; }
-  </style>
-</head>
-<body>
-  <div class="container">
-    <img src="{{logoUrl}}" alt="{{platformName}}" class="logo" />
-    <h1>Password Changed</h1>
-    <p>Hi {{userName}},</p>
-    <p>This is a confirmation that the password for your {{platformName}} account has been successfully changed.</p>
-    <p>If you didn't make this change, please contact our support team immediately:</p>
-    <p style="text-align: center; margin: 20px 0;">
-      <a href="mailto:{{supportEmail}}">{{supportEmail}}</a>
-    </p>
-    <div class="footer">
-      <p>{{platformName}}</p>
-    </div>
-  </div>
-</body>
-</html>`,
+    htmlBody: MEMBER_LETTERS['password-changed'],
     textBody: `Hi {{userName}},
 
 This is a confirmation that the password for your {{platformName}} account has been successfully changed.
@@ -159,40 +78,7 @@ If you didn't make this change, please contact our support team immediately:
     name: 'purchase-receipt',
     scope: 'global' as const,
     subject: 'Receipt for your purchase from {{platformName}}',
-    htmlBody: `
-<!DOCTYPE html>
-<html>
-<head>
-  <style>
-    body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; line-height: 1.6; color: #333; }
-    .container { max-width: 600px; margin: 0 auto; padding: 20px; border: 1px solid #eee; border-radius: 8px; }
-    .receipt { background: #f9f9f9; padding: 20px; border-radius: 8px; margin: 20px 0; border: 1px solid #eee; }
-    .button { background-color: {{primaryColor}}; color: white; padding: 12px 24px; text-decoration: none; border-radius: 4px; display: inline-block; font-weight: bold; }
-    .logo { max-height: 40px; margin-bottom: 20px; }
-    .footer { margin-top: 30px; padding-top: 20px; border-top: 1px solid #eee; color: #666; font-size: 12px; }
-  </style>
-</head>
-<body>
-  <div class="container">
-    <img src="{{logoUrl}}" alt="{{platformName}}" class="logo" />
-    <h1>Thank you for your purchase!</h1>
-    <p>Hi {{userName}},</p>
-    <p>Your purchase was successful. Here are your order details:</p>
-    <div class="receipt">
-      <p style="margin: 5px 0;"><strong>Item:</strong> {{contentTitle}}</p>
-      <p style="margin: 5px 0;"><strong>Amount:</strong> {{priceFormatted}}</p>
-      <p style="margin: 5px 0;"><strong>Date:</strong> {{purchaseDate}}</p>
-    </div>
-    <p style="text-align: center; margin: 30px 0;">
-      <a href="{{contentUrl}}" class="button" style="color: white;">Access Content</a>
-    </p>
-    <p>If you have any questions, please contact our support team at {{supportEmail}}.</p>
-    <div class="footer">
-      <p>{{platformName}} - <a href="{{contactUrl}}">{{contactUrl}}</a></p>
-    </div>
-  </div>
-</body>
-</html>`,
+    htmlBody: MEMBER_LETTERS['purchase-receipt'],
     textBody: `Hi {{userName}},
 
 Thank you for your purchase from {{platformName}}!
@@ -218,7 +104,7 @@ If you have any questions, please contact our support team at {{supportEmail}}.
     name: 'subscription-created',
     scope: 'global' as const,
     subject: 'Subscription confirmed - {{planName}}',
-    htmlBody: `<!DOCTYPE html><html><head><style>body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;line-height:1.6;color:#333}.container{max-width:600px;margin:0 auto;padding:20px;border:1px solid #eee;border-radius:8px}.button{background-color:{{primaryColor}};color:white;padding:12px 24px;text-decoration:none;border-radius:4px;display:inline-block;font-weight:bold}.logo{max-height:40px;margin-bottom:20px}.footer{margin-top:30px;padding-top:20px;border-top:1px solid #eee;color:#666;font-size:12px}.details{background:#f9f9f9;padding:20px;border-radius:8px;margin:20px 0;border:1px solid #eee}</style></head><body><div class="container"><img src="{{logoUrl}}" alt="{{platformName}}" class="logo"/><h1>Subscription Confirmed</h1><p>Hi {{userName}},</p><p>Your subscription has been set up successfully.</p><div class="details"><p style="margin:5px 0;"><strong>Plan:</strong> {{planName}}</p><p style="margin:5px 0;"><strong>Amount:</strong> {{priceFormatted}} / {{billingInterval}}</p><p style="margin:5px 0;"><strong>Next billing date:</strong> {{nextBillingDate}}</p></div><p style="text-align:center;margin:30px 0;"><a href="{{manageUrl}}" class="button" style="color:white;">Manage Subscription</a></p><div class="footer"><p>{{platformName}} - <a href="mailto:{{supportEmail}}">{{supportEmail}}</a></p></div></div></body></html>`,
+    htmlBody: MEMBER_LETTERS['subscription-created'],
     textBody: `Hi {{userName}},\n\nYour subscription has been set up successfully.\n\nPlan: {{planName}}\nAmount: {{priceFormatted}} / {{billingInterval}}\nNext billing date: {{nextBillingDate}}\n\nManage your subscription: {{manageUrl}}\n\n{{platformName}}`,
     status: 'active' as const,
     description: 'Sent when a new subscription is created',
@@ -227,7 +113,7 @@ If you have any questions, please contact our support team at {{supportEmail}}.
     name: 'subscription-renewed',
     scope: 'global' as const,
     subject: 'Subscription renewed - {{planName}}',
-    htmlBody: `<!DOCTYPE html><html><head><style>body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;line-height:1.6;color:#333}.container{max-width:600px;margin:0 auto;padding:20px;border:1px solid #eee;border-radius:8px}.logo{max-height:40px;margin-bottom:20px}.footer{margin-top:30px;padding-top:20px;border-top:1px solid #eee;color:#666;font-size:12px}.details{background:#f9f9f9;padding:20px;border-radius:8px;margin:20px 0;border:1px solid #eee}</style></head><body><div class="container"><img src="{{logoUrl}}" alt="{{platformName}}" class="logo"/><h1>Subscription Renewed</h1><p>Hi {{userName}},</p><p>Your subscription has been renewed.</p><div class="details"><p style="margin:5px 0;"><strong>Plan:</strong> {{planName}}</p><p style="margin:5px 0;"><strong>Amount charged:</strong> {{priceFormatted}}</p><p style="margin:5px 0;"><strong>Billing date:</strong> {{billingDate}}</p><p style="margin:5px 0;"><strong>Next billing date:</strong> {{nextBillingDate}}</p></div><p>Manage your subscription: <a href="{{manageUrl}}">{{manageUrl}}</a></p><div class="footer"><p>{{platformName}} - <a href="mailto:{{supportEmail}}">{{supportEmail}}</a></p></div></div></body></html>`,
+    htmlBody: MEMBER_LETTERS['subscription-renewed'],
     textBody: `Hi {{userName}},\n\nYour subscription has been renewed.\n\nPlan: {{planName}}\nAmount charged: {{priceFormatted}}\nBilling date: {{billingDate}}\nNext billing date: {{nextBillingDate}}\n\nManage your subscription: {{manageUrl}}\n\n{{platformName}}`,
     status: 'active' as const,
     description: 'Sent when a recurring subscription payment succeeds',
@@ -236,7 +122,7 @@ If you have any questions, please contact our support team at {{supportEmail}}.
     name: 'payment-failed',
     scope: 'global' as const,
     subject: 'Payment failed - action required',
-    htmlBody: `<!DOCTYPE html><html><head><style>body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;line-height:1.6;color:#333}.container{max-width:600px;margin:0 auto;padding:20px;border:1px solid #eee;border-radius:8px}.button{background-color:{{primaryColor}};color:white;padding:12px 24px;text-decoration:none;border-radius:4px;display:inline-block;font-weight:bold}.logo{max-height:40px;margin-bottom:20px}.footer{margin-top:30px;padding-top:20px;border-top:1px solid #eee;color:#666;font-size:12px}.alert{background:#fef2f2;padding:20px;border-radius:8px;margin:20px 0;border:1px solid #fecaca}</style></head><body><div class="container"><img src="{{logoUrl}}" alt="{{platformName}}" class="logo"/><h1>Payment Failed</h1><p>Hi {{userName}},</p><div class="alert"><p>We were unable to process your payment of <strong>{{priceFormatted}}</strong> for <strong>{{planName}}</strong>.</p><p>We'll retry on <strong>{{retryDate}}</strong>. Please update your payment method to avoid interruption.</p></div><p style="text-align:center;margin:30px 0;"><a href="{{updatePaymentUrl}}" class="button" style="color:white;">Update Payment Method</a></p><div class="footer"><p>{{platformName}} - <a href="mailto:{{supportEmail}}">{{supportEmail}}</a></p></div></div></body></html>`,
+    htmlBody: MEMBER_LETTERS['payment-failed'],
     textBody: `Hi {{userName}},\n\nWe were unable to process your payment of {{priceFormatted}} for {{planName}}.\n\nWe'll retry on {{retryDate}}. Please update your payment method:\n{{updatePaymentUrl}}\n\n{{platformName}}`,
     status: 'active' as const,
     description: 'Sent when a subscription payment fails',
@@ -245,7 +131,7 @@ If you have any questions, please contact our support team at {{supportEmail}}.
     name: 'subscription-cancelled',
     scope: 'global' as const,
     subject: 'Subscription cancelled - {{planName}}',
-    htmlBody: `<!DOCTYPE html><html><head><style>body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;line-height:1.6;color:#333}.container{max-width:600px;margin:0 auto;padding:20px;border:1px solid #eee;border-radius:8px}.button{background-color:{{primaryColor}};color:white;padding:12px 24px;text-decoration:none;border-radius:4px;display:inline-block;font-weight:bold}.logo{max-height:40px;margin-bottom:20px}.footer{margin-top:30px;padding-top:20px;border-top:1px solid #eee;color:#666;font-size:12px}.details{background:#f9f9f9;padding:20px;border-radius:8px;margin:20px 0;border:1px solid #eee}</style></head><body><div class="container"><img src="{{logoUrl}}" alt="{{platformName}}" class="logo"/><h1>Subscription Cancelled</h1><p>Hi {{userName}},</p><p>Your subscription to <strong>{{planName}}</strong> has been cancelled.</p><div class="details"><p>You'll still have access until <strong>{{accessEndDate}}</strong>.</p></div><p>Changed your mind?</p><p style="text-align:center;margin:30px 0;"><a href="{{resubscribeUrl}}" class="button" style="color:white;">Resubscribe</a></p><div class="footer"><p>{{platformName}} - <a href="mailto:{{supportEmail}}">{{supportEmail}}</a></p></div></div></body></html>`,
+    htmlBody: MEMBER_LETTERS['subscription-cancelled'],
     textBody: `Hi {{userName}},\n\nYour subscription to {{planName}} has been cancelled.\n\nYou'll still have access until {{accessEndDate}}.\n\nChanged your mind? Resubscribe here: {{resubscribeUrl}}\n\n{{platformName}}`,
     status: 'active' as const,
     description: 'Sent when a subscription is cancelled',
@@ -254,7 +140,7 @@ If you have any questions, please contact our support team at {{supportEmail}}.
     name: 'subscription-tier-price-change',
     scope: 'global' as const,
     subject: 'Your {{planName}} subscription price is changing',
-    htmlBody: `<!DOCTYPE html><html><head><style>body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;line-height:1.6;color:#333}.container{max-width:600px;margin:0 auto;padding:20px;border:1px solid #eee;border-radius:8px}.button{background-color:{{primaryColor}};color:white;padding:12px 24px;text-decoration:none;border-radius:4px;display:inline-block;font-weight:bold}.logo{max-height:40px;margin-bottom:20px}.footer{margin-top:30px;padding-top:20px;border-top:1px solid #eee;color:#666;font-size:12px}.details{background:#f9f9f9;padding:20px;border-radius:8px;margin:20px 0;border:1px solid #eee}.change-row{display:flex;justify-content:space-between;margin:8px 0}</style></head><body><div class="container"><img src="{{logoUrl}}" alt="{{platformName}}" class="logo"/><h1>Subscription Price Update</h1><p>Hi {{userName}},</p><p>We're writing to let you know that the price of your <strong>{{planName}}</strong> subscription is changing from <strong>{{effectiveDate}}</strong>.</p><div class="details"><p style="margin:5px 0;"><strong>Current price:</strong> {{oldPriceFormatted}} / {{billingInterval}}</p><p style="margin:5px 0;"><strong>New price:</strong> {{newPriceFormatted}} / {{billingInterval}}</p><p style="margin:5px 0;"><strong>Effective from:</strong> {{effectiveDate}}</p></div><p>No action is needed if you're happy to continue — your subscription renews at the new price from {{effectiveDate}}. Renewals before then stay at your current price.</p><p>If you'd prefer not to continue at the new price, you can cancel any time before <strong>{{effectiveDate}}</strong> from your subscription management page.</p><p style="text-align:center;margin:30px 0;"><a href="{{manageUrl}}" class="button" style="color:white;">Manage Subscription</a></p><div class="footer"><p>{{platformName}} - <a href="mailto:{{supportEmail}}">{{supportEmail}}</a></p></div></div></body></html>`,
+    htmlBody: MEMBER_LETTERS['subscription-tier-price-change'],
     textBody: `Hi {{userName}},\n\nWe're writing to let you know that the price of your {{planName}} subscription is changing from {{effectiveDate}}.\n\nCurrent price: {{oldPriceFormatted}} / {{billingInterval}}\nNew price: {{newPriceFormatted}} / {{billingInterval}}\nEffective from: {{effectiveDate}}\n\nNo action is needed if you're happy to continue — your subscription renews at the new price from {{effectiveDate}}. Renewals before then stay at your current price.\n\nIf you'd prefer not to continue at the new price, you can cancel any time before {{effectiveDate}} from your subscription management page:\n{{manageUrl}}\n\n{{platformName}}`,
     status: 'active' as const,
     description:
@@ -264,7 +150,7 @@ If you have any questions, please contact our support team at {{supportEmail}}.
     name: 'refund-processed',
     scope: 'global' as const,
     subject: 'Refund processed - {{platformName}}',
-    htmlBody: `<!DOCTYPE html><html><head><style>body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;line-height:1.6;color:#333}.container{max-width:600px;margin:0 auto;padding:20px;border:1px solid #eee;border-radius:8px}.logo{max-height:40px;margin-bottom:20px}.footer{margin-top:30px;padding-top:20px;border-top:1px solid #eee;color:#666;font-size:12px}.details{background:#f9f9f9;padding:20px;border-radius:8px;margin:20px 0;border:1px solid #eee}</style></head><body><div class="container"><img src="{{logoUrl}}" alt="{{platformName}}" class="logo"/><h1>Refund Processed</h1><p>Hi {{userName}},</p><p>Your refund has been processed. {{accessNote}}</p><div class="details"><p style="margin:5px 0;"><strong>Item:</strong> {{contentTitle}}</p><p style="margin:5px 0;"><strong>Refund amount:</strong> {{refundAmount}}</p><p style="margin:5px 0;"><strong>Original amount:</strong> {{originalAmount}}</p><p style="margin:5px 0;"><strong>Refund date:</strong> {{refundDate}}</p></div><p>The refund should appear on your statement within 5-10 business days.</p><div class="footer"><p>{{platformName}} - <a href="mailto:{{supportEmail}}">{{supportEmail}}</a></p></div></div></body></html>`,
+    htmlBody: MEMBER_LETTERS['refund-processed'],
     textBody: `Hi {{userName}},\n\nYour refund has been processed. {{accessNote}}\n\nItem: {{contentTitle}}\nRefund amount: {{refundAmount}}\nOriginal amount: {{originalAmount}}\nRefund date: {{refundDate}}\n\nThe refund should appear on your statement within 5-10 business days.\n\n{{platformName}}`,
     status: 'active' as const,
     description: 'Sent when a refund is processed',
@@ -273,7 +159,7 @@ If you have any questions, please contact our support team at {{supportEmail}}.
     name: 'purchase-access-restored',
     scope: 'global' as const,
     subject: 'Your access is back - {{platformName}}',
-    htmlBody: `<!DOCTYPE html><html><head><style>body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;line-height:1.6;color:#333}.container{max-width:600px;margin:0 auto;padding:20px;border:1px solid #eee;border-radius:8px}.button{background-color:{{primaryColor}};color:white;padding:12px 24px;text-decoration:none;border-radius:4px;display:inline-block;font-weight:bold}.logo{max-height:40px;margin-bottom:20px}.footer{margin-top:30px;padding-top:20px;border-top:1px solid #eee;color:#666;font-size:12px}.details{background:#f9f9f9;padding:20px;border-radius:8px;margin:20px 0;border:1px solid #eee}</style></head><body><div class="container"><img src="{{logoUrl}}" alt="{{platformName}}" class="logo"/><h1>Your access is back</h1><p>Hi {{userName}},</p><p>Your bank has confirmed your payment for <strong>{{contentTitle}}</strong>, {{accessSentence}}</p><div class="details"><p style="margin:5px 0;"><strong>Item:</strong> {{contentTitle}}</p><p style="margin:5px 0;"><strong>Amount:</strong> {{amount}}</p><p style="margin:5px 0;"><strong>Paid:</strong> {{paidOn}}</p></div><p style="text-align:center;margin:30px 0;"><a href="{{itemUrl}}" class="button" style="color:white;">{{buttonLabel}}</a></p><div class="footer"><p>{{platformName}} - <a href="mailto:{{supportEmail}}">{{supportEmail}}</a></p></div></div></body></html>`,
+    htmlBody: MEMBER_LETTERS['purchase-access-restored'],
     textBody: `Hi {{userName}},\n\nYour bank has confirmed your payment for {{contentTitle}}, {{accessSentence}}\n\nItem: {{contentTitle}}\nAmount: {{amount}}\nPaid: {{paidOn}}\n\n{{buttonLabel}}: {{itemUrl}}\n\n{{platformName}}`,
     status: 'active' as const,
     description:
@@ -313,7 +199,7 @@ If you have any questions, please contact our support team at {{supportEmail}}.
     name: 'welcome',
     scope: 'global' as const,
     subject: 'Welcome to {{platformName}}',
-    htmlBody: `<!DOCTYPE html><html><head><style>body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;line-height:1.6;color:#333}.container{max-width:600px;margin:0 auto;padding:20px;border:1px solid #eee;border-radius:8px}.button{background-color:{{primaryColor}};color:white;padding:12px 24px;text-decoration:none;border-radius:4px;display:inline-block;font-weight:bold}.logo{max-height:40px;margin-bottom:20px}.footer{margin-top:30px;padding-top:20px;border-top:1px solid #eee;color:#666;font-size:12px}</style></head><body><div class="container"><img src="{{logoUrl}}" alt="{{platformName}}" class="logo"/><h1>Welcome!</h1><p>Hi {{userName}},</p><p>Welcome to {{platformName}}! Your email has been verified and your account is ready.</p><p style="text-align:center;margin:30px 0;"><a href="{{exploreUrl}}" class="button" style="color:white;">Start Exploring</a></p><p>You can also <a href="{{loginUrl}}">sign in here</a> at any time.</p><div class="footer"><p>{{platformName}} - <a href="mailto:{{supportEmail}}">{{supportEmail}}</a></p></div></div></body></html>`,
+    htmlBody: MEMBER_LETTERS.welcome,
     textBody: `Hi {{userName}},\n\nWelcome to {{platformName}}! Your email has been verified and your account is ready.\n\nStart exploring: {{exploreUrl}}\nSign in: {{loginUrl}}\n\n{{platformName}}`,
     status: 'active' as const,
     description: 'Sent after email verification to welcome a new user',
@@ -593,7 +479,7 @@ If you have any questions, please contact our support team at {{supportEmail}}.
     name: 'course-no-longer-offered',
     scope: 'global' as const,
     subject: '{{courseTitle}} is no longer offered',
-    htmlBody: `<!DOCTYPE html><html><head><style>body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;line-height:1.6;color:#333}.container{max-width:600px;margin:0 auto;padding:20px;border:1px solid #eee;border-radius:8px}.button{background-color:{{primaryColor}};color:white;padding:12px 24px;text-decoration:none;border-radius:4px;display:inline-block;font-weight:bold}.logo{max-height:40px;margin-bottom:20px}.footer{margin-top:30px;padding-top:20px;border-top:1px solid #eee;color:#666;font-size:12px}.details{background:#f8fafc;padding:20px;border-radius:8px;margin:20px 0;border:1px solid #e2e8f0}</style></head><body><div class="container"><img src="{{logoUrl}}" alt="{{platformName}}" class="logo"/><h1>{{courseTitle}} is no longer offered</h1><p>Hi {{userName}},</p><p><strong>{{courseTitle}}</strong> is no longer offered by <strong>{{orgName}}</strong>, so your subscription to it will end.</p><div class="details"><p style="margin:5px 0;"><strong>You keep access until:</strong> {{accessUntil}}</p><p style="margin:5px 0;">You won't be charged for it again.</p></div><p style="text-align:center;margin:30px 0;"><a href="{{manageUrl}}" class="button" style="color:white;">Manage subscriptions</a></p><div class="footer"><p>{{platformName}} - <a href="mailto:{{supportEmail}}">{{supportEmail}}</a></p></div></div></body></html>`,
+    htmlBody: MEMBER_LETTERS['course-no-longer-offered'],
     textBody: `Hi {{userName}},\n\n{{courseTitle}} is no longer offered by {{orgName}}, so your subscription to it will end.\n\nYou keep access until: {{accessUntil}}\nYou won't be charged for it again.\n\nManage subscriptions: {{manageUrl}}\n\n{{platformName}}`,
     status: 'active' as const,
     description:
@@ -603,7 +489,7 @@ If you have any questions, please contact our support team at {{supportEmail}}.
     name: 'course-subscription-ended',
     scope: 'global' as const,
     subject: 'Your subscription to {{courseTitle}} has ended',
-    htmlBody: `<!DOCTYPE html><html><head><style>body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;line-height:1.6;color:#333}.container{max-width:600px;margin:0 auto;padding:20px;border:1px solid #eee;border-radius:8px}.button{background-color:{{primaryColor}};color:white;padding:12px 24px;text-decoration:none;border-radius:4px;display:inline-block;font-weight:bold}.logo{max-height:40px;margin-bottom:20px}.footer{margin-top:30px;padding-top:20px;border-top:1px solid #eee;color:#666;font-size:12px}.details{background:#f8fafc;padding:20px;border-radius:8px;margin:20px 0;border:1px solid #e2e8f0}</style></head><body><div class="container"><img src="{{logoUrl}}" alt="{{platformName}}" class="logo"/><h1>Your subscription has ended</h1><p>Hi {{userName}},</p><p>Your subscription to <strong>{{courseTitle}}</strong> has ended. You won't be charged for it again.</p><p>It can't be bought by subscription at the moment. See what else <strong>{{orgName}}</strong> has.</p><p style="text-align:center;margin:30px 0;"><a href="{{spaceUrl}}" class="button" style="color:white;">Visit {{orgName}}</a></p><div class="footer"><p>{{platformName}} - <a href="mailto:{{supportEmail}}">{{supportEmail}}</a></p></div></div></body></html>`,
+    htmlBody: MEMBER_LETTERS['course-subscription-ended'],
     textBody: `Hi {{userName}},\n\nYour subscription to {{courseTitle}} has ended. You won't be charged for it again.\n\nIt can't be bought by subscription at the moment. See what else {{orgName}} has: {{spaceUrl}}\n\n{{platformName}}`,
     status: 'active' as const,
     description:

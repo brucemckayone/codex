@@ -19,6 +19,7 @@ import {
   buildContentUrl,
   buildCreatorContentUrl,
   buildJourneyUrl,
+  buildOrgUrl,
   buildPlatformUrl,
 } from '@codex/urls';
 import { describeRootCause } from './error-classification';
@@ -53,7 +54,10 @@ function isWebOrigin(url: URL): boolean {
  * The item's own page. Each builder returns a full URL here: `webApp` is the
  * platform host, and the item is always on another one.
  */
-function itemPageUrl(webApp: URL, item: PurchaseItemLink): string {
+function itemPageUrl(
+  webApp: URL,
+  item: Exclude<PurchaseItemLink, { kind: 'library' }>
+): string {
   switch (item.kind) {
     case 'org_content':
       return buildContentUrl(webApp, {
@@ -82,10 +86,10 @@ function itemPageUrl(webApp: URL, item: PurchaseItemLink): string {
 }
 
 /**
- * The link to a purchase's item: its own page. When there is none, or the
- * lookup fails, the buyer's library on the platform instead (a route that
- * exists). Never rejects: a completed purchase is never failed over its
- * email's link.
+ * The link to a purchase's item: its own page. When there is none, the buyer's
+ * library in the space that sold it; for an item of no space, or when the
+ * lookup fails and no space is known, their library on the platform. Never
+ * rejects: a completed purchase is never failed over its email's link.
  *
  * No page is expected (a deleted item) and is a warn. A failed lookup is an
  * error with an errorId: it may be an outage, or a fault in our own code (a
@@ -100,11 +104,12 @@ export async function purchaseItemUrl(
 ): Promise<string> {
   try {
     const item = await purchaseService.findItemLink(purchaseId);
-    if (item) return itemPageUrl(webApp, item);
+    if (item && item.kind !== 'library') return itemPageUrl(webApp, item);
     obs?.warn(
       "A purchase's item has no page to link to, so its email links the library",
       { purchaseId }
     );
+    if (item) return buildOrgUrl(webApp, item.organizationSlug, '/library');
   } catch (error) {
     obs?.error(
       "A purchase's item page could not be looked up, so its email links the library",

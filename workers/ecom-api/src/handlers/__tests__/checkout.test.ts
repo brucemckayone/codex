@@ -127,6 +127,7 @@ describe('handleCheckoutCompleted', () => {
 
     mockStripe = {} as Stripe;
     mockCompletePurchase = vi.fn().mockResolvedValue({
+      organizationId: 'org_sold_it',
       id: 'purchase_123',
       customerId: 'user_123',
       contentId: 'content_456',
@@ -1093,7 +1094,10 @@ describe('handleCheckoutCompleted', () => {
       expect(sendEmailToWorker).toHaveBeenCalledWith(
         expect.anything(),
         expect.anything(),
-        expect.objectContaining({ templateName: 'purchase-receipt' })
+        expect.objectContaining({
+          templateName: 'purchase-receipt',
+          organizationId: 'org_sold_it',
+        })
       );
     });
 

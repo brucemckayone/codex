@@ -27,6 +27,7 @@ import { formatPrice, formatSentenceDate } from '$lib/utils/format';
 import { spelled } from '$lib/you/place';
 import * as m from '$paraglide/messages';
 import {
+  heldLine,
   type Interval,
   type PlanOption,
   priceWords,
@@ -39,7 +40,7 @@ import type { NotDone } from './unconfirmed';
 export type PlanActs =
   /** Cancelled and still open, and still sold: Keep it. */
   | { kind: 'keep' }
-  /** Cancelled, and no longer sold: nothing to press. */
+  /** Cancelled, and no longer sold or in dispute: nothing to press. */
   | { kind: 'ending' }
   /** A payment is due: Change card, and nothing else until it is put right. */
   | { kind: 'card' }
@@ -48,27 +49,88 @@ export type PlanActs =
   /** Change (when it sells both, and nothing refuses a change) and Cancel. */
   | { kind: 'manage'; change: boolean };
 
+/** Set to end: cancelled, or no longer offered. */
+const endingOf = (plan: UserCourseSubscription): boolean =>
+  plan.cancelAtPeriodEnd || plan.status === 'cancelling';
+
 export function actsOf(
   plan: UserCourseSubscription,
   notSold: boolean
 ): PlanActs {
-  if (plan.cancelAtPeriodEnd || plan.status === 'cancelling') {
+  // In dispute it can be stopped and nothing else, as the membership is and as
+  // the account page has it: no card to change, no move, nothing to take back.
+  if (plan.disputedAt !== null) {
+    return endingOf(plan)
+      ? { kind: 'ending' }
+      : { kind: 'manage', change: false };
+  }
+  if (endingOf(plan)) {
     return plan.canReactivate ? { kind: 'keep' } : { kind: 'ending' };
   }
   if (plan.status === 'past_due') return { kind: 'card' };
   if (plan.waitingBilling?.interval === 'month') return { kind: 'stay' };
-  // A dispute, or billing paused for one, refuses any change (refuseOnRow).
-  const disputed = plan.disputedAt !== null || plan.status === 'paused';
-  return { kind: 'manage', change: plan.sellsBoth && !notSold && !disputed };
+  // Billing that is paused refuses any change (refuseOnRow).
+  const paused = plan.status === 'paused';
+  return { kind: 'manage', change: plan.sellsBoth && !notSold && !paused };
 }
 
-/** A plan's state, for `data-state` and the words. */
-export function stateOf(
-  plan: UserCourseSubscription
-): 'active' | 'ends' | 'failed' {
-  if (plan.cancelAtPeriodEnd || plan.status === 'cancelling') return 'ends';
+export type PlanState = 'active' | 'ends' | 'failed' | 'disputed';
+
+/**
+ * A plan's state, for `data-state` and the words. A dispute comes first: what
+ * the plan opens is closed until it is settled, whatever else is true of it.
+ */
+export function stateOf(plan: UserCourseSubscription): PlanState {
+  if (plan.disputedAt !== null) return 'disputed';
+  if (endingOf(plan)) return 'ends';
   if (plan.status === 'past_due') return 'failed';
   return 'active';
+}
+
+/** Where a plan stands, in words. */
+function statusOf(
+  plan: UserCourseSubscription,
+  retryAt: string | null,
+  say: SayPrice
+): string {
+  switch (stateOf(plan)) {
+    case 'disputed':
+      return heldLine(endingOf(plan) ? plan.currentPeriodEnd : null);
+    case 'ends': {
+      const date = dateOf(plan.currentPeriodEnd);
+      // It ends because it is no longer offered, and not because they said so.
+      return plan.course.offSale
+        ? m.membership_pp_ends_off_sale({ date })
+        : m.membership_pp_ends({ date });
+    }
+    case 'failed':
+      return retryAt
+        ? m.membership_status_due({ date: dateOf(retryAt) })
+        : m.membership_status_due_soon();
+    case 'active':
+      return plan.waitingBilling?.interval === 'month'
+        ? m.membership_pp_to_monthly({
+            date: dateOf(plan.waitingBilling.effectiveAt),
+            price: say(plan.waitingBilling.amountCents),
+          })
+        : m.membership_status_renews({ date: dateOf(plan.currentPeriodEnd) });
+  }
+}
+
+/** What cancelling a portal's plan means, said before it is done. */
+export function planCancelTicks(
+  plan: UserCourseSubscription,
+  member: boolean
+): string[] {
+  const date = dateOf(plan.currentPeriodEnd);
+  return [
+    // In dispute it is closed already: it only ends.
+    plan.disputedAt !== null
+      ? m.membership_cancel_tick_ends({ date })
+      : m.membership_pp_tick_open({ date }),
+    m.membership_pp_tick_close(),
+    ...(member ? [m.membership_pp_tick_member()] : []),
+  ];
 }
 
 export interface PlanView {
@@ -77,8 +139,9 @@ export interface PlanView {
   /** "£8.00 a month"; empty until the server knows what it bills. */
   price: string;
   status: string;
+  /** What it opens; empty while a dispute keeps it closed. */
   opens: string;
-  state: 'active' | 'ends' | 'failed';
+  state: PlanState;
   cover: string | null;
   world: JourneyCardView['world'] | null;
 }
@@ -100,19 +163,6 @@ export function planView(
   say: SayPrice = formatPrice
 ): PlanView {
   const state = stateOf(plan);
-  const status =
-    state === 'ends'
-      ? m.membership_pp_ends({ date: dateOf(plan.currentPeriodEnd) })
-      : state === 'failed'
-        ? retryAt
-          ? m.membership_status_due({ date: dateOf(retryAt) })
-          : m.membership_status_due_soon()
-        : plan.waitingBilling?.interval === 'month'
-          ? m.membership_pp_to_monthly({
-              date: dateOf(plan.waitingBilling.effectiveAt),
-              price: say(plan.waitingBilling.amountCents),
-            })
-          : m.membership_status_renews({ date: dateOf(plan.currentPeriodEnd) });
   return {
     id: plan.id,
     name: plan.course.title,
@@ -120,14 +170,16 @@ export function planView(
       plan.amountCents === null
         ? ''
         : priceWords(plan.amountCents, plan.billingInterval, say),
-    status,
+    status: statusOf(plan, retryAt, say),
     opens:
-      look && look.stageCount > 0
-        ? m.membership_pp_opens({
-            stages: spelled(look.stageCount),
-            practices: String(look.practiceCount),
-          })
-        : m.membership_pp_opens_plain(),
+      state === 'disputed'
+        ? ''
+        : look && look.stageCount > 0
+          ? m.membership_pp_opens({
+              stages: spelled(look.stageCount),
+              practices: String(look.practiceCount),
+            })
+          : m.membership_pp_opens_plain(),
     state,
     cover: look?.coverImageUrl ?? null,
     world: look?.world ?? null,

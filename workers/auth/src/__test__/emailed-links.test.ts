@@ -3,7 +3,11 @@
  * can send, so most of this is what they must not do with it.
  */
 import { describe, expect, it } from 'vitest';
-import { confirmationLink, newPasswordLink } from '../emailed-links';
+import {
+  confirmationLink,
+  newPasswordLink,
+  welcomeLinks,
+} from '../emailed-links';
 
 const LIVE = 'https://revelations.studio';
 
@@ -133,5 +137,34 @@ describe('both links open on the platform for anything else', () => {
     expect(
       newPasswordFor('https://sam:secret@marrow.revelations.studio/x#there')
     ).toBe('https://marrow.revelations.studio/reset-password?token=a+token');
+  });
+});
+
+describe("the welcome's links", () => {
+  const welcomed = (from: string | null) => welcomeLinks(LIVE, asking(from));
+  const ON_PLATFORM = { loginUrl: `${LIVE}/login`, exploreUrl: LIVE };
+
+  it.each([
+    'marrow',
+    'yoga-studio',
+  ])('lead to the space the email was confirmed on: %s', (slug) => {
+    const space = `https://${slug}.revelations.studio`;
+    expect(welcomed(`${space}/`)).toEqual({
+      loginUrl: `${space}/login`,
+      exploreUrl: space,
+    });
+  });
+
+  it.each([
+    ['nothing was said', null],
+    ['the platform itself', `${LIVE}/`],
+    [
+      "somebody else's address",
+      'https://marrow.revelations.studio.evil.example/',
+    ],
+    ['one of our own workers', 'https://auth.revelations.studio/'],
+    ['no address at all', 'marrow'],
+  ])('lead to the platform: %s', (_, from) => {
+    expect(welcomed(from)).toEqual(ON_PLATFORM);
   });
 });

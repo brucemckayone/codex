@@ -140,3 +140,23 @@ async function topicFolder(
     .limit(1);
   return row?.folder ?? null;
 }
+
+/** Where a space's logo is, for anybody: null with none, or no such space. */
+export async function savedLogoKey(
+  db: DatabaseClient,
+  organizationId: string
+): Promise<string | null> {
+  const { brandingSettings, organizations } = schema;
+  const [row] = await db
+    .select({ key: brandingSettings.logoR2Path })
+    .from(brandingSettings)
+    .innerJoin(
+      organizations,
+      eq(organizations.id, brandingSettings.organizationId)
+    )
+    .where(
+      and(eq(organizations.id, organizationId), whereNotDeleted(organizations))
+    )
+    .limit(1);
+  return row?.key ?? null;
+}

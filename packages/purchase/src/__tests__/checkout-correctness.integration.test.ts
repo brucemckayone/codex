@@ -1065,6 +1065,8 @@ describe('PurchaseService — checkout correctness (Codex-2hxff.14)', () => {
 
       expect(result).toEqual({
         userId: customerId,
+        // The space that sold it: its refund email is that space's.
+        orgId: organizationId,
         accessEnded: false,
         duplicatePayment: true,
         itemTitle: item.title,

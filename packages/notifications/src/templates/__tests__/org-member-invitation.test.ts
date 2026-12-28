@@ -89,9 +89,11 @@ describe('org-member-invitation (Codex-bnxhw)', () => {
   });
 
   it('the allowlist and the data schema name the same tokens', () => {
-    expect(allowedTokens.filter((token) => !(token in brand)).sort()).toEqual(
-      Object.keys(orgMemberInvitationDataSchema.shape).sort()
-    );
+    expect(
+      allowedTokens
+        .filter((token) => !getAllowedTokens('_none_').includes(token))
+        .sort()
+    ).toEqual(Object.keys(orgMemberInvitationDataSchema.shape).sort());
   });
 
   it('names the organisation and the role, with one button that opens it', () => {

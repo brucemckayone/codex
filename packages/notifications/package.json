@@ -36,7 +36,6 @@
   "dependencies": {
     "@codex/constants": "workspace:*",
     "@codex/database": "workspace:*",
-    "@codex/platform-settings": "workspace:*",
     "@codex/service-errors": "workspace:*",
     "@codex/shared-types": "workspace:*",
     "@codex/validation": "workspace:*",

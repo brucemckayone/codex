@@ -22,7 +22,7 @@
   import type { PlanPaymentMethod } from '@codex/shared-types';
   import { AlertCircleIcon, CheckIcon } from '$lib/components/ui/Icon';
   import { coverLights, rgbCss } from '$lib/components/ui/PortalWorld/world-colours';
-  import { billingOptions, planView, retryOf } from '$lib/membership/course-plans';
+  import { billingOptions, type PlanState, planCancelTicks, planView, retryOf } from '$lib/membership/course-plans';
   import { confirmWords } from '$lib/membership/plan';
   import {
     createPortalPlans,
@@ -64,6 +64,9 @@
 
   const lookOf = (plan: UserCourseSubscription) =>
     looks.find((look) => look.courseId === plan.course.id) ?? null;
+
+  /** Something is wrong with its payment: the line has its sign. */
+  const alerts = (state: PlanState) => state === 'failed' || state === 'disputed';
 
   /** The plan's own colours, read once from its cover (as Portals' cards are). */
   function lit(node: HTMLElement, cover: string | null) {
@@ -115,10 +118,10 @@
           <p class="mem-plan__over">{m.membership_pp_over()}</p>
           <h3 class="mem-plan__name">{view.name}</h3>
           {#if view.price}<p class="mem-plan__price">{view.price}</p>{/if}
-          <p class="mem-plan__text mem-plan__status" data-alert={view.state === 'failed' ? '' : undefined}>
-            {#if view.state === 'failed'}<AlertCircleIcon />{/if}{view.status}
+          <p class="mem-plan__text mem-plan__status" data-alert={alerts(view.state) ? '' : undefined}>
+            {#if alerts(view.state)}<AlertCircleIcon />{/if}{view.status}
           </p>
-          <p class="mem-plan__text mem-pp__opens">{view.opens}</p>
+          {#if view.opens}<p class="mem-plan__text mem-pp__opens">{view.opens}</p>{/if}
           <p class="mem-pp__acts">
             {#if acts.kind === 'keep'}
               <button type="button" class="mem-btn" data-v="on-media" disabled={held.busy === plan.id} onclick={() => keep(plan)}>
@@ -168,9 +171,9 @@
               {@const date = formatSentenceDate(plan.currentPeriodEnd)}
               <p class="mem-panel__lead">{m.membership_pp_cancel_lead({ name: plan.course.title })}</p>
               <ul class="mem-ticks">
-                <li><CheckIcon /><span>{m.membership_pp_tick_open({ date })}</span></li>
-                <li><CheckIcon /><span>{m.membership_pp_tick_close()}</span></li>
-                {#if member}<li><CheckIcon /><span>{m.membership_pp_tick_member()}</span></li>{/if}
+                {#each planCancelTicks(plan, member) as tick (tick)}
+                  <li><CheckIcon /><span>{tick}</span></li>
+                {/each}
               </ul>
               <p class="mem-acts">
                 <button type="button" class="mem-btn" data-v="quiet" disabled={held.busy === plan.id} onclick={() => cancel(plan)}>

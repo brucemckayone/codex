@@ -197,6 +197,11 @@ describe('joining from a piece', () => {
       followed: true,
     });
     expect(phone.get(COOKIES.SESSION_NAME)).toBe('just-confirmed');
+    // The welcome that confirming sends is told which space this is.
+    expect(auth.asked.at(-1)).toEqual({
+      path: '/verify-email',
+      from: `${SPACE}/`,
+    });
     expect(org.getPublicInfo).toHaveBeenCalledWith('of-blood-and-bones');
     expect(org.follow.mock.calls).toEqual([['the-space', 'just-confirmed']]);
   });

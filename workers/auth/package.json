@@ -20,6 +20,7 @@
     "@codex/security": "workspace:*",
     "@codex/shared-types": "workspace:*",
     "@codex/urls": "workspace:*",
+    "@codex/validation": "workspace:*",
     "@codex/worker-utils": "workspace:*",
     "better-auth": "^1.4.11",
     "hono": "^4.6.20",

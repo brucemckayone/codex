@@ -13,8 +13,7 @@
  * button at it. A send now warns those too, except the tokens whose copy
  * reads well without them (a decline with no reason).
  *
- * Mocks mirror notifications-service.test.ts: a stub database, provider and
- * platform-settings.
+ * Mocks mirror notifications-service.test.ts: a stub database and provider.
  */
 
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -26,20 +25,6 @@ vi.mock('../notification-preferences-service', () => ({
     hasOptedOut = vi.fn().mockResolvedValue(false);
   },
 }));
-
-vi.mock('@codex/platform-settings', async () => {
-  const { vi } = await import('vitest');
-  return {
-    BrandingSettingsService: vi.fn().mockImplementation(() => ({
-      get: vi
-        .fn()
-        .mockResolvedValue({ logoUrl: null, primaryColorHex: '#ff0000' }),
-    })),
-    ContactSettingsService: vi.fn().mockImplementation(() => ({
-      get: vi.fn().mockResolvedValue({ supportEmail: 'help@test.com' }),
-    })),
-  };
-});
 
 const findMany = vi.fn();
 const mockDbRaw = {

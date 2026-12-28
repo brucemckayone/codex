@@ -189,6 +189,34 @@ export function buildOrgUrlFromEnv(
 }
 
 /**
+ * Where people look after what they pay for: their plan, their card, their
+ * receipts. The same path on both kinds of address, so a link that stays where
+ * it is works on either: the platform's page of everything they pay for, and
+ * on a space the door that asks for a sign-in and opens their membership there.
+ */
+export const MANAGE_PATH = '/account/subscriptions';
+
+/**
+ * {@link MANAGE_PATH} for an email about something of a space: on that space's
+ * own address, where its member lives, and never the platform's.
+ *
+ * `env` is a worker's `ENVIRONMENT` as it came. One this package does not know
+ * is production, as {@link buildServiceUrl} has it: an email is read far from
+ * the worker that sent it, so its link is always a whole address.
+ *
+ * @example
+ * buildOrgManageUrl('production', 'yoga-studio')
+ * // → 'https://yoga-studio.revelations.studio/account/subscriptions'
+ */
+export function buildOrgManageUrl(env: string, slug: string): string {
+  return buildOrgUrlFromEnv(
+    isEnvName(env) ? env : 'production',
+    slug,
+    MANAGE_PATH
+  );
+}
+
+/**
  * Build a platform URL — strips the subdomain, keeps the rest of the origin,
  * and STAYS in the caller's environment.
  * E.g. `https://yoga-studio.revelations.studio/foo` → `https://revelations.studio/path`.

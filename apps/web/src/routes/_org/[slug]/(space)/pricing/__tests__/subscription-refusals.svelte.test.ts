@@ -209,7 +209,7 @@ describe('Subscribe refused', () => {
     expect(banner()?.querySelector('.checkout-error__title')).toBeNull();
     expect(bannerButtons()).toEqual([m.pricing_refusal_manage_subscription()]);
     expect(banner()?.querySelector('a')?.getAttribute('href')).toBe(
-      'https://revelations.studio/account/subscriptions'
+      '/membership'
     );
   });
 

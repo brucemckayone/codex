@@ -258,3 +258,9 @@ export const sharePictureParamsSchema = z.object({
       'Not the name of a picture'
     ),
 });
+
+/** The address of a logo in an email (`emailLogoPath`): `/{space}/{version}.png`. */
+export const emailLogoParamsSchema = z.object({
+  id: uuidSchema,
+  file: z.string().regex(/^[0-9a-z]{1,12}\.png$/),
+});
