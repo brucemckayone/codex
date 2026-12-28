@@ -40,6 +40,9 @@ vi.mock('$lib/remote/subscription.remote', () => ({
 vi.mock('$lib/remote/account.remote', () => ({ openBillingPortal: vi.fn() }));
 vi.mock('$lib/collections', () => ({ invalidateCollection: vi.fn() }));
 
+import { tick } from 'svelte';
+import { invalidate } from '$app/navigation';
+import { cancelSubscription } from '$lib/remote/subscription.remote';
 import SubscriptionsPage from '../+page.svelte';
 
 const DISPUTED_AT = '2026-10-20T09:00:00.000Z';
@@ -165,5 +168,71 @@ describe('a subscription paused by a payment dispute', () => {
     expect(within(card, 'subscription-dispute-notice')).toBeNull();
     expect(within(card, 'subscription-change-tier-button')).not.toBeNull();
     expect(within(card, 'subscription-cancel-button')).not.toBeNull();
+  });
+});
+
+describe('a paused subscription', () => {
+  const paused = () => makeSub('alpha', { status: 'paused' });
+  const dialog = (testId: string) =>
+    document.querySelector<HTMLElement>(`[data-testid="${testId}"]`);
+
+  test('says so, gives no date, and can be resumed or cancelled', () => {
+    mountPage([paused()]);
+    const card = cardFor('alpha');
+
+    expect(clean(within(card, 'subscription-status-badge'))).toBe('Paused');
+    expect(clean(card)).toContain(m.subscription_paused_message());
+    // Pausing ended the paid period: there is none to name.
+    expect(card.querySelector('.subscription-period')).toBeNull();
+    expect(within(card, 'subscription-resume-button')).not.toBeNull();
+    expect(within(card, 'subscription-cancel-button')).not.toBeNull();
+  });
+
+  test('Cancel says that it ends now, and it is never shown as ending later', async () => {
+    let answer = (_: unknown) => {};
+    vi.mocked(cancelSubscription).mockReturnValueOnce(
+      new Promise((done) => {
+        answer = done;
+      }) as never
+    );
+    const sub = paused();
+    mountPage([sub]);
+    within(cardFor('alpha'), 'subscription-cancel-button')?.dispatchEvent(
+      new MouseEvent('click', { bubbles: true })
+    );
+    await tick();
+    flushSync();
+
+    expect(clean(dialog('cancel-dialog-paused-note'))).toBe(
+      m.subscription_cancel_paused_note()
+    );
+    const confirm = dialog('cancel-dialog-confirm-button');
+    expect(clean(confirm)).toBe('End it now');
+    confirm?.click();
+    flushSync();
+
+    expect(cancelSubscription).toHaveBeenCalledWith(
+      expect.objectContaining({ organizationId: 'org-alpha' })
+    );
+    // While it is being asked, too.
+    expect(sub.status).toBe('paused');
+    answer({ success: true, data: null });
+    await vi.waitFor(() =>
+      expect(invalidate).toHaveBeenCalledWith('account:subscriptions')
+    );
+  });
+
+  test('a running one is still cancelled at the end of its period', async () => {
+    mountPage([makeSub('alpha')]);
+    within(cardFor('alpha'), 'subscription-cancel-button')?.dispatchEvent(
+      new MouseEvent('click', { bubbles: true })
+    );
+    await tick();
+    flushSync();
+
+    expect(dialog('cancel-dialog-paused-note')).toBeNull();
+    expect(clean(dialog('cancel-dialog-confirm-button'))).toBe(
+      m.subscription_cancel_confirm()
+    );
   });
 });

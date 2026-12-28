@@ -971,7 +971,7 @@
     "packages/subscription/src/services/course-subscription-service.ts": 2964,
     "packages/subscription/src/services/pending-price-change.ts": 1373,
     "packages/subscription/src/services/price-moves-sweep.ts": 1555,
-    "packages/subscription/src/services/subscription-service.ts": 9014,
+    "packages/subscription/src/services/subscription-service.ts": 8992,
     "packages/subscription/src/services/tier-service.ts": 1657,
     "workers/ecom-api/src/handlers/payment-webhook.ts": 1542,
     "workers/ecom-api/src/routes/agreements.ts": 920

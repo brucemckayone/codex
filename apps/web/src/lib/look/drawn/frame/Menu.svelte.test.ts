@@ -139,11 +139,34 @@ describe('Membership', () => {
 
   it('says their own, once they have one', async () => {
     held.subscriptions = [
-      { organizationId: 'other', tier: { name: 'Elsewhere' } },
-      { organizationId: 'org', tier: { name: 'Inner Circle' } },
+      {
+        organizationId: 'other',
+        status: 'active',
+        tier: { name: 'Elsewhere' },
+      },
+      {
+        organizationId: 'org',
+        status: 'active',
+        tier: { name: 'Inner Circle' },
+      },
     ];
     await draw({ plans });
     expect(says('/membership')).toContain('Inner Circle');
+    expect(says('/membership')).not.toContain('Kindred');
+  });
+
+  // Paused, it opens nothing: not theirs as if it ran, and not sold to them again.
+  it('neither names one that is paused nor says what another costs', async () => {
+    held.subscriptions = [
+      {
+        organizationId: 'org',
+        status: 'paused',
+        tier: { name: 'Inner Circle' },
+      },
+    ];
+    await draw({ plans });
+    expect(says('/membership')).toContain(m.drawn_menu_membership());
+    expect(says('/membership')).not.toContain('Inner Circle');
     expect(says('/membership')).not.toContain('Kindred');
   });
 

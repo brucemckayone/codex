@@ -14,6 +14,7 @@
   paper and type.
 -->
 <script lang="ts">
+  import { subscriptionStatusGrantsAccess } from '@codex/constants';
   import { MediaQuery } from 'svelte/reactivity';
   import { page } from '$app/state';
   import { signOut } from '$lib/auth/sign-out';
@@ -86,12 +87,13 @@
     };
   });
   const cheapest = $derived([...tiers].sort((a, b) => a.priceMonthly - b.priceMonthly)[0]);
+  /** One that is held and opens nothing (paused) is neither named nor sold to them again. */
   const membershipLine = $derived(
     due
       ? m.drawn_due()
-      : mine
+      : mine && subscriptionStatusGrantsAccess(mine.status)
         ? mine.tier.name
-        : cheapest
+        : cheapest && !mine
           ? m.drawn_menu_membership_offer({ name: cheapest.name, price: formatPriceSaid(cheapest.priceMonthly) })
           : m.drawn_menu_membership()
   );

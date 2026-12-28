@@ -1525,6 +1525,35 @@ describe('Subscription drift — tier subscriptions (Codex-2hxff.15)', () => {
     });
   });
 
+  // ─── One with a payment due, ended and taken back ────────────────────────
+
+  it('a plan with a payment due is stopped and taken back, and stays due', async () => {
+    const { org, tier1 } = await createFullOrg('due-stop');
+    const plan = stripeSub(org.id, tier1.id);
+    const due = { ...plan, status: 'past_due' } as Stripe.Subscription;
+    await service.handleSubscriptionCreated(plan);
+    await service.handleSubscriptionUpdated(due);
+    liveAtStripe(due);
+
+    await service.cancelSubscription(subscriberId, org.id);
+    // Stripe's own event keeps it `past_due`, with the end beside it.
+    await service.handleSubscriptionUpdated({
+      ...due,
+      cancel_at_period_end: true,
+    });
+    expect(await rowFor(plan.id)).toMatchObject({
+      status: 'past_due',
+      cancelAtPeriodEnd: true,
+    });
+
+    asMock(stripe.subscriptions.update).mockResolvedValueOnce(due);
+    await service.reactivateSubscription(subscriberId, org.id);
+    expect(await rowFor(plan.id)).toMatchObject({
+      status: 'past_due',
+      cancelAtPeriodEnd: false,
+    });
+  });
+
   // ─── A paused one, ended by its member ───────────────────────────────────
 
   describe('ending a paused subscription', () => {

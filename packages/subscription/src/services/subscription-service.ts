@@ -186,6 +186,7 @@ import {
   RUNNING_FIRST,
   revives,
 } from './membership-statuses';
+import { endPausedMembership } from './paused-membership';
 import {
   addMonthsClamped,
   CLEAR_PENDING_PRICE_METADATA,
@@ -4983,7 +4984,9 @@ export class SubscriptionService extends BaseService {
         sub.stripeSubscriptionId
       );
       if (live.status === 'paused') {
-        await this.endPaused(sub, live, { reason, churnReason });
+        const deps = { db: this.db, stripe: this.stripe, obs: this.obs };
+        await endPausedMembership(deps, sub, live, { reason, churnReason });
+        this.invalidateIfConfigured(userId, orgId, 'cancel');
         return { userId, orgId, subscription: sub };
       }
 
@@ -5029,41 +5032,6 @@ export class SubscriptionService extends BaseService {
     } catch (error) {
       this.handleError(error, 'cancelSubscription');
     }
-  }
-
-  /**
-   * End a paused subscription now. Pausing moved the end of its paid period to
-   * the moment it was paused
-   * (https://docs.stripe.com/billing/subscriptions/pause), so there is nothing
-   * left to keep until then; and `cancelling`, which a cancel at the period's
-   * end writes, would open what the pause has shut. The tombstone, the place in
-   * the space and the email follow from `customer.subscription.deleted`.
-   */
-  private async endPaused(
-    sub: Subscription,
-    live: Stripe.Subscription,
-    why: { reason?: string; churnReason?: string }
-  ): Promise<void> {
-    await cancelNow(this.stripe, sub.stripeSubscriptionId, live, {
-      comment: 'Ended by its member while it was paused',
-      idempotencyKey: `paused_cancel_${sub.stripeSubscriptionId}`,
-    });
-    const at = new Date();
-    await this.db
-      .update(subscriptions)
-      .set({
-        status: SUBSCRIPTION_STATUS.CANCELLED,
-        cancelledAt: at,
-        cancelReason: why.reason ?? null,
-        churnReason: why.churnReason ?? null,
-        updatedAt: at,
-      })
-      .where(and(eq(subscriptions.id, sub.id), isNull(subscriptions.endedAt)));
-    this.obs.info('Paused subscription ended by its member', {
-      subscriptionId: sub.id,
-      organizationId: sub.organizationId,
-    });
-    this.invalidateIfConfigured(sub.userId, sub.organizationId, 'cancel');
   }
 
   /**
@@ -5196,7 +5164,9 @@ export class SubscriptionService extends BaseService {
 
   /**
    * Reactivate a subscription that was set to cancel_at_period_end.
-   * Only works if still within the active period.
+   * Only works if still within the active period. One with a payment due is
+   * `past_due` again by Stripe's next event, and has only the flag; it takes
+   * Stripe's status back, and stays due.
    */
   async reactivateSubscription(
     userId: string,
@@ -5205,7 +5175,10 @@ export class SubscriptionService extends BaseService {
     try {
       const sub = await this.getSubscriptionOrThrow(userId, orgId);
 
-      if (sub.status !== SUBSCRIPTION_STATUS.CANCELLING) {
+      if (
+        sub.status !== SUBSCRIPTION_STATUS.CANCELLING &&
+        !sub.cancelAtPeriodEnd
+      ) {
         throw new SubscriptionCheckoutError(
           'Can only reactivate a subscription that is set to cancel'
         );
@@ -5219,7 +5192,12 @@ export class SubscriptionService extends BaseService {
       await this.db
         .update(subscriptions)
         .set({
-          status: SUBSCRIPTION_STATUS.ACTIVE,
+          status: resolveStatus(
+            reactivated.status,
+            false,
+            SUBSCRIPTION_STATUS.ACTIVE
+          ),
+          cancelAtPeriodEnd: false,
           cancelReason: null,
           updatedAt: new Date(),
         })

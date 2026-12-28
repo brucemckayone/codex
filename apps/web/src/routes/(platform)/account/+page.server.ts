@@ -1,6 +1,7 @@
 /**
  * Account profile page server load
- * Fetches profile data from the identity API with cache-backed SSR
+ * Fetches profile data from the identity API with cache-backed SSR, and the
+ * plans that keep the account from being deleted.
  */
 
 import { COOKIES } from '@codex/constants';
@@ -18,21 +19,24 @@ export const load: PageServerLoad = async ({ locals, platform, cookies }) => {
     redirect(303, '/login?redirect=/account');
   }
 
-  try {
-    const api = createServerApi(platform, cookies);
-    const response = await api.account.getProfile();
-    return { profile: response };
-  } catch {
-    return { profile: null };
-  }
+  const api = createServerApi(platform, cookies);
+  const [profile, held] = await Promise.all([
+    api.account.getProfile().catch(() => null),
+    // Not read: the form stands, and the deletion itself asks again.
+    api.account
+      .getPlans()
+      .catch(() => null),
+  ]);
+  return { profile, plans: held?.plans ?? null };
 };
 
 export const actions: Actions = {
   /**
    * Self-service account deletion. Requires the user to type "DELETE"
    * (validated here AND by identity-api). On success, tears down the web
-   * session exactly like logout and redirects to login. On the owns-org
-   * block (422) it surfaces the message and stays on the page.
+   * session exactly like logout and redirects to login. When it is refused
+   * (422: an organization, content, a plan that still renews) it surfaces the
+   * message and stays on the page.
    */
   deleteAccount: async ({ cookies, request, platform, url, locals }) => {
     if (!locals.user) {

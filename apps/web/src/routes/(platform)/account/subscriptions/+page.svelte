@@ -146,6 +146,7 @@
       case 'cancelling': return m.subscription_status_cancelling();
       case 'past_due': return m.subscription_status_past_due();
       case 'cancelled': return m.subscription_status_cancelled();
+      case 'paused': return m.subscription_status_paused();
       default: return status;
     }
   }
@@ -173,8 +174,9 @@
 
     // Optimistic flip — idempotent guard (Melt controlled-component echo safe).
     // If the state already matches (e.g. server re-render with same status),
-    // early-return to avoid re-triggering effect dependencies.
-    if (existing && existing.status !== 'cancelling') {
+    // early-return to avoid re-triggering effect dependencies. A paused one
+    // ends at once and leaves the list, so it is never shown as ending.
+    if (existing && existing.status !== 'cancelling' && existing.status !== 'paused') {
       existing.status = 'cancelling';
       existing.cancelAtPeriodEnd = true;
     }
@@ -696,11 +698,14 @@
                         {formatPrice(sub.heldAmountCents ?? sub.amountCents)}
                         <span class="billing-interval">/{sub.billingInterval === 'month' ? 'mo' : 'yr'}</span>
                       </span>
-                      <span class="subscription-period">
-                        {m.subscription_current_period_ends({
-                          date: formatDate(sub.currentPeriodEnd),
-                        })}
-                      </span>
+                      <!-- Pausing ended the paid period: there is no date to give. -->
+                      {#if sub.status !== 'paused'}
+                        <span class="subscription-period">
+                          {m.subscription_current_period_ends({
+                            date: formatDate(sub.currentPeriodEnd),
+                          })}
+                        </span>
+                      {/if}
                     </div>
 
                     <div class="subscription-actions">
@@ -717,7 +722,7 @@
                           {m.subscription_change_tier()}
                         </Button>
                       {/if}
-                      {#if sub.status === 'active'}
+                      {#if sub.status === 'active' || sub.status === 'paused'}
                         <Button
                           variant="ghost"
                           size="sm"
@@ -973,6 +978,11 @@
     </Dialog.Header>
 
     <Dialog.Body>
+      {#if cancellingSubscription?.status === 'paused'}
+        <p class="follow-notice" data-testid="cancel-dialog-paused-note">
+          {m.subscription_cancel_paused_note()}
+        </p>
+      {/if}
       {#if cancellingSubscription}
         <p class="follow-notice">
           {m.subscription_cancel_follow_notice({
@@ -1037,7 +1047,9 @@
         onclick={handleCancel}
         loading={cancelLoading}
       >
-        {m.subscription_cancel_confirm()}
+        {cancellingSubscription?.status === 'paused'
+          ? m.subscription_cancel_paused_confirm()
+          : m.subscription_cancel_confirm()}
       </Button>
     </Dialog.Footer>
   </Dialog.Content>

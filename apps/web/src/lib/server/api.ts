@@ -83,6 +83,7 @@ import type {
 // `import type` from @codex/shared-types is sanctioned for apps/web — it pulls
 // no runtime value, so the vite server-only module guard is not tripped.
 import type {
+  AccountPlan,
   AllSettingsResponse,
   BrandingSettingsResponse,
   CheckSlugResponse,
@@ -1094,10 +1095,17 @@ export function createServerApi(
           }
         ),
 
+      /** The plans they hold, a space's and a portal's: what the deletion asks about. */
+      getPlans: () =>
+        request<{ plans: AccountPlan[] }>(
+          'identity',
+          '/api/user/account/plans'
+        ),
+
       /**
        * Soft-delete the authenticated user's own account.
        * Server requires the typed confirmation and blocks (422) if the user
-       * still owns an organization.
+       * still owns an organization, or while a plan of theirs still renews.
        */
       deleteAccount: () =>
         request<null>('identity', '/api/user/account', {
