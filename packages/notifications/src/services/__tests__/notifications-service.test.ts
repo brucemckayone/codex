@@ -89,7 +89,8 @@ describe('NotificationsService', () => {
         subject: 'Hello Revelations',
         html: expect.stringContaining('Welcome to Revelations'),
       }),
-      expect.anything()
+      expect.anything(),
+      'audit-log-1'
     );
   });
 
@@ -178,6 +179,92 @@ describe('NotificationsService', () => {
     expect(mockEmailProvider.send).toHaveBeenCalledTimes(1);
   });
 
+  describe('which service sent it, in the log', () => {
+    const cloudflare = { name: 'cloudflare', send: vi.fn() };
+    const send = () =>
+      new NotificationsService({
+        db: mockDb,
+        environment: 'test',
+        emailProvider: mockEmailProvider,
+        cloudflare: { provider: cloudflare, sendsTo: () => true },
+      }).sendEmail({
+        to: 'user@example.com',
+        templateName: 'test-template',
+        data: {},
+      });
+
+    beforeEach(() => {
+      (
+        mockDb.query.emailTemplates.findMany as ReturnType<typeof vi.fn>
+      ).mockResolvedValue([
+        {
+          id: 'template-1',
+          name: 'test-template',
+          subject: 'Hi',
+          htmlBody: '<p>Hi</p>',
+          textBody: 'Hi',
+          scope: 'global',
+        },
+      ]);
+    });
+
+    it('keeps the service and its number for the email', async () => {
+      cloudflare.send.mockResolvedValue({ success: true, messageId: '<c1@x>' });
+
+      await send();
+
+      expect(mockEmailProvider.send).not.toHaveBeenCalled();
+      expect(mockDbRaw.set).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({
+          status: EMAIL_SEND_STATUS.SUCCESS,
+          service: 'cloudflare',
+          messageId: '<c1@x>',
+        })
+      );
+    });
+
+    it('names the reserve when the reserve sent it', async () => {
+      cloudflare.send.mockResolvedValue({
+        success: false,
+        error: 'E_DAILY_LIMIT_EXCEEDED: no',
+        failure: { kind: 'service', code: 'E_DAILY_LIMIT_EXCEEDED' },
+      });
+      (mockEmailProvider.send as ReturnType<typeof vi.fn>).mockResolvedValue({
+        success: true,
+        messageId: 'r1',
+      });
+
+      await expect(send()).resolves.toMatchObject({ success: true });
+
+      expect(mockDbRaw.set).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({
+          status: EMAIL_SEND_STATUS.SUCCESS,
+          service: 'mock',
+          messageId: 'r1',
+        })
+      );
+    });
+
+    it('says failed, and why, when the address cannot be reached', async () => {
+      cloudflare.send.mockResolvedValue({
+        success: false,
+        error: 'E_RECIPIENT_SUPPRESSED: no',
+        failure: { kind: 'address', code: 'E_RECIPIENT_SUPPRESSED' },
+      });
+
+      await expect(send()).rejects.toThrow('Email provider reported failure');
+
+      expect(mockEmailProvider.send).not.toHaveBeenCalled();
+      expect(mockDbRaw.set).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({
+          status: EMAIL_SEND_STATUS.FAILED,
+          service: 'cloudflare',
+          error: 'Email provider reported failure: E_RECIPIENT_SUPPRESSED: no',
+        })
+      );
+    });
+  });
+
   it('throws error if template not found', async () => {
     (
       mockDb.query.emailTemplates.findMany as ReturnType<typeof vi.fn>
@@ -232,7 +319,8 @@ describe('NotificationsService', () => {
         subject: 'Welcome to CustomPlatform',
         html: expect.stringContaining('Contact custom@support.com'),
       }),
-      expect.anything()
+      expect.anything(),
+      expect.any(String)
     );
   });
 
@@ -537,7 +625,8 @@ describe('NotificationsService', () => {
             'Hi Riley Stone, open https://acme.revelations.studio/studio'
           ),
         }),
-        expect.anything()
+        expect.anything(),
+        expect.any(String)
       );
     });
 

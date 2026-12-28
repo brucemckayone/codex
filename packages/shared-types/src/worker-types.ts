@@ -7,6 +7,26 @@
 
 import type { ObservabilityClient } from '@codex/observability';
 
+/** An address with a name. Without a name it goes as a plain string. */
+type CloudflareEmailAddress = string | { email: string; name: string };
+
+/**
+ * Cloudflare's `send_email` binding, as far as we use it. Our own type, because
+ * the installed `@cloudflare/workers-types` knows only the older call, which
+ * takes a finished mail. A refusal is thrown, with a `code`.
+ *
+ * @see https://developers.cloudflare.com/email-service/api/send-emails/workers-api/
+ */
+export interface CloudflareEmailBinding {
+  send(message: {
+    to: CloudflareEmailAddress;
+    from: CloudflareEmailAddress;
+    subject: string;
+    html: string;
+    text: string;
+  }): Promise<{ messageId: string }>;
+}
+
 /**
  * Standard Cloudflare Workers Bindings
  * Environment variables and resources available to all workers
@@ -276,6 +296,24 @@ export type Bindings = {
    * Resend API key for email delivery (production)
    */
   RESEND_API_KEY?: string;
+
+  /**
+   * Cloudflare's email service. notifications-api in production only.
+   */
+  EMAIL?: CloudflareEmailBinding;
+
+  /**
+   * Which service sends: `cloudflare`, or Resend for anything else. When it is
+   * Cloudflare, Resend is the reserve.
+   */
+  EMAIL_SERVICE?: string;
+
+  /**
+   * Addresses that already go through Cloudflare while Resend sends the rest,
+   * with commas between them. A secret, because they are people's addresses.
+   * NEVER a plain var of this name in wrangler.jsonc: that deletes the secret.
+   */
+  EMAIL_TRY_CLOUDFLARE?: string;
 
   /**
    * MailHog URL for email testing (development)
