@@ -28,6 +28,7 @@
   } from '$lib/page-builder/offer-paths';
   import { createFilmRequester } from '$lib/page-builder/film-request';
   import { offerAsVisitor } from '$lib/page-builder/public-context';
+  import { portalHref } from '$lib/portal-maker/row-words';
   import { requestCourseFilm } from '$lib/remote/journeys.remote';
   import { buildJourneyUrl } from '$lib/utils/subdomain';
   import type { PageData, Snapshot } from './$types';
@@ -42,7 +43,9 @@
   // builder deep-link is safe to offer.
   const draftPreview = $derived(data.draftPreview === true);
   const builderHref = $derived(
-    `/studio/journeys/${data.coursePage.page.id}/page`
+    data.coursePage.fromMaker
+      ? portalHref(course.id, 'page')
+      : `/studio/journeys/${data.coursePage.page.id}/page`
   );
 
   // The page's own SEO bag (the builder's SEO panel writes it) takes precedence
@@ -111,7 +114,9 @@
     course,
     stages: data.coursePage.stages,
     testimonials: data.coursePage.testimonials,
+    needs: data.coursePage.needs,
     offer: pageOffer,
+    offSale: data.coursePage.offSale,
     orgName: data.org?.name ?? '',
     // A disputed owner is offered no Buy or Join (Codex-2hxff.60); under
     // `?preview` the page is a visitor's, so the creator sees their own.
@@ -151,7 +156,8 @@
   const builderFor = $derived(
     draftPreview
       ? (sectionId: string | null) =>
-          sectionId ? `${builderHref}?section=${encodeURIComponent(sectionId)}` : builderHref
+          sectionId && !data.coursePage.fromMaker
+            ? `${builderHref}?section=${encodeURIComponent(sectionId)}` : builderHref
       : null
   );
 
@@ -210,7 +216,8 @@
   // older worker deployment omitting `priceCents` would have published as a price.
   const offerPaths = $derived(
     deriveOfferPathsForPage(
-      data.offer,
+      // Off sale nothing is in stock, whatever offer was kept.
+      data.coursePage.offSale ? null : data.offer,
       course,
       data.coursePage.page.sections ?? []
     )

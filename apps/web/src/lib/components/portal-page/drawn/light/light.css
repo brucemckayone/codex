@@ -1255,6 +1255,12 @@
       width: 100%;
       min-height: 3.5rem;
     }
+    /* In two lines, and so out of the corner the dark comes from. */
+    .yet {
+      max-width: 12em;
+      line-height: 1.35;
+      text-wrap: balance;
+    }
     .also {
       order: -1;
       flex-direction: column-reverse;

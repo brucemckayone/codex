@@ -1,3 +1,4 @@
+export { CloudflareProvider } from './cloudflare-provider';
 export { ConsoleProvider } from './console-provider';
 export { InMemoryEmailProvider } from './in-memory-provider';
 export { MailHogHttpProvider } from './mailhog-provider';

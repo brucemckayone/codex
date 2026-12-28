@@ -6,10 +6,12 @@
   `$lib/components/page-builder/editor`.
 -->
 <script lang="ts">
+  import { goto } from '$app/navigation';
   import { page } from '$app/state';
   import { createBuilderSession } from '$lib/components/page-builder/editor/builder-session.svelte';
   import BuilderShell from '$lib/components/page-builder/editor/BuilderShell.svelte';
   import { editorTabFromParam } from '$lib/components/page-builder/editor/editor-state';
+  import { portalHref } from '$lib/portal-maker/row-words';
   import * as m from '$paraglide/messages';
 
   const { data } = $props();
@@ -21,6 +23,12 @@
   const initialSection = page.url.searchParams.get('section');
   const orgName = $derived(data.org?.name ?? 'Studio');
   const orgDomain = $derived(data.org?.slug ?? 'your-space');
+
+  // By the page's own id: a copy that still shares a portal opens as itself.
+  $effect(() => {
+    if (session.load === 'maker')
+      void goto(portalHref(page.params.id ?? '', 'page'), { replaceState: true });
+  });
 </script>
 
 <svelte:head>

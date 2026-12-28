@@ -30,6 +30,8 @@ The kind of doc decides its home and its lifetime; the topic doesn't.
   letters to a space's members, the sender's name, the logo.
 - [Closing a space](payments/closing-a-space.md): how its plans end, what is
   paid back, what is refused meanwhile.
+- [Which service sends an email](notifications/sending.md): Cloudflare and
+  Resend, what follows a refusal, the try, the switch and the way back.
 
 ## Decisions
 

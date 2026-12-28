@@ -21,6 +21,7 @@ import type {
   CoverEngraving,
   PageBuilderState,
   PageStatus,
+  VisitorPortal,
 } from '@codex/shared-types';
 
 // ── Shared read-model atoms ──────────────────────────────────────────────────
@@ -121,6 +122,8 @@ export interface EditorCurriculum {
    * claimed.
    */
   joinable?: boolean;
+  /** As {@link JourneyPageRecord.inMaker}. */
+  inMaker?: true;
   stages: EditorStageView[];
 }
 
@@ -220,6 +223,11 @@ export interface JourneyPageRecord extends PageBuilderState {
    * never part of the editable {@link PageBuilderState}.
    */
   revision?: string;
+  /**
+   * It was published from the portal maker, and is changed there from then on:
+   * today's builder is refused, so it is never shown for this one.
+   */
+  inMaker?: true;
 }
 
 /** Progress rollup = `practice_completions ⋈ stage_practices`, scoped to the enrollment (§11). */
@@ -245,6 +253,10 @@ export interface JourneyCoursePage {
    * against. Null with no configured base. OPTIONAL-additive.
    */
   mediaBaseUrl?: string | null;
+  /** Its creator took it off sale: nothing on the page sells. */
+  offSale?: true;
+  /** There once it was published from the portal maker (`asPublished`). */
+  maker?: VisitorPortal;
 }
 
 /** Studio home / index row, with `live` reporting rollups. */

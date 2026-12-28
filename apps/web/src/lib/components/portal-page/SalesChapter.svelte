@@ -29,6 +29,7 @@
   import { type FilmSource, filmRenewal, filmSource } from '$lib/page-builder/kit/primitives/film-source';
   import type { PreviewMedia, SalesFilm, SellPreview } from '$lib/page-builder/render/types';
   import { CAP, type Chapter, countWord, lenOf, type SalesStage } from '$lib/portals/sales/chapters';
+  import { OFF_SALE } from '$lib/portals/sales/facts';
   import { getThumbnailSrcset, getThumbnailUrl } from '$lib/utils/image';
   import LongText from './LongText.svelte';
   import More from './More.svelte';
@@ -471,8 +472,12 @@
         {:else}
           <!-- Nothing is open: no way in, and no link to a checkout that would say so (H draws "Free" here; the app has no free portal). -->
           <article class="pp-way" data-way="closed">
-            <p class="pp-over">{COPY.cta.unavailableTitle}</p>
-            <p class="pp-unread">{COPY.cta.unavailableBody}</p>
+            {#if c.offSale}
+              <p class="pp-over">{OFF_SALE}</p>
+            {:else}
+              <p class="pp-over">{COPY.cta.unavailableTitle}</p>
+              <p class="pp-unread">{COPY.cta.unavailableBody}</p>
+            {/if}
           </article>
         {/each}
       </div>

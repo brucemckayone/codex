@@ -682,6 +682,41 @@ export const internalSendEmailSchema = z.object({
 });
 export type InternalSendEmailInput = z.infer<typeof internalSendEmailSchema>;
 
+/**
+ * What Cloudflare's queue says of an email it took and could not deliver, or
+ * whose reader called it spam. Only the parts we read, so a new field of
+ * theirs breaks nothing.
+ *
+ * @see https://developers.cloudflare.com/email-service/reference/event-subscriptions/
+ */
+export const cloudflareEmailEventSchema = z.object({
+  type: z.enum([
+    'cf.email.sending.message.bounced',
+    'cf.email.sending.message.failed',
+    'cf.email.sending.message.rejected',
+    'cf.email.sending.message.complained',
+  ]),
+  payload: z.object({
+    messageId: z.string().min(1),
+    recipient: z.string().min(1),
+    delivery: z
+      .object({
+        smtpStatusCode: z.string().optional(),
+        smtpEnhancedStatusCode: z.string().optional(),
+      })
+      .optional(),
+    bounce: z
+      .object({ type: z.string(), classification: z.string().optional() })
+      .optional(),
+    rejection: z
+      .object({ reason: z.string(), party: z.string().optional() })
+      .optional(),
+    failure: z.object({ reason: z.string() }).optional(),
+  }),
+  metadata: z.object({ eventTimestamp: z.coerce.date() }),
+});
+export type CloudflareEmailEvent = z.infer<typeof cloudflareEmailEventSchema>;
+
 // ============================================
 // Notification Preferences Schemas
 // ============================================

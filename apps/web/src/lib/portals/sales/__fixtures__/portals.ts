@@ -311,6 +311,14 @@ export const PORTALS = {
   unread: { ...base, course: course(), stages: THREE, offer: null },
   /** Read, and there is no way in. */
   closed: { ...base, course: course(), stages: THREE, offer: NO_OFFER },
+  /** It was on sale. An offer kept from then must sell nothing. */
+  offSale: {
+    ...base,
+    course: course(),
+    stages: THREE,
+    offer: EVERY_WAY,
+    offSale: true,
+  },
   /** They have it, and a payment on it is disputed. */
   paused: {
     ...base,

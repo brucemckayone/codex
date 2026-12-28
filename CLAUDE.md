@@ -41,7 +41,7 @@ All ports are defined in `@codex/constants` `SERVICE_PORTS` — use `buildServic
 | 4 | **ecom-api** | 42072 | Stripe checkout, webhooks, purchase history | `POST /checkout/create`, `POST /webhooks/stripe/payment` |
 | 5 | **admin-api** | 42073 | Analytics, content/customer management (org owner/admin); fee configuration (platform_owner) | `GET /api/admin/analytics/revenue`, `POST /api/admin/content/:contentId/publish` |
 | 6 | **identity-api** | 42074 | User profiles, preferences, creator onboarding, org membership (user side) | `GET /api/user/profile`, `PATCH /api/user/profile`, `GET /api/user/public/:username` (the worker's only anonymous route) |
-| 7 | **notifications-api** | 42075 | Email templates, sending (Resend) | `POST /api/templates`, `POST /internal/send` (worker HMAC) |
+| 7 | **notifications-api** | 42075 | Email templates, [sending](docs/notifications/sending.md) | `POST /api/templates`, `POST /internal/send` (worker HMAC) |
 | 8 | **media-api** | 4002 | Transcoding pipeline (RunPod), webhooks, HLS | `POST /internal/media/:id/transcode` (worker HMAC), `POST /api/transcoding/webhook` (RunPod HMAC) |
 | 9 | **dev-cdn** | 4100 | Local development CDN proxy (Miniflare R2) | `GET /:key` |
 

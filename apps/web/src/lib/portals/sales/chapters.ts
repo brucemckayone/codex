@@ -503,6 +503,8 @@ export interface PriceChapter extends Base {
   gets: string[];
   /** Null when the offer could not be read: the chapter says so, and shows no price. */
   ways: Way[] | null;
+  /** It was on sale and is not any more: `ways` is empty, and why is said. */
+  offSale?: true;
   /** A disputed owner's notice (Codex-2hxff.60), in place of every way in. */
   paused: { title: string; body: string } | null;
 }
@@ -533,6 +535,8 @@ export interface SalesInput {
   stages: readonly JourneyStageView[];
   testimonials: readonly JourneyTestimonialView[];
   offer: CourseOffer | null;
+  /** Its creator took it off sale: nothing on the page sells it, whatever the offer says. */
+  offSale?: boolean;
   orgName: string;
   /** The viewer owns the course but a payment on it is disputed: no Buy or Join. */
   hold?: CourseDisputeHold | null;
@@ -826,7 +830,8 @@ export function salesPageOf(input: SalesInput): SalesPage {
   };
 
   const hold = input.hold ?? null;
-  const lead = input.offer && !hold ? leadOf(input.offer) : null;
+  const none = !!hold || !!input.offSale;
+  const lead = input.offer && !none ? leadOf(input.offer) : null;
   const inviteProps = pricingDefinition.coerce(invite?.props ?? {});
   const heading = inviteProps.heading || input.course.title;
   const kinds = path.kinds.map((k) => KINDS_WORD[k]);
@@ -847,7 +852,8 @@ export function salesPageOf(input: SalesInput): SalesPage {
     ],
     // null: the offer could not be read (the checkout stays reachable); []:
     // read, and nothing is open.
-    ways: hold ? [] : input.offer ? waysOf(input.offer, input.orgName) : null,
+    ways: none ? [] : input.offer ? waysOf(input.offer, input.orgName) : null,
+    ...(input.offSale && { offSale: true as const }),
     paused: hold
       ? { title: COPY.cta.pausedTitle, body: pausedLine(hold) }
       : null,

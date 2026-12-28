@@ -5,7 +5,7 @@
     ]
   },
   "DOC-BUDGET": {
-    "CLAUDE.md": 3636,
+    "CLAUDE.md": 3635,
     "apps/web/CLAUDE.md": 4584,
     "apps/web/e2e/CLAUDE.md": 2378,
     "packages/CLAUDE.md": 1018,
@@ -18,7 +18,7 @@
     "packages/database/CLAUDE.md": 1131,
     "packages/identity/CLAUDE.md": 1289,
     "packages/image-processing/CLAUDE.md": 1881,
-    "packages/notifications/CLAUDE.md": 734,
+    "packages/notifications/CLAUDE.md": 724,
     "packages/observability/CLAUDE.md": 898,
     "packages/organization/CLAUDE.md": 1486,
     "packages/payments/CLAUDE.md": 1417,
@@ -32,7 +32,7 @@
     "packages/transcoding/CLAUDE.md": 2421,
     "packages/validation/CLAUDE.md": 1553,
     "packages/worker-utils/CLAUDE.md": 1200,
-    "workers/CLAUDE.md": 1145,
+    "workers/CLAUDE.md": 1144,
     "workers/admin-api/CLAUDE.md": 1793,
     "workers/auth/CLAUDE.md": 704,
     "workers/content-api/CLAUDE.md": 2134,

@@ -1,6 +1,6 @@
 {
-  "id": "c5e42c64-f497-48ec-9d95-1aa8934027d4",
-  "prevId": "a39a2f8a-f1df-44e7-88c7-09493d8ecc8a",
+  "id": "eaf36f3f-787b-4ecf-8697-29d77767661e",
+  "prevId": "86c76de5-1398-46ff-877d-d6e171e19152",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -8363,6 +8363,18 @@
           "primaryKey": false,
           "notNull": false
         },
+        "service": {
+          "name": "service",
+          "type": "varchar(20)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "message_id": {
+          "name": "message_id",
+          "type": "varchar(255)",
+          "primaryKey": false,
+          "notNull": false
+        },
         "metadata": {
           "name": "metadata",
           "type": "text",
@@ -8402,6 +8414,21 @@
             },
             {
               "expression": "created_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "idx_email_audit_logs_message_id": {
+          "name": "idx_email_audit_logs_message_id",
+          "columns": [
+            {
+              "expression": "message_id",
               "isExpression": false,
               "asc": true,
               "nulls": "last"

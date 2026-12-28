@@ -21,7 +21,10 @@ import {
 } from './email';
 import { LINK_HOURS } from './link-hours';
 import { refuseLongName } from './names';
-import { handlePasswordChangedHook } from './password-changed-hook';
+import {
+  CHANGE_PASSWORD_PATH,
+  handlePasswordChangedHook,
+} from './password-changed-hook';
 import { deleteSessionCopies, renewSessionCopy } from './session-copies';
 import type { AuthBindings, AuthEnv } from './types';
 import { USER_ADDITIONAL_FIELDS } from './user-fields';
@@ -84,6 +87,22 @@ export function createAuthInstance(options: AuthConfigOptions) {
   // This ensures DB_METHOD and DATABASE_URL are available when Better-auth initializes
   const db = createDbClient(env);
   const sessionCopies = createKVSecondaryStorage(env.AUTH_SESSION_KV);
+
+  /**
+   * Every device, by the rows, before BetterAuth deletes them: its own list of
+   * a person's sessions can be short of one. The password is changed by now,
+   * so a failure here is logged and must not stop what follows.
+   */
+  async function signOutEveryCopy(userId: string): Promise<void> {
+    try {
+      await deleteSessionCopies(db, sessionCopies, userId);
+    } catch (error) {
+      obs?.error('Session copies were not read after a new password', {
+        userId,
+        error: error instanceof Error ? error.message : String(error),
+      });
+    }
+  }
 
   return betterAuth({
     database: drizzleAdapter(db, {
@@ -235,22 +254,29 @@ export function createAuthInstance(options: AuthConfigOptions) {
         );
       },
       // Whoever knew the old password is signed out with it, on every device.
-      // BetterAuth awaits `onPasswordReset`, then deletes the sessions' rows
-      // and the copies it knows of. The password is changed by now, so a
-      // failure here is logged and must not stop that.
-      onPasswordReset: async ({ user }) => {
-        try {
-          await deleteSessionCopies(db, sessionCopies, user.id);
-        } catch (error) {
-          obs?.error('Session copies were not read after a new password', {
-            userId: user.id,
-            error: error instanceof Error ? error.message : String(error),
-          });
-        }
-      },
+      // BetterAuth awaits this, then deletes the sessions' rows and the
+      // copies it knows of.
+      onPasswordReset: ({ user }) => signOutEveryCopy(user.id),
       revokeSessionsOnPasswordReset: true,
     },
     databaseHooks: {
+      account: {
+        update: {
+          // The same for a password changed on the You page, when the other
+          // devices are to be signed out. BetterAuth calls this once the new
+          // password is saved, and only then deletes the sessions and gives
+          // this device a new one. A new password by link comes through here
+          // too, and has its own call above.
+          after: async (account, ctx) => {
+            if (
+              ctx?.path === CHANGE_PASSWORD_PATH &&
+              ctx.body?.revokeOtherSessions === true
+            ) {
+              await signOutEveryCopy(account.userId);
+            }
+          },
+        },
+      },
       session: {
         update: {
           // A renewal is the only update there is. BetterAuth calls this with
