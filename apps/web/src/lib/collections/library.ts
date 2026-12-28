@@ -14,7 +14,10 @@ import type { UserLibraryResponse } from '@codex/access';
 import { VIDEO_PROGRESS } from '@codex/constants';
 import { createCollection, localStorageCollectionOptions } from '@tanstack/db';
 import { browser } from '$app/environment';
-import { registerUserScopedReset } from '$lib/client/user-scoped-state';
+import {
+  registerUserScopedReset,
+  stateOwner,
+} from '$lib/client/user-scoped-state';
 import { tickedAt } from '$lib/library/history';
 import {
   LIBRARY_STORAGE_KEY,
@@ -71,7 +74,10 @@ export const libraryCollection = browser
     )
   : undefined;
 
-/** Moves when this browser forgets a person: a read begun for them is not kept. */
+/**
+ * Moves when this browser forgets a person: a read begun before that is not
+ * kept (`readForWhoIsHere`).
+ */
 let person = 0;
 
 // Codex-1g5lh.17 — THIS user's owned content. `clearUserScopedState()`
@@ -164,6 +170,30 @@ export function libraryNeedsRead(): boolean {
 }
 
 /**
+ * One whole read, for the person who is here when it lands. Null: there is
+ * nobody to keep it for.
+ *
+ * Signing in moves on with no new document: the page asks for the library as
+ * it mounts, and only then does the root layout see who came and empty this
+ * browser (`reconcileStateOwner`). What was asked for before that is never
+ * kept, as it may be somebody else's. It is asked for anew, once, if somebody
+ * is here now; after a sign-out nobody is.
+ */
+async function readForWhoIsHere(): Promise<LibraryRead | null> {
+  for (let ask = 0; ask < 2; ask++) {
+    // Cleared before the read: playback sent while it is on its way may not
+    // be in its answer, so it marks the store again.
+    sentSinceRead = false;
+    const startedAt = Date.now();
+    const readFor = person;
+    const items = await fetchEntireLibrary();
+    if (readFor === person) return { items, startedAt };
+    if (stateOwner() === null) return null;
+  }
+  return null;
+}
+
+/**
  * Fetch library from server and reconcile with localStorage collection.
  *
  * Called by invalidateCollection('library') when the server-side version
@@ -172,19 +202,15 @@ export function libraryNeedsRead(): boolean {
  * `libraryNeedsRead`.
  *
  * Resolves `true` when the read landed and `false` when it failed (it is
- * logged, never thrown), so a caller can tell a failed read from an empty
- * library.
+ * logged, never thrown) or nobody is here to keep it for, so a caller can
+ * tell a failed read from an empty library.
  */
 export async function loadLibraryFromServer(): Promise<boolean> {
   if (!libraryCollection) return false;
   try {
-    // Cleared before the read: playback sent while it is on its way may not
-    // be in its answer, so it marks the store again.
-    sentSinceRead = false;
-    const startedAt = Date.now();
-    const readFor = person;
-    const freshItems = await fetchEntireLibrary();
-    if (readFor !== person) return false;
+    const read = await readForWhoIsHere();
+    if (!read) return false;
+    const freshItems = read.items;
 
     // Track existing keys to detect removals (access revoked, etc.)
     const existingKeys = new Set<string>();
@@ -227,7 +253,7 @@ export async function loadLibraryFromServer(): Promise<boolean> {
     for (const key of existingKeys) {
       libraryCollection.delete(key);
     }
-    tellProgress?.({ items: freshItems, startedAt });
+    tellProgress?.(read);
     return true;
   } catch (error) {
     sentSinceRead = true;

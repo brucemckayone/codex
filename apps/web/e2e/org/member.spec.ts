@@ -7,7 +7,7 @@ import { pageDataBytes } from '../../src/lib/perf/page-data';
 import { test } from '../fixtures/auth';
 import { aliasSessionCookies } from '../helpers/auth-cookies';
 import { orgUrl } from '../helpers/origin';
-import { loginAsSeedViewer } from '../helpers/seed-auth';
+import { loginAsSeedViewer, SEED_VIEWER } from '../helpers/seed-auth';
 import { workerUrl } from '../helpers/workers';
 
 /**
@@ -1987,6 +1987,53 @@ test.describe
       const page = await context.newPage();
       await page.goto(orgUrl(baseURL ?? '', BONES, '/library'));
       await expect(page).toHaveURL(/\/login\?redirect=%2Flibrary/);
+      await context.close();
+    });
+
+    // Signing in moves on with no new document, so the library is asked for
+    // before the browser is emptied for whoever came: that answer was thrown
+    // away, and the page said it had not loaded. Only a browser has the order.
+    test('signing in on the way there, a browser that kept nothing has it at the first look', async ({
+      browser,
+      baseURL,
+    }) => {
+      const context = await browser.newContext();
+      const page = await context.newPage();
+      await page.goto(orgUrl(baseURL ?? '', BONES, '/library'));
+      await expect(page).toHaveURL(/\/login\?redirect=%2Flibrary/);
+      // Awake: Kit takes scrolling over once it has hydrated. Pressed sooner,
+      // the form posts by itself and a new document hides what is asked here.
+      await expect
+        .poll(() => page.evaluate(() => history.scrollRestoration))
+        .toBe('manual');
+      await page.evaluate(() => {
+        (window as unknown as { __signIn: true }).__signIn = true;
+      });
+      await page.fill('input[name="email"]', SEED_VIEWER.email);
+      await page.fill('input[name="password"]', SEED_VIEWER.password);
+      await page.getByTestId('login-submit-button').click();
+
+      await expect(page).toHaveURL(orgUrl(baseURL ?? '', BONES, '/library'));
+      expect(
+        await page.evaluate(() => '__signIn' in window),
+        'still the document they signed in on'
+      ).toBe(true);
+      await expect(page.locator('[data-library-row]').first()).toBeVisible();
+      await expect(
+        page.getByRole('main').getByRole('button', { name: 'Try again' })
+      ).toHaveCount(0);
+      await expect
+        .poll(
+          () =>
+            page.evaluate(
+              () =>
+                Object.keys(
+                  JSON.parse(localStorage.getItem('codex-library') ?? '{}')
+                ).length
+            ),
+          { message: 'the rows this browser keeps' }
+        )
+        .toBeGreaterThan(0);
       await context.close();
     });
   });
