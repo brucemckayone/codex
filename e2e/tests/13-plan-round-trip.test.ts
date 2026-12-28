@@ -76,19 +76,20 @@ async function deliver(event: string, object: unknown): Promise<void> {
   expect(delivery.status).toBe(200);
 }
 
-/** Make the plan as the studio does, with the video in it. */
+/** Make the plan as the studio does. */
 async function createPlan(): Promise<string> {
-  const tiers = `${WORKER_URLS.organization}/api/organizations/${space.organizationId}/tiers`;
-  const headers = jsonHeaders(space.creatorCookie, WORKER_URLS.organization);
-  const made = await httpClient.post(tiers, {
-    headers,
-    data: {
-      name: ctx.name('Plan'),
-      priceMonthly: 900,
-      priceAnnual: 9000,
-      submissionId: randomUUID(),
-    },
-  });
+  const made = await httpClient.post(
+    `${WORKER_URLS.organization}/api/organizations/${space.organizationId}/tiers`,
+    {
+      headers: jsonHeaders(space.creatorCookie, WORKER_URLS.organization),
+      data: {
+        name: ctx.name('Plan'),
+        priceMonthly: 900,
+        priceAnnual: 9000,
+        submissionId: randomUUID(),
+      },
+    }
+  );
   await expectSuccessResponse(made, 201);
   const { id } = unwrapApiResponse(await made.json());
 
@@ -105,11 +106,6 @@ async function createPlan(): Promise<string> {
     }
   }
 
-  const filled = await httpClient.post(`${tiers}/${id}/items`, {
-    headers,
-    data: { add: { contentIds: [videoId], courseIds: [] } },
-  });
-  await expectSuccessResponse(filled);
   return id;
 }
 
@@ -117,11 +113,13 @@ describe('A plan, by the events Stripe sends for it (real Stripe test mode)', ()
   beforeAll(async () => {
     stripe = testModeStripe();
     space = await createSellingSpace(ctx, stripe, cleanUp, 'plan');
+    // The plan first: a members' piece in no plan can't be published.
+    tierId = await createPlan();
     videoId = await space.publishVideo('plan', {
       isFree: false,
       isTierGated: true,
+      includedInTierIds: [tierId],
     });
-    tierId = await createPlan();
   }, 120_000);
 
   afterAll(async () => {
