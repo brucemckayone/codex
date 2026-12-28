@@ -724,6 +724,19 @@ describe('SubscriptionService.cancelForFullRefund (Codex-2hxff.10)', () => {
         expect.objectContaining({ prorate: false }),
         { idempotencyKey: expect.stringMatching(/_refund_gone$/) }
       );
+      // Ours cancelled it in between: a second time is refused, and all is well.
+      const refused = new Error('No such subscription');
+      vi.mocked(stripe.subscriptions.cancel)
+        .mockRejectedValueOnce(refused)
+        .mockRejectedValueOnce(refused);
+      vi.mocked(stripe.subscriptions.retrieve)
+        .mockResolvedValueOnce({ status: 'active' } as never)
+        .mockResolvedValueOnce({ status: 'canceled' } as never);
+      expect(await service.cancelForFullRefund(fullRefund())).toEqual(ended);
+      // Refused while it lives: somebody has to hear of it.
+      await expect(service.cancelForFullRefund(fullRefund())).rejects.toThrow(
+        refused.message
+      );
     } finally {
       await db
         .update(courses)

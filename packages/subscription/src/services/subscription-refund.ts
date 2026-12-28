@@ -199,20 +199,29 @@ export async function cancelForFullRefund(
     // None of its payments bought anything, so none is to follow. The refund
     // may be support's, made because ours was refused (`endRevived`), which
     // cancels only after it. Its deletion's own event ends our row.
-    const alive =
-      await deps.stripe.subscriptions.retrieve(stripeSubscriptionId);
-    if (!isOverAtStripe(alive))
-      await deps.stripe.subscriptions.cancel(
-        stripeSubscriptionId,
-        {
-          prorate: false,
-          cancellation_details: { comment: 'Refunded: its portal is gone' },
-        },
-        { idempotencyKey: `${charge.chargeId}_refund_gone` }
+    const isOver = async () =>
+      isOverAtStripe(
+        await deps.stripe.subscriptions.retrieve(stripeSubscriptionId)
       );
+    const wasOver = await isOver();
+    if (!wasOver) {
+      try {
+        await deps.stripe.subscriptions.cancel(
+          stripeSubscriptionId,
+          {
+            prorate: false,
+            cancellation_details: { comment: 'Refunded: its portal is gone' },
+          },
+          { idempotencyKey: `${charge.chargeId}_refund_gone` }
+        );
+      } catch (error) {
+        // Ours cancels right after its refund, so it may have been first.
+        if (!(await isOver())) throw error;
+      }
+    }
     deps.obs.info(
       'Full refund of a plan whose portal was gone before it was recorded',
-      { ...context, cancelled: !isOverAtStripe(alive) }
+      { ...context, cancelled: !wasOver }
     );
     return { superseded };
   }
