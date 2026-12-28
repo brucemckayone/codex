@@ -385,8 +385,8 @@ async function owedFor(sale: Sale): Promise<Record<string, string>> {
 }
 
 /** A payment its bank disputes: the buyer is shut out until it is decided. */
-async function disputed(label: string) {
-  const sale = await buy(label, piece, DISPUTED_CARD);
+async function disputed(label: string, item: Item) {
+  const sale = await buy(label, item, DISPUTED_CARD);
   const dispute = await disputeOn(stripe, sale.chargeId);
   await deliverDispute('charge.dispute.created', dispute);
 
@@ -394,6 +394,7 @@ async function disputed(label: string) {
   const purchase = await purchaseOf(sale.purchaseId);
   expect(purchase.status).toBe('completed');
   expect(purchase.disputedAt).not.toBeNull();
+  expect((await entitlementOf(sale)).revokedAt).not.toBeNull();
   // Held where it is, neither paid out nor cancelled.
   expect(await owedFor(sale)).toEqual({
     organization_fee: 'pending',
@@ -542,7 +543,7 @@ describe('One-off purchase and refund round trips (real Stripe test mode)', () =
   }, 180_000);
 
   test('a dispute shuts the buyer out; lost, it stays so and nobody is paid', async () => {
-    const { sale, disputeId } = await disputed('lost');
+    const { sale, disputeId } = await disputed('lost', piece);
 
     const lost = await decideDispute(stripe, disputeId, 'lost', cleanUp);
     await deliverDispute('charge.dispute.closed', lost);
@@ -558,13 +559,17 @@ describe('One-off purchase and refund round trips (real Stripe test mode)', () =
     });
   }, 240_000);
 
-  test('a dispute that is won lets the buyer back in, and the pay goes on waiting', async () => {
-    const { sale, disputeId } = await disputed('won');
+  // On the portal: its practice opens by the entitlement alone, which the win
+  // has to give back. A piece also opens, and is in the library, by its
+  // purchase, so it would open again without.
+  test('a dispute that is won lets the buyer back into the portal, and the pay goes on waiting', async () => {
+    const { sale, disputeId } = await disputed('won', portal);
 
     const won = await decideDispute(stripe, disputeId, 'won', cleanUp);
     await deliverDispute('charge.dispute.closed', won);
 
     expect(await opens(sale)).toBe(200);
+    expect((await entitlementOf(sale)).revokedAt).toBeNull();
     const purchase = await purchaseOf(sale.purchaseId);
     expect(purchase.status).toBe('completed');
     expect(purchase.disputedAt).toBeNull();

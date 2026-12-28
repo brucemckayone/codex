@@ -113,8 +113,8 @@ id is null and the payouts ledger is skipped, so they write no payout rows.
 - A portal bought once opens the practice in it, and shuts after its refund
 - A disputed payment (`pm_card_createDispute`), decided in Stripe by its test
   evidence: the buyer is shut out when it opens and stays out when it is lost;
-  a won one lets them back in, and the pay goes on waiting. What a lost dispute
-  takes from the shared test balance is paid back into it
+  a won one, on the portal, lets them back in, and the pay goes on waiting. What
+  a lost dispute takes from the shared test balance is paid back into it
 - The expected amounts come from `docs/payments/` (fees-and-splits.md,
   purchases.md "Refunds"), never from the code
 - Every Stripe object is tagged `codex_env: test`, so production, which shares
