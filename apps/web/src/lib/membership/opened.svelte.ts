@@ -288,8 +288,8 @@ export function openMembership({
     get member() {
       return member;
     },
-    /** A write answered with the membership's new row. */
-    take(next: CurrentSubscription) {
+    /** A write answered with the membership's new row; null once it has ended. */
+    take(next: CurrentSubscription | null) {
       current = next;
     },
     paid,

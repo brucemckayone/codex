@@ -179,6 +179,7 @@ import {
   alertCreditNotReturned,
   alertIfCreditPaid,
 } from './credit-paid-invoice';
+import { endedOn, endMembershipNow, membershipName } from './ended-by-member';
 import {
   isLiveStatus,
   LIVE_STATUSES,
@@ -186,7 +187,6 @@ import {
   RUNNING_FIRST,
   revives,
 } from './membership-statuses';
-import { endPausedMembership } from './paused-membership';
 import {
   addMonthsClamped,
   CLEAR_PENDING_PRICE_METADATA,
@@ -3592,17 +3592,10 @@ export class SubscriptionService extends BaseService {
 
     if (!user?.email) return null;
 
-    // Look up tier name
-    let planName = 'Subscription';
-    const tierId = stripeSubscription.metadata?.codex_tier_id;
-    if (tierId) {
-      const [tier] = await this.db
-        .select({ name: subscriptionTiers.name })
-        .from(subscriptionTiers)
-        .where(eq(subscriptionTiers.id, tierId))
-        .limit(1);
-      if (tier) planName = tier.name;
-    }
+    const planName = await membershipName(
+      this.db,
+      stripeSubscription.metadata?.codex_tier_id
+    );
 
     return {
       to: user.email,
@@ -3612,11 +3605,7 @@ export class SubscriptionService extends BaseService {
       data: {
         userName: user.name || 'there',
         planName,
-        accessEndDate: stripeSubscription.cancel_at
-          ? new Date(stripeSubscription.cancel_at * 1000).toLocaleDateString(
-              'en-GB'
-            )
-          : 'Immediately',
+        accessEndDate: endedOn(stripeSubscription),
         // Nothing is left to look after: the plans, which ask for no sign-in.
         resubscribeUrl: plansUrl,
       },
@@ -4959,7 +4948,8 @@ export class SubscriptionService extends BaseService {
 
   /**
    * Cancel subscription at period end.
-   * Access retained until currentPeriodEnd.
+   * Access retained until currentPeriodEnd. One that is paused, or has a
+   * payment due, has no paid period to keep: it ends at once (`endNow`).
    *
    * Two reason fields are recorded side-by-side:
    * - `reason` is the legacy free-text field (max 500 chars, optional).
@@ -4983,9 +4973,9 @@ export class SubscriptionService extends BaseService {
       const live = await this.stripe.subscriptions.retrieve(
         sub.stripeSubscriptionId
       );
-      if (live.status === 'paused') {
-        const deps = { db: this.db, stripe: this.stripe, obs: this.obs };
-        await endPausedMembership(deps, sub, live, { reason, churnReason });
+      const { db, stripe, environment, obs } = this;
+      const deps = { db, stripe, environment, obs };
+      if (await endMembershipNow(deps, sub, live, { reason, churnReason })) {
         this.invalidateIfConfigured(userId, orgId, 'cancel');
         return { userId, orgId, subscription: sub };
       }

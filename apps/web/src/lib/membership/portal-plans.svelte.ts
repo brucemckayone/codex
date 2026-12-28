@@ -18,7 +18,12 @@ import {
 import type { UserCourseSubscription } from '$lib/types';
 import { formatPrice, formatSentenceDate } from '$lib/utils/format';
 import * as m from '$paraglide/messages';
-import { actsOf, coursePlanChangeInput, stayYearly } from './course-plans';
+import {
+  actsOf,
+  coursePlanChangeInput,
+  endsAtOnce,
+  stayYearly,
+} from './course-plans';
 import type { Interval, SayPrice } from './plan';
 import { type MoveRefusal, PlanChange } from './plan-change.svelte';
 import { type NotDone, sayUnconfirmed, wasAnswered } from './unconfirmed';
@@ -66,8 +71,12 @@ export function createPortalPlans(deps: PortalPlansDeps) {
   let open = $state<{ id: string; what: 'change' | 'cancel' } | null>(null);
   let busy = $state<string | null>(null);
 
+  /** One that has ended is on the page no more. */
   function replace(next: UserCourseSubscription) {
-    shown = shown.map((plan) => (plan.id === next.id ? next : plan));
+    shown =
+      next.status === 'cancelled'
+        ? shown.filter(({ id }) => id !== next.id)
+        : shown.map((plan) => (plan.id === next.id ? next : plan));
   }
 
   const change = new PlanChange<
@@ -171,9 +180,16 @@ export function createPortalPlans(deps: PortalPlansDeps) {
     busy = null;
     replace(answer.data);
     open = null;
+    if (answer.data.status === 'cancelled') {
+      toast.add({
+        title: m.membership_pp_ended({ name: plan.course.title }),
+        variant: 'neutral',
+      });
+      return;
+    }
     const said = {
       name: plan.course.title,
-      date: formatSentenceDate(plan.currentPeriodEnd),
+      date: formatSentenceDate(answer.data.currentPeriodEnd),
     };
     if (plan.disputedAt !== null) {
       // Closed already, and it cannot be taken back until that is settled.
@@ -184,7 +200,10 @@ export function createPortalPlans(deps: PortalPlansDeps) {
       return;
     }
     toast.add({
-      title: m.membership_pp_cancelled(said),
+      // It was to end at once, and was paid for in that very moment.
+      title: endsAtOnce(plan)
+        ? m.membership_pp_cancelled_paid(said)
+        : m.membership_pp_cancelled(said),
       variant: 'neutral',
       action: { label: m.you_undo(), onPress: () => void keep(answer.data) },
     });

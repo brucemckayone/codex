@@ -156,6 +156,53 @@ describe('PortalPlans', () => {
     expect(card?.querySelectorAll('button')).toHaveLength(0);
   });
 
+  test.each([
+    'past_due',
+    'paused',
+  ])('%s: Cancel ends it now, and it leaves the page', async (status) => {
+    const ending = plan({ status } as Partial<UserCourseSubscription>);
+    remote.cancelCourseSubscription.mockResolvedValue({
+      success: true,
+      data: { ...ending, status: 'cancelled' },
+    });
+    show([ending]);
+
+    await press(/^Cancel$/);
+    expect(document.body.textContent).toContain('It ends right away.');
+    expect(document.body.textContent).not.toContain('It stays open until');
+    await press(/^End it now$/);
+    expect(document.body.querySelector('.mem-pp')).toBeNull();
+    // The last one: its heading goes too.
+    expect(document.body.querySelector('h2')).toBeNull();
+    expect(toasts.add.mock.calls).toEqual([
+      [
+        {
+          title: 'The Jade Path has ended. You are not charged again.',
+          variant: 'neutral',
+        },
+      ],
+    ]);
+  });
+
+  test('paid in the moment it was to end: it stays open, and why is said', async () => {
+    const due = plan({ status: 'past_due' });
+    remote.cancelCourseSubscription.mockResolvedValue({
+      success: true,
+      data: plan({
+        status: 'cancelling',
+        cancelAtPeriodEnd: true,
+        canReactivate: true,
+      }),
+    });
+    show([due]);
+    await press(/^Cancel$/);
+    await press(/^End it now$/);
+    expect(toasts.add.mock.calls[0]?.[0]?.title).toBe(
+      'Your payment had just gone through, so The Jade Path stays open until 30 December. You are not charged again.'
+    );
+    expect(button(/^Keep /)).not.toBeNull();
+  });
+
   test('no longer offered: says why it ends, with nothing to press', () => {
     show([
       plan({

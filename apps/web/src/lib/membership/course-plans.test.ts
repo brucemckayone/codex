@@ -11,6 +11,7 @@ import {
   billingOptions,
   coursePlanChangeInput,
   membershipChangeInput,
+  planCancelGo,
   planCancelTicks,
   planView,
   retryOf,
@@ -104,7 +105,7 @@ describe('actsOf: what a plan offers', () => {
     ).toEqual({ kind: 'ending' });
   });
 
-  it('a payment due: Change card, and nothing else', () => {
+  it('a payment due: Change card, with Cancel beside it', () => {
     expect(actsOf(plan({ status: 'past_due' }), false)).toEqual({
       kind: 'card',
     });
@@ -185,6 +186,26 @@ describe('planView: the words on each plan', () => {
       'It ends on 30 December. You are not charged again.',
       'After that its stages close. Where you got to is kept, if you come back.',
     ]);
+    expect(planCancelGo(plan())).toBe('Cancel on 30 December');
+  });
+
+  it('a payment due, or paused: cancelling ends it now, and names no day', () => {
+    for (const over of [{}, DISPUTED]) {
+      expect(
+        planCancelTicks(plan({ ...over, status: 'past_due' }), true)
+      ).toEqual([
+        'It ends right away. The payment that is due is dropped, and you are not charged again.',
+        'Its stages close right away too. Where you got to is kept, if you come back.',
+        'Your membership is not changed.',
+      ]);
+    }
+    expect(planCancelTicks(plan({ status: 'paused' }), false)).toEqual([
+      'It ends right away. You are not charged again.',
+      'Your place in everything you started is kept, if you come back.',
+    ]);
+    for (const status of ['past_due', 'paused'] as const) {
+      expect(planCancelGo(plan({ status }))).toBe('End it now');
+    }
   });
 
   it('ends, is due (with and without the next try), or waits for monthly', () => {

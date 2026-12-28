@@ -288,11 +288,12 @@ export function changeRowLine(plan: MemberPlan): string {
 
 /**
  * The Cancel row's line, or null when it is not offered: a membership already
- * ending says so on its plan (Keep, once), and one with a payment due puts
- * the card right first.
+ * ending says so on its plan (Keep, once). One with a payment due ends at
+ * once: the period it is in was never paid for (the server's `endNow`).
  */
 export function cancelRowLine(plan: MemberPlan): string | null {
-  if (plan.standing !== 'renews') return null;
+  if (plan.standing === 'ends') return null;
+  if (plan.standing === 'due') return m.membership_cancel_row_line_due();
   const date = dateOf(plan.periodEnd);
   return plan.disputed
     ? m.membership_cancel_ends({ date })
@@ -372,15 +373,28 @@ export function cancelTicks(
 ): string[] {
   const date = dateOf(plan.periodEnd);
   return [
-    plan.disputed
-      ? m.membership_cancel_tick_ends({ date })
-      : m.membership_cancel_tick_open({ date }),
-    m.membership_cancel_tick_close(),
+    ...(plan.standing === 'due'
+      ? [m.membership_cancel_tick_due(), m.membership_cancel_tick_close_now()]
+      : [
+          plan.disputed
+            ? m.membership_cancel_tick_ends({ date })
+            : m.membership_cancel_tick_open({ date }),
+          m.membership_cancel_tick_close(),
+        ]),
     ...(boughtTitles.length > 0
       ? [m.membership_cancel_tick_bought({ titles: andList(boughtTitles) })]
       : []),
     m.membership_cancel_tick_place(),
   ];
+}
+
+/** The button that cancels: with the day it ends, or that it ends now. */
+export function cancelGo(
+  plan: Pick<MemberPlan, 'standing' | 'periodEnd'>
+): string {
+  if (plan.standing === 'due') return m.membership_cancel_now();
+  const date = dateOf(plan.periodEnd);
+  return date ? m.membership_cancel_on({ date }) : m.drawn_mb_stop_go();
 }
 
 /** The preview a move is confirmed against (the membership's or a course plan's). */

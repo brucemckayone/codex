@@ -480,7 +480,8 @@ subscriptions.post(
 
 /**
  * POST /subscriptions/cancel
- * Cancel subscription at period end.
+ * Cancel subscription at period end; at once when it is paused or a payment is
+ * due (`endNow`). Then nothing is left to answer with, and it is `null`.
  */
 subscriptions.post(
   '/cancel',

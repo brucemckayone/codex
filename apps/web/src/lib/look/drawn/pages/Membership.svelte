@@ -19,7 +19,7 @@
 <script lang="ts">
   import { claimBarTools } from '$lib/components/layout/ActionBar/bar-tools.svelte';
   import { openMembership } from '$lib/membership/opened.svelte';
-  import { optionsOf } from '$lib/membership/plan';
+  import { cancelRowLine, optionsOf } from '$lib/membership/plan';
   import type { PlaceSets } from '$lib/org-copy/place-sets';
   import type { MembershipPageData } from '$lib/server/membership-page';
   import type { TopicPortal } from '$lib/topics/page';
@@ -45,6 +45,7 @@
   const { data, org, sets }: Props = $props();
   const uid = $props.id();
   const ids = {
+    top: `${uid}-top`,
     opens: `${uid}-opens`,
     pay: `${uid}-pay`,
     card: `${uid}-card`,
@@ -73,7 +74,7 @@
           { target: ids.opens, label: m.drawn_mb_way_opens() },
           ...(nothingToChange(opened.member, optionsOf(opened.member, opened.tiers)) ? [] : [{ target: ids.pay, label: m.drawn_mb_way_pay() }]),
           { target: ids.receipts, label: m.drawn_mb_way_receipts() },
-          ...(opened.member.standing === 'renews' ? [{ target: ids.stop, label: m.drawn_mb_way_stop() }] : []),
+          ...(cancelRowLine(opened.member) ? [{ target: ids.stop, label: m.drawn_mb_way_stop() }] : []),
         ]
       : []
   );
@@ -106,7 +107,7 @@
   <Receipts {opened} id={ids.receipts} orgName={org.name} />
 {/snippet}
 
-<div class="dr-page dr-wrap mb">
+<div class="dr-page dr-wrap mb" id={ids.top} tabindex="-1">
   <!-- An each of one, never an {#if}: in async mode its child would read the next plan first. -->
   {#each opened.member ? [opened.member] : [] as plan (plan.tierId)}
     <Member {plan} {opened} {sets} {org} choose={data.choose} {ids} portals={plans} {lines} />

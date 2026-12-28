@@ -295,7 +295,7 @@ function purchaseNote(
   charge: Stripe.Charge,
   purchase: RefundedPurchase | undefined
 ): { contentTitle: string; accessNote: string } {
-  // The purchase's own title: a charge carries none of ours.
+  // The purchase's own title; of our charges only `endNow`'s carries one.
   const contentTitle =
     purchase?.itemTitle || charge.metadata?.contentTitle || 'Content';
   return {

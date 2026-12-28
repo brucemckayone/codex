@@ -303,12 +303,28 @@ stays silent (`alertCreditNotReturned`, `credit-paid-invoice.ts`).
 
 | Route | Effect |
 |---|---|
-| `POST /subscriptions/cancel` | Cancels at the end of the paid period (`cancel_at_period_end`); status `cancelling`; access continues until then. No streaming block is written — the period is paid for. A `paused` one ends at once, for a course plan too: Stripe ended its paid period when it was paused, and `cancelling` would open what the pause has shut. |
+| `POST /subscriptions/cancel` | Cancels at the end of the paid period (`cancel_at_period_end`); status `cancelling`; access continues until then. No streaming block is written — the period is paid for. One that is `paused`, or has a payment due, ends at once: see below. |
 | `POST /subscriptions/reactivate` | Undoes a pending cancellation before the period ends |
 | `POST /subscriptions/resume` | Resumes a paused subscription without moving the billing date |
 
-There is no other immediate cancellation, except that a full refund ends a
-subscription (see [refunds](#refunds)).
+**Two plans have no paid period to keep, and end at once** when their member
+cancels them, a course plan too (`endNow`, `ended-by-member.ts`). The route then
+answers `null`, the course one the plan as `cancelled`.
+
+- **Paused.** Stripe ended its paid period when it was paused, and `cancelling`
+  would open what the pause has shut.
+- **A payment is due** at Stripe (`past_due`; owner decision 2026-12-28, "End
+  failed-payment plans at once"). It is ended first, and its open bill voided
+  after: with the bill gone first it would be running again. A payment that
+  went through **before** that is kept, and the plan ends with the month it
+  paid for. One that goes through **in between** is refunded in full, and the
+  refund email names the plan. A bill that can't be voided is logged for
+  support with an `errorId`.
+
+A payment that fails ends nothing by itself: see [failed payments](#failed-payments).
+A course taken off sale leaves a plan with a payment due to its period's end;
+its member did not ask to stop. There is no other immediate cancellation, except
+that a full refund ends a subscription (see [refunds](#refunds)).
 
 `GET /subscriptions/current` and `/subscriptions/mine` list a paused membership
 too, so its member can end or resume it; beside a running one in the same
@@ -339,7 +355,7 @@ Account › Subscriptions lists course subscriptions beside memberships
 | Route | Effect |
 |---|---|
 | `GET /subscriptions/courses/mine` | The caller's live course subscriptions (`active`, `past_due`, `cancelling`, `paused`; not ended, not a duplicate), newest first, paginated |
-| `POST /subscriptions/courses/:courseSubscriptionId/cancel` | Cancels at the end of the paid period, as for a membership |
+| `POST /subscriptions/courses/:courseSubscriptionId/cancel` | Cancels at the end of the paid period, or at once, as for a membership |
 | `POST /subscriptions/courses/:courseSubscriptionId/reactivate` | Undoes it before the period ends |
 
 - Each is scoped to the caller: another user's id, or one the list does not

@@ -120,6 +120,7 @@ import {
   SubscriptionCheckoutError,
 } from '../errors';
 import { cancelCourseSubscriptionAtPeriodEnd } from './course-billing-wait';
+import { cancelCoursePlan } from './course-plan-cancel';
 import { courseEmailContext, endedForGood } from './course-plan-emails';
 import {
   builderSetsPrices,
@@ -156,6 +157,7 @@ import {
   alertCreditNotReturned,
   alertIfCreditPaid,
 } from './credit-paid-invoice';
+import { endedOn } from './ended-by-member';
 import {
   platformWriteMetadata,
   recordPlanPriceChange,
@@ -1219,10 +1221,10 @@ export class CourseSubscriptionService extends BaseService {
 
   /**
    * Cancel at the end of the paid period, as for a membership: the buyer
-   * keeps the course until then and is not charged again. The row moves at
-   * once (`active` becomes `cancelling`; a past-due or paused one keeps its
-   * status, as `resolveStatus` maps it), and the webhook mirrors Stripe's
-   * answer. Already set to cancel: unchanged.
+   * keeps the course until then and is not charged again. Already set to
+   * cancel: unchanged. One that is paused, or has a payment due, has no paid
+   * period to keep: it ends at once, and comes back `cancelled`
+   * (`cancelCoursePlan`).
    */
   async cancelForUser(
     userId: string,
@@ -1230,34 +1232,16 @@ export class CourseSubscriptionService extends BaseService {
   ): Promise<UserCourseSubscription> {
     try {
       const row = await this.ownedListedRow(userId, courseSubscriptionId);
-      if (!row.cancelAtPeriodEnd) {
-        await cancelCourseSubscriptionAtPeriodEnd(
-          this.stripe,
-          row.stripeSubscriptionId,
-          courseToggleKey('course-cancel', row)
-        );
-        await this.db
-          .update(courseSubscriptions)
-          .set({
-            cancelAtPeriodEnd: true,
-            ...NO_WAITING_BILLING, // the helper called off a waiting move
-            ...(row.status === SUBSCRIPTION_STATUS.ACTIVE && {
-              status: SUBSCRIPTION_STATUS.CANCELLING,
-            }),
-            updatedAt: new Date(),
-          })
-          .where(
-            and(
-              eq(courseSubscriptions.id, row.id),
-              isNull(courseSubscriptions.endedAt)
-            )
-          );
-        this.obs.info('course_subscription.cancelled_by_user', {
-          courseSubscriptionId: row.id,
-          courseId: row.courseId,
-          userId,
-        });
-      }
+      const { stripe, environment, obs } = this;
+      await cancelCoursePlan(
+        {
+          stripe,
+          environment,
+          obs,
+          withLock: (write) => this.withCourseLock(row, write),
+        },
+        row
+      );
       return await this.getForUser(userId, courseSubscriptionId);
     } catch (error) {
       this.handleError(error, 'cancelForUser');
@@ -1360,7 +1344,9 @@ export class CourseSubscriptionService extends BaseService {
     const [row] = await this.db
       .select({
         id: courseSubscriptions.id,
+        userId: courseSubscriptions.userId,
         courseId: courseSubscriptions.courseId,
+        courseTitle: courses.title,
         stripeSubscriptionId: courseSubscriptions.stripeSubscriptionId,
         status: courseSubscriptions.status,
         cancelAtPeriodEnd: courseSubscriptions.cancelAtPeriodEnd,
@@ -2748,9 +2734,7 @@ export class CourseSubscriptionService extends BaseService {
       data: {
         userName: context.userName,
         planName: context.courseTitle,
-        accessEndDate: stripeSub.cancel_at
-          ? new Date(stripeSub.cancel_at * 1000).toLocaleDateString('en-GB')
-          : 'Immediately',
+        accessEndDate: endedOn(stripeSub),
         resubscribeUrl: coursePageUrl(
           this.environment,
           context,

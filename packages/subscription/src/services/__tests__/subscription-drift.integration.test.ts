@@ -1638,6 +1638,77 @@ describe('Subscription drift — tier subscriptions (Codex-2hxff.15)', () => {
     });
   });
 
+  // ─── One with a payment due, ended by its member ─────────────────────────
+
+  describe('cancelling while a payment is due', () => {
+    async function duePlan(slug: string) {
+      const { org, tier1 } = await createFullOrg(slug);
+      const sub = stripeSub(org.id, tier1.id);
+      liveAtStripe(sub);
+      await service.handleSubscriptionCreated(sub);
+      await db
+        .update(subscriptions)
+        .set({ status: 'past_due' })
+        .where(eq(subscriptions.stripeSubscriptionId, sub.id));
+      return { org, sub };
+    }
+
+    it('it ends now, its bill is dropped, and the letter gives the day', async () => {
+      const { org, sub } = await duePlan('due-end');
+      liveAtStripe({ ...sub, status: 'past_due' });
+      asMock(stripe.invoices.list).mockImplementation(
+        async ({ status }: Stripe.InvoiceListParams) => ({
+          data: status === 'open' ? [{ id: 'in_due' }] : [],
+        })
+      );
+      const voided = vi.fn(async () => ({}));
+      Object.assign(stripe.invoices, { voidInvoice: voided });
+
+      await service.cancelSubscription(
+        subscriberId,
+        org.id,
+        undefined,
+        'too_expensive'
+      );
+
+      expect(stripe.subscriptions.update).not.toHaveBeenCalled();
+      expect(voided).toHaveBeenCalledExactlyOnceWith(
+        'in_due',
+        {},
+        { idempotencyKey: 'due_void_in_due' }
+      );
+      expect(await rowFor(sub.id)).toMatchObject({
+        status: 'cancelled',
+        churnReason: 'too_expensive',
+      });
+      // Nothing is left for the page to show as theirs.
+      expect(await service.getSubscription(subscriberId, org.id)).toBeNull();
+
+      const ended = {
+        ...(await stripe.subscriptions.retrieve(sub.id)),
+        ended_at: Date.parse('2026-12-28T12:00:00Z') / 1000,
+      } as Stripe.Subscription;
+      expect(await service.handleSubscriptionDeleted(ended)).toMatchObject({
+        userId: subscriberId,
+        orgId: org.id,
+        email: {
+          templateName: 'subscription-cancelled',
+          data: { accessEndDate: '28/12/2026' },
+        },
+      });
+      expect((await membershipOf(subscriberId, org.id))?.status).toBe(
+        'inactive'
+      );
+    });
+
+    it('paid at Stripe by then: it runs to the end of the month they paid for', async () => {
+      const { org, sub } = await duePlan('due-paid');
+      await service.cancelSubscription(subscriberId, org.id);
+      expect(stripe.subscriptions.cancel).not.toHaveBeenCalled();
+      expect((await rowFor(sub.id))?.status).toBe('cancelling');
+    });
+  });
+
   // ─── A plan whose account was deleted ────────────────────────────────────
 
   /**

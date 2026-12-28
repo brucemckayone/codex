@@ -26,6 +26,7 @@
   } from '$lib/remote/subscription.remote';
   import { openBillingPortal } from '$lib/remote/account.remote';
   import { invalidateCollection } from '$lib/collections';
+  import { endsAtOnce } from '$lib/membership/course-plans';
   import type {
     PendingTierChange,
     UserCourseSubscription,
@@ -174,9 +175,10 @@
 
     // Optimistic flip — idempotent guard (Melt controlled-component echo safe).
     // If the state already matches (e.g. server re-render with same status),
-    // early-return to avoid re-triggering effect dependencies. A paused one
-    // ends at once and leaves the list, so it is never shown as ending.
-    if (existing && existing.status !== 'cancelling' && existing.status !== 'paused') {
+    // early-return to avoid re-triggering effect dependencies. A paused one,
+    // or one with a payment due, ends at once and leaves the list, so it is
+    // never shown as ending.
+    if (existing && existing.status === 'active') {
       existing.status = 'cancelling';
       existing.cancelAtPeriodEnd = true;
     }
@@ -722,7 +724,7 @@
                           {m.subscription_change_tier()}
                         </Button>
                       {/if}
-                      {#if sub.status === 'active' || sub.status === 'paused'}
+                      {#if sub.status === 'active' || endsAtOnce(sub)}
                         <Button
                           variant="ghost"
                           size="sm"
@@ -982,6 +984,10 @@
         <p class="follow-notice" data-testid="cancel-dialog-paused-note">
           {m.subscription_cancel_paused_note()}
         </p>
+      {:else if cancellingSubscription?.status === 'past_due'}
+        <p class="follow-notice" data-testid="cancel-dialog-due-note">
+          {m.subscription_cancel_due_note()}
+        </p>
       {/if}
       {#if cancellingSubscription}
         <p class="follow-notice">
@@ -1047,7 +1053,7 @@
         onclick={handleCancel}
         loading={cancelLoading}
       >
-        {cancellingSubscription?.status === 'paused'
+        {cancellingSubscription && endsAtOnce(cancellingSubscription)
           ? m.subscription_cancel_paused_confirm()
           : m.subscription_cancel_confirm()}
       </Button>
@@ -1073,9 +1079,13 @@
     <Dialog.Body>
       {#if courseCancelTarget}
         <p class="follow-notice" data-testid="course-cancel-note">
-          {m.subscription_course_cancel_note({
-            date: formatDate(courseCancelTarget.currentPeriodEnd),
-          })}
+          {courseCancelTarget.status === 'past_due'
+            ? m.subscription_cancel_due_note()
+            : courseCancelTarget.status === 'paused'
+              ? m.subscription_cancel_paused_note()
+              : m.subscription_course_cancel_note({
+                  date: formatDate(courseCancelTarget.currentPeriodEnd),
+                })}
         </p>
       {/if}
       {#if courseCancelError}
@@ -1097,7 +1107,9 @@
         onclick={handleCourseCancel}
         loading={courseCancelLoading}
       >
-        {m.subscription_cancel_confirm()}
+        {courseCancelTarget && endsAtOnce(courseCancelTarget)
+          ? m.subscription_cancel_paused_confirm()
+          : m.subscription_cancel_confirm()}
       </Button>
     </Dialog.Footer>
   </Dialog.Content>

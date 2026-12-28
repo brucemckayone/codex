@@ -4274,7 +4274,8 @@ export function createServerApi(
        * Cancel subscription at period end
        */
       cancel: (data: CancelSubscriptionInput) =>
-        request<CurrentSubscription>('ecom', '/subscriptions/cancel', {
+        // Null: it ended at once, for a payment was due or it was paused.
+        request<CurrentSubscription | null>('ecom', '/subscriptions/cancel', {
           method: 'POST',
           body: JSON.stringify(data),
         }),

@@ -55,15 +55,20 @@ const MONTHLY_FLIP: Record<string, string> = {
  * alone, and Stripe's refusal stands, as before. Used by the course plan's
  * Cancel and the off-sale sweep (course-subscription-service.ts).
  *
- * A paused one is ended now: its paid period ended when it was paused
- * (https://docs.stripe.com/billing/subscriptions/pause), as a membership's.
+ * A paused one is ended now: its paid period ended when it was paused, as in
+ * `endNow`, which a member's own Cancel asks first. The sweep leaves one with
+ * a payment due to its period's end: they did not ask to stop.
+ *
+ * `known`: the subscription, when the caller has just read it.
  */
 export async function cancelCourseSubscriptionAtPeriodEnd(
   stripe: Stripe,
   stripeSubscriptionId: string,
-  idempotencyKey: string
+  idempotencyKey: string,
+  known?: Stripe.Subscription
 ): Promise<void> {
-  const live = await stripe.subscriptions.retrieve(stripeSubscriptionId);
+  const live =
+    known ?? (await stripe.subscriptions.retrieve(stripeSubscriptionId));
   if (live.status === 'paused') {
     await cancelNow(stripe, stripeSubscriptionId, live, {
       comment: 'Ended while it was paused',

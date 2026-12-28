@@ -42,7 +42,7 @@ export type PlanActs =
   | { kind: 'keep' }
   /** Cancelled, and no longer sold or in dispute: nothing to press. */
   | { kind: 'ending' }
-  /** A payment is due: Change card, and nothing else until it is put right. */
+  /** A payment is due: Change card, or Cancel, which ends it at once. */
   | { kind: 'card' }
   /** A move to monthly waits for the year's end: Stay yearly. */
   | { kind: 'stay' }
@@ -122,15 +122,44 @@ export function planCancelTicks(
   plan: UserCourseSubscription,
   member: boolean
 ): string[] {
+  return [
+    ...endingTicks(plan),
+    ...(member ? [m.membership_pp_tick_member()] : []),
+  ];
+}
+
+function endingTicks(plan: UserCourseSubscription): string[] {
   const date = dateOf(plan.currentPeriodEnd);
+  if (plan.status === 'past_due') {
+    return [m.membership_cancel_tick_due(), m.membership_pp_tick_close_now()];
+  }
+  // Paused it is closed already, and its paid time ended when it was paused.
+  if (plan.status === 'paused') {
+    return [m.membership_cancel_tick_now(), m.membership_cancel_tick_place()];
+  }
   return [
     // In dispute it is closed already: it only ends.
     plan.disputedAt !== null
       ? m.membership_cancel_tick_ends({ date })
       : m.membership_pp_tick_open({ date }),
     m.membership_pp_tick_close(),
-    ...(member ? [m.membership_pp_tick_member()] : []),
   ];
+}
+
+/**
+ * Cancelling it ends it at once: the period it is in was never paid for, or
+ * ended when it was paused (the server's `endNow`).
+ */
+export const endsAtOnce = ({
+  status,
+}: Pick<UserCourseSubscription, 'status'>): boolean =>
+  status === 'past_due' || status === 'paused';
+
+/** The button that cancels: with the day it ends, or that it ends now. */
+export function planCancelGo(plan: UserCourseSubscription): string {
+  return endsAtOnce(plan)
+    ? m.membership_cancel_now()
+    : m.membership_cancel_on({ date: dateOf(plan.currentPeriodEnd) });
 }
 
 export interface PlanView {

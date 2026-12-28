@@ -171,6 +171,32 @@ describe('a subscription paused by a payment dispute', () => {
   });
 });
 
+describe('a subscription with a payment due', () => {
+  test('Cancel says that it ends now, and it is never shown as ending later', async () => {
+    vi.mocked(cancelSubscription).mockReturnValueOnce(
+      new Promise(() => {}) as never
+    );
+    const sub = makeSub('alpha', { status: 'past_due' });
+    mountPage([sub]);
+    within(cardFor('alpha'), 'subscription-cancel-button')?.dispatchEvent(
+      new MouseEvent('click', { bubbles: true })
+    );
+    await tick();
+    flushSync();
+
+    const of = (testId: string) =>
+      document.querySelector<HTMLElement>(`[data-testid="${testId}"]`);
+    expect(clean(of('cancel-dialog-due-note'))).toBe(
+      m.subscription_cancel_due_note()
+    );
+    const confirm = of('cancel-dialog-confirm-button');
+    expect(clean(confirm)).toBe('End it now');
+    confirm?.click();
+    flushSync();
+    expect(sub.status).toBe('past_due');
+  });
+});
+
 describe('a paused subscription', () => {
   const paused = () => makeSub('alpha', { status: 'paused' });
   const dialog = (testId: string) =>

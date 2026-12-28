@@ -8,6 +8,7 @@
  * nothing is read again, except the receipts once money has moved (`onpaid`),
  * and the plan itself when a write got no answer (`reread`).
  */
+import { subscriptionStatusGrantsAccess } from '@codex/constants';
 import { toast } from '$lib/components/ui/Toast';
 import {
   cancelSubscription,
@@ -39,7 +40,8 @@ export interface HeldDeps {
   orgId: () => string;
   /** Arrived from For you's Switch to yearly: the yearly plan, chosen. */
   choose: () => 'year' | null;
-  onplan: (next: CurrentSubscription) => void;
+  /** Null: it has ended, and they have none now. */
+  onplan: (next: CurrentSubscription | null) => void;
   /** Money moved today (into yearly): the page reads its receipts again. */
   onpaid: () => void;
   /** A write got no answer: the page reads the plan again. Says whether it was read. */
@@ -51,7 +53,7 @@ export interface HeldDeps {
 export type HeldPart = '' | 'change' | 'cancel';
 
 type Answer =
-  | { success: true; data: CurrentSubscription }
+  | { success: true; data: CurrentSubscription | null }
   | ({ success: false } & NotDone);
 
 /** Why a move was refused, in words. */
@@ -157,7 +159,7 @@ export function createHeld(deps: HeldDeps) {
   async function write(
     what: 'cancel' | 'keep' | 'stay',
     send: () => Promise<Answer>
-  ): Promise<CurrentSubscription | null> {
+  ): Promise<{ next: CurrentSubscription | null } | null> {
     busy = what;
     const answer = await send().catch((): Answer => ({ success: false }));
     if (answer.success !== true) {
@@ -172,17 +174,24 @@ export function createHeld(deps: HeldDeps) {
     }
     busy = '';
     deps.onplan(answer.data);
-    return answer.data;
+    return { next: answer.data };
   }
 
   async function cancel() {
-    const { periodEnd, disputed, tierName } = deps.plan();
-    const until = periodEnd ? formatSentenceDate(periodEnd) : '';
-    const next = await write('cancel', () =>
+    const { periodEnd, disputed, tierName, standing } = deps.plan();
+    const done = await write('cancel', () =>
       cancelSubscription({ organizationId: deps.orgId() })
     );
-    if (!next) return;
+    if (!done) return;
     open = '';
+    // What is there now can also be a paused one left behind it.
+    const { next } = done;
+    if (!next || !subscriptionStatusGrantsAccess(next.status)) {
+      toast.add({ title: m.membership_ended(), variant: 'neutral' });
+      return;
+    }
+    const end = next.currentPeriodEnd ?? periodEnd;
+    const until = end ? formatSentenceDate(end) : '';
     if (disputed) {
       // Closed already, and it cannot be taken back until that is settled.
       toast.add({
@@ -192,31 +201,33 @@ export function createHeld(deps: HeldDeps) {
       return;
     }
     toast.add({
-      title: m.membership_cancelled({ date: until }),
+      title:
+        standing === 'due'
+          ? m.membership_cancelled_paid({ date: until })
+          : m.membership_cancelled({ date: until }),
       variant: 'neutral',
       action: { label: m.you_undo(), onPress: () => void keep() },
     });
   }
 
   async function keep() {
-    const next = await write('keep', () =>
+    const done = await write('keep', () =>
       reactivateSubscription({ organizationId: deps.orgId() })
     );
-    if (next?.currentPeriodEnd) {
-      toast.success(
-        m.membership_kept({ date: formatSentenceDate(next.currentPeriodEnd) })
-      );
+    const renews = done?.next?.currentPeriodEnd;
+    if (renews) {
+      toast.success(m.membership_kept({ date: formatSentenceDate(renews) }));
     }
   }
 
   async function stay() {
-    const next = await write('stay', () =>
+    const done = await write('stay', () =>
       keepCurrentPlan({ organizationId: deps.orgId() })
     );
-    if (next) {
+    if (done) {
       toast.success(
         m.membership_kept_plan({
-          plan: next.tier?.name ?? deps.plan().tierName,
+          plan: done.next?.tier?.name ?? deps.plan().tierName,
         })
       );
     }

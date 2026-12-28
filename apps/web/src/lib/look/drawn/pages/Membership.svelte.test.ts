@@ -387,7 +387,7 @@ describe('where a membership stands', () => {
     expect(said()).toContain('It renews on 14 January 2031.');
   });
 
-  it('a payment is due: said once, with the button, and nobody is asked to stop', async () => {
+  it('a payment is due: said once, with the button to put it right', async () => {
     subscription.getMembershipCards.mockResolvedValue([
       card('4242', { status: 'past_due', nextAttempt: '2031-01-20T10:00:00Z' }),
     ]);
@@ -396,7 +396,6 @@ describe('where a membership stands', () => {
     expect(root.querySelectorAll('.mb__due')).toHaveLength(1);
     expect(said()).toContain('Your payment of £15 did not go through.');
     expect(said()).toContain('try again on 20 January 2031');
-    expect(headings()).not.toContain('Stopping');
     await press(/^Change card$/);
     expect(account.openBillingPortal).toHaveBeenCalledWith({
       returnUrl: 'http://space.test/membership',
@@ -414,6 +413,7 @@ describe('where a membership stands', () => {
       'What it opens',
       'Your card',
       'Receipts',
+      'Stopping',
     ]);
     expect(buttons(/^Move to a year$/)).toHaveLength(0);
     expect(said()).not.toContain('£150');
@@ -421,6 +421,7 @@ describe('where a membership stands', () => {
     expect(barTools()?.jumps.map(({ label }) => label)).toEqual([
       'What it opens',
       'Receipts',
+      'Stopping',
     ]);
   });
 
@@ -697,6 +698,46 @@ describe('stopping', () => {
     expect(subscription.cancelSubscription).toHaveBeenCalledWith({
       organizationId: 'org-1',
     });
+    expect(await focused()).toBe('Keep my membership');
+  });
+
+  it('a payment is due: it says that it ends now, and then they have none', async () => {
+    subscription.cancelSubscription.mockResolvedValue({
+      success: true,
+      data: null,
+    });
+    await show(current({ status: 'past_due' }));
+    expect(said()).toContain('It ends right away, and nothing more is charged');
+    await press(/^Cancel my membership$/);
+    expect(subscription.cancelSubscription).not.toHaveBeenCalled();
+    expect(said()).toContain('The payment that is due is dropped');
+    expect(
+      root.querySelector('.mb__ticks .mb__o')?.parentElement?.textContent
+    ).toContain('close right away');
+    expect(said()).not.toContain('stays open until');
+    await press(/^End it now$/);
+    expect(headings()).not.toContain('Your membership');
+    expect(headings()).not.toContain('Stopping');
+    // Not on something that went with the plan: on the page, which stays.
+    await focused();
+    expect(document.activeElement).toBe(root.querySelector('.mb'));
+    expect(toasts.add).toHaveBeenCalledExactlyOnceWith({
+      title: 'Your membership has ended. You are not charged again.',
+      variant: 'neutral',
+    });
+  });
+
+  it('a payment that went through in that moment: it stays open, and why is said', async () => {
+    subscription.cancelSubscription.mockResolvedValue({
+      success: true,
+      data: current({ status: 'cancelling', cancelAtPeriodEnd: true }),
+    });
+    await show(current({ status: 'past_due' }));
+    await press(/^Cancel my membership$/);
+    await press(/^End it now$/);
+    expect(toasts.add.mock.calls[0]?.[0]?.title).toBe(
+      'Your payment had just gone through, so everything stays open until 14 January 2031. You are not charged again.'
+    );
     expect(await focused()).toBe('Keep my membership');
   });
 
@@ -980,8 +1021,27 @@ describe('a portal’s own plan', () => {
     expect(buttons(/^Cancel, Bone Deep$/)).toHaveLength(1);
     expect(buttons(/^Move to a year, Bone Deep$/)).toHaveLength(0);
     await press(/^Cancel, Bone Deep$/);
-    expect(said()).toContain('It ends on 30 January 2031.');
-    expect(said()).not.toContain('It stays open until 30 January 2031');
+    expect(said()).toContain('It ends right away.');
+    expect(said()).not.toContain('30 January 2031');
+  });
+
+  it('with a payment due: Change card or Cancel, which ends it now and takes it away', async () => {
+    const due = plan({ status: 'past_due' });
+    subscription.listOrgCoursePlans.mockResolvedValue([due]);
+    subscription.cancelCourseSubscription.mockResolvedValue({
+      success: true,
+      data: { ...due, status: 'cancelled' },
+    });
+    await show(current());
+    await press(/^Cancel, Bone Deep$/);
+    expect(said()).toContain('The payment that is due is dropped');
+    expect(said()).toContain('Your membership is not changed.');
+    await press(/^End it now$/);
+    expect(buttons(/Bone Deep/)).toHaveLength(0);
+    expect(headings()).not.toContain('Bone Deep');
+    expect(toasts.add.mock.calls[0]?.[0]?.title).toBe(
+      'Bone Deep has ended. You are not charged again.'
+    );
   });
 
   it('no longer offered says that is why it ends', async () => {

@@ -4,13 +4,13 @@
   with it. What each press does is `$lib/membership/portal-plans.svelte`'s.
 -->
 <script lang="ts">
-  import { billingOptions, planCancelTicks, planView, retryOf } from '$lib/membership/course-plans';
+  import { billingOptions, planCancelGo, planCancelTicks, planView, retryOf } from '$lib/membership/course-plans';
   import type { OpenedMembership } from '$lib/membership/opened.svelte';
   import { confirmWords } from '$lib/membership/plan';
   import { createPortalPlans, keepWords, planRefusalWords } from '$lib/membership/portal-plans.svelte';
   import type { TopicPortal } from '$lib/topics/page';
   import type { UserCourseSubscription } from '$lib/types';
-  import { formatPriceSaid, formatSentenceDate } from '$lib/utils/format';
+  import { formatPriceSaid } from '$lib/utils/format';
   import * as m from '$paraglide/messages';
   import Engraving from '../parts/Engraving.svelte';
   import Confirm from './Confirm.svelte';
@@ -66,7 +66,7 @@
   async function did(plan: UserCourseSubscription, what: () => Promise<void>) {
     if (held.busy) return;
     await what();
-    if (!held.openOf(plan)) await focusOn(nameId(plan));
+    if (!held.openOf(plan)) await focusOn(held.shown.some(({ id }) => id === plan.id) ? nameId(plan) : `${uid}-h`);
   }
   function onkeydown(event: KeyboardEvent, plan: UserCourseSubscription) {
     const what = held.openOf(plan);
@@ -74,8 +74,15 @@
   }
 </script>
 
+{#snippet cancelling(plan: UserCourseSubscription)}
+  <button type="button" class="mb__q ink-under" id={askId(plan, 'cancel')} aria-expanded="false" onclick={() => ask(plan, 'cancel')}>
+    {m.membership_pp_cancel()}<span class="hid">, {plan.course.title}</span>
+  </button>
+{/snippet}
+
+{#if held.shown.length > 0}
 <section class="mb__plans" aria-labelledby="{uid}-h">
-  <h2 class="mb__h" id="{uid}-h">{m.membership_pp_title()}{#if held.shown.length > 1}{' '}<small>{held.shown.length}</small>{/if}</h2>
+  <h2 class="mb__h" id="{uid}-h" tabindex="-1">{m.membership_pp_title()}{#if held.shown.length > 1}{' '}<small>{held.shown.length}</small>{/if}</h2>
   <p class="mb__s">{lede}</p>
   <div class="mb__lines">
     {#each held.shown as plan (plan.id)}
@@ -84,7 +91,6 @@
       {@const isOpen = held.openOf(plan)}
       {@const other = otherOf(plan)}
       {@const engraving = portals.find((portal) => portal.courseId === plan.course.id)?.coverEngraving}
-      {@const date = formatSentenceDate(plan.currentPeriodEnd)}
       <!-- svelte-ignore a11y_no_static_element_interactions -->
       <div onkeydown={(event) => onkeydown(event, plan)}>
         <Quiet id={nameId(plan)} title={view.name} level={3}>
@@ -111,10 +117,11 @@
           {:else if isOpen === 'cancel'}
             <div class="mb__sure">
               <p>{m.membership_pp_cancel_lead({ name: view.name })}</p>
-              <Ticks ticks={planCancelTicks(plan, member)} />
+              <!-- Paused it is closed already: nothing closes with it. -->
+              <Ticks ticks={planCancelTicks(plan, member)} closes={plan.status === 'paused' ? -1 : 1} />
               <div class="mb__act">
                 <button type="button" class="dr-btn" aria-disabled={held.busy === plan.id} onclick={() => did(plan, () => held.cancel(plan))}>
-                  {held.busy === plan.id ? m.membership_cancelling() : m.membership_cancel_on({ date })}
+                  {held.busy === plan.id ? m.membership_cancelling() : planCancelGo(plan)}
                 </button>
                 <button type="button" class="mb__q ink-under" onclick={() => ask(plan, 'cancel')}>{keepWords(view.name)}</button>
               </div>
@@ -127,6 +134,7 @@
                 <button type="button" class="mb__q ink-under" disabled={opened.cardOpening} onclick={opened.changeCard}>
                   {opened.cardOpening ? m.membership_card_opening() : m.membership_change_card()}
                 </button>
+                {@render cancelling(plan)}
               {:else if acts.kind === 'stay'}
                 <button type="button" class="mb__q ink-under" disabled={held.busy === plan.id} onclick={() => did(plan, () => held.stay(plan))}>{m.membership_stay_yearly()}</button>
               {:else}
@@ -135,9 +143,7 @@
                     {other.interval === 'year' ? m.drawn_mb_year_go() : m.drawn_mb_month_go()}<span class="hid">, {view.name}</span>
                   </button>
                 {/if}
-                <button type="button" class="mb__q ink-under" id={askId(plan, 'cancel')} aria-expanded="false" onclick={() => ask(plan, 'cancel')}>
-                  {m.membership_pp_cancel()}<span class="hid">, {view.name}</span>
-                </button>
+                {@render cancelling(plan)}
               {/if}
             </div>
           {/if}
@@ -146,3 +152,4 @@
     {/each}
   </div>
 </section>
+{/if}

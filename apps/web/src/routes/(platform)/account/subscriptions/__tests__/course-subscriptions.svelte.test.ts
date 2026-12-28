@@ -323,6 +323,16 @@ describe('Cancel Subscription', () => {
     expect(dialog?.querySelector('input[type="radio"]')).toBeNull();
   });
 
+  test.each([
+    ['past_due', () => m.subscription_cancel_due_note()],
+    ['paused', () => m.subscription_cancel_paused_note()],
+  ] as const)('%s: the dialog says that it ends now, and names no day', async (status, note) => {
+    mountPage({ courseSubscriptions: [documentary({ status })] });
+    await openDialog();
+    expect(clean(byTestId('course-cancel-note'))).toBe(note());
+    expect(clean(byTestId('course-cancel-confirm-button'))).toBe('End it now');
+  });
+
   test('confirm: one call, then the lists are read again', async () => {
     remote.cancelCourseSubscription.mockResolvedValueOnce({
       success: true,

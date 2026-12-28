@@ -267,6 +267,42 @@ describe('MembershipPlan', () => {
     });
   });
 
+  test('while a payment is due Cancel ends it now, and hands on that they have none', async () => {
+    remote.cancelSubscription.mockResolvedValue({ success: true, data: null });
+    show(member({ status: 'past_due' }));
+
+    await press(/^Cancel$/);
+    expect(document.body.textContent).toContain(
+      'The payment that is due is dropped'
+    );
+    expect(document.body.textContent).not.toContain('stays open until');
+    expect(button(/^Cancel on /)).toBeNull();
+    await press(/^End it now$/);
+    expect(onplan).toHaveBeenCalledExactlyOnceWith(null);
+    // Nothing is left to undo.
+    expect(toasts.add.mock.calls).toEqual([
+      [
+        {
+          title: 'Your membership has ended. You are not charged again.',
+          variant: 'neutral',
+        },
+      ],
+    ]);
+  });
+
+  test('a paused one left behind the one that ended is no membership either', async () => {
+    const behind = current({ status: 'paused' });
+    remote.cancelSubscription.mockResolvedValue({
+      success: true,
+      data: behind,
+    });
+    show(member({ status: 'past_due' }));
+    await press(/^Cancel$/);
+    await press(/^End it now$/);
+    expect(onplan).toHaveBeenCalledExactlyOnceWith(behind);
+    expect(toasts.add.mock.calls[0]?.[0]?.title).toContain('has ended');
+  });
+
   test('while a payment is due there is no Switch to yearly', () => {
     show(member({ status: 'past_due' }));
     expect(document.body.textContent).toContain('A payment is due.');

@@ -5,6 +5,7 @@
 import { describe, expect, it } from 'vitest';
 import type { CurrentSubscription, SubscriptionTier } from '$lib/types';
 import {
+  cancelGo,
   cancelRowLine,
   cancelTicks,
   changeRowLine,
@@ -246,7 +247,7 @@ describe('the page’s words, as the mock says them', () => {
     expect(said).not.toContain('stays open');
   });
 
-  it('the rows: Cancel only while it renews', () => {
+  it('the rows: Cancel until it is set to end', () => {
     expect(changeRowLine(member())).toBe('Monthly now. Yearly saves 16%.');
     expect(changeRowLine(member({ billingInterval: 'year' }))).toBe(
       'Yearly now. Monthly is there too.'
@@ -255,7 +256,35 @@ describe('the page’s words, as the mock says them', () => {
       'You keep everything until 14 December.'
     );
     expect(cancelRowLine(member({ cancelAtPeriodEnd: true }))).toBeNull();
-    expect(cancelRowLine(member({ status: 'past_due' }))).toBeNull();
+    expect(cancelRowLine(member({ status: 'past_due' }))).toBe(
+      'It ends right away, and nothing more is charged.'
+    );
+    expect(cancelGo(member())).toBe('Cancel on 14 December');
+    // No day known: never "Cancel on " and then nothing.
+    expect(cancelGo({ standing: 'renews', periodEnd: null })).toBe(
+      'Cancel my membership'
+    );
+  });
+
+  it('a payment due: cancelling ends it now, and promises no day', () => {
+    for (const plan of [
+      member({ status: 'past_due' }),
+      // Looked into by a bank besides: it ends just the same.
+      member({ status: 'past_due', disputedAt: '2026-12-01T10:00:00.000Z' }),
+    ]) {
+      const said = [
+        cancelRowLine(plan),
+        ...cancelTicks(plan, []),
+        cancelGo(plan),
+      ];
+      expect(said).toEqual([
+        'It ends right away, and nothing more is charged.',
+        'It ends right away. The payment that is due is dropped, and you are not charged again.',
+        'The members’ pieces and portals close right away too.',
+        'Your place in everything you started is kept, if you come back.',
+        'End it now',
+      ]);
+    }
   });
 
   it('cancelling says what is kept, by name', () => {

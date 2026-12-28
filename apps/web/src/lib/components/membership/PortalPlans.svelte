@@ -13,7 +13,7 @@
   - Cancel: what you keep and until when, then Cancel on <date>; Undo puts it
     back (reactivate).
   - Keep <name> while it ends; Stay yearly while a move to monthly waits;
-    Change card while a payment is due (nothing else until then).
+    Change card while a payment is due, or Cancel, which then ends it at once.
 
   One panel open at a time, under its plan. What each press does is
   `$lib/membership/portal-plans.svelte`, shared with the drawn look.
@@ -22,7 +22,8 @@
   import type { PlanPaymentMethod } from '@codex/shared-types';
   import { AlertCircleIcon, CheckIcon } from '$lib/components/ui/Icon';
   import { coverLights, rgbCss } from '$lib/components/ui/PortalWorld/world-colours';
-  import { billingOptions, type PlanState, planCancelTicks, planView, retryOf } from '$lib/membership/course-plans';
+  import { billingOptions, type PlanState, planCancelGo,
+    planCancelTicks, planView, retryOf } from '$lib/membership/course-plans';
   import { confirmWords } from '$lib/membership/plan';
   import {
     createPortalPlans,
@@ -31,7 +32,6 @@
   } from '$lib/membership/portal-plans.svelte';
   import type { PortalLook } from '$lib/server/membership-page';
   import type { UserCourseSubscription } from '$lib/types';
-  import { formatSentenceDate } from '$lib/utils/format';
   import { getThumbnailSrcset, getThumbnailUrl } from '$lib/utils/image';
   import * as m from '$paraglide/messages';
 
@@ -85,6 +85,21 @@
 
 </script>
 
+{#snippet cancelling(plan: UserCourseSubscription)}
+  {@const isOpen = held.openOf(plan) === 'cancel'}
+  <button
+    type="button"
+    class="mem-btn"
+    data-v="on-media"
+    aria-expanded={isOpen}
+    aria-controls="{uid}-in-{plan.id}"
+    onclick={() => toggle(plan, 'cancel')}
+  >
+    {isOpen ? m.membership_close() : m.membership_pp_cancel()}
+  </button>
+{/snippet}
+
+{#if held.shown.length > 0}
 <section class="mem-part mem-part--pp" data-pp="panels" aria-labelledby="{uid}-h">
   <h2 class="mem-h" id="{uid}-h">
     {m.membership_pp_title()} <span class="mem-count">{held.shown.length}</span>
@@ -131,6 +146,7 @@
               <button type="button" class="mem-btn" data-v="on-media" disabled={cardOpening} onclick={onchangecard}>
                 {cardOpening ? m.membership_card_opening() : m.membership_change_card()}
               </button>
+              {@render cancelling(plan)}
             {:else if acts.kind === 'stay'}
               <button type="button" class="mem-btn" data-v="on-media" disabled={held.busy === plan.id} onclick={() => stay(plan)}>
                 {m.membership_stay_yearly()}
@@ -150,16 +166,7 @@
                   {isOpen === 'change' ? m.membership_close() : m.membership_pp_change()}
                 </button>
               {/if}
-              <button
-                type="button"
-                class="mem-btn"
-                data-v="on-media"
-                aria-expanded={isOpen === 'cancel'}
-                aria-controls="{uid}-in-{plan.id}"
-                onclick={() => toggle(plan, 'cancel')}
-              >
-                {isOpen === 'cancel' ? m.membership_close() : m.membership_pp_cancel()}
-              </button>
+              {@render cancelling(plan)}
             {/if}
           </p>
         </div>
@@ -168,7 +175,6 @@
         <li class="mem-pp__under">
           <div class="mem-panel" id="{uid}-in-{plan.id}">
             {#if what === 'cancel'}
-              {@const date = formatSentenceDate(plan.currentPeriodEnd)}
               <p class="mem-panel__lead">{m.membership_pp_cancel_lead({ name: plan.course.title })}</p>
               <ul class="mem-ticks">
                 {#each planCancelTicks(plan, member) as tick (tick)}
@@ -177,7 +183,7 @@
               </ul>
               <p class="mem-acts">
                 <button type="button" class="mem-btn" data-v="quiet" disabled={held.busy === plan.id} onclick={() => cancel(plan)}>
-                  {held.busy === plan.id ? m.membership_cancelling() : m.membership_cancel_on({ date })}
+                  {held.busy === plan.id ? m.membership_cancelling() : planCancelGo(plan)}
                 </button>
                 <button type="button" class="mem-btn" data-v="primary" onclick={held.close}>
                   {keepWords(plan.course.title)}
@@ -257,3 +263,4 @@
     {/each}
   </ul>
 </section>
+{/if}

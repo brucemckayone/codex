@@ -11,6 +11,7 @@
   import { createHeld, refusalWords } from '$lib/membership/held.svelte';
   import type { OpenedMembership } from '$lib/membership/opened.svelte';
   import {
+    cancelGo,
     cancelTicks,
     changeRowLine,
     confirmWords,
@@ -38,7 +39,7 @@
     /** Arrived from For you's year: it is asked about at once. */
     choose: 'year' | null;
     /** The page's parts, for the bar and for whoever is sent to one. */
-    ids: { opens: string; pay: string; stop: string };
+    ids: { top: string; opens: string; pay: string; stop: string };
     /** Their portals' own plans, and their card and receipts: the same for everybody. */
     portals: Snippet;
     lines: Snippet;
@@ -140,8 +141,9 @@
     if (held.busy) return;
     await held.cancel();
     if (held.open === 'cancel') return;
-    // Where it stands now is said at the top, with the way back.
-    await focusOn(keepId);
+    // Where it stands now is said at the top, with the way back; once it has
+    // ended, the page itself is another.
+    await focusOn(opened.member ? keepId : ids.top);
     scrollTo({ top: 0, behavior: 'instant' });
   }
   async function keep() {
@@ -262,7 +264,7 @@
           <Ticks ticks={cancelTicks(plan, opened.boughtTitles)} />
           <div class="mb__act">
             <button type="button" class="dr-btn" aria-disabled={held.busy === 'cancel'} onclick={stop}>
-              {held.busy === 'cancel' ? m.membership_cancelling() : until ? m.membership_cancel_on({ date: until }) : m.drawn_mb_stop_go()}
+              {held.busy === 'cancel' ? m.membership_cancelling() : cancelGo(plan)}
             </button>
             <button type="button" class="mb__q ink-under" onclick={askToStop}>{m.membership_keep()}</button>
           </div>

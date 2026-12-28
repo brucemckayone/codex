@@ -35,7 +35,7 @@ import {
   takeFirst,
   teardownTestDatabase,
 } from '@codex/test-utils';
-import { eq, inArray } from 'drizzle-orm';
+import { and, eq, inArray, isNull } from 'drizzle-orm';
 import type Stripe from 'stripe';
 import {
   afterAll,
@@ -579,6 +579,45 @@ describe('course subscriptions on the account page (Codex-2hxff.52)', () => {
         canReactivate: true,
       });
       expect((await rowOf(row.id)).status).toBe('cancelling');
+    });
+
+    it.each([
+      'past_due',
+      'paused',
+    ] as const)('%s: it ends now, and what it opened is shut with it', async (status) => {
+      const me = await subscriber();
+      const sub = stripeSub(me, await course());
+      const { row } = await created(sub);
+      await db
+        .update(schema.courseSubscriptions)
+        .set({ status })
+        .where(eq(schema.courseSubscriptions.id, row.id));
+      vi.mocked(stripe.subscriptions.retrieve).mockResolvedValue({
+        ...sub,
+        status,
+      } as never);
+      vi.mocked(stripe.invoices.list).mockResolvedValue({ data: [] } as never);
+      const open = () =>
+        db
+          .select()
+          .from(schema.entitlements)
+          .where(
+            and(
+              eq(schema.entitlements.userId, me),
+              isNull(schema.entitlements.revokedAt)
+            )
+          );
+      expect(await open()).toHaveLength(1);
+
+      const card = await service.cancelForUser(me, row.id);
+
+      expect(stripe.subscriptions.cancel).toHaveBeenCalledTimes(1);
+      expect(stripe.subscriptions.update).not.toHaveBeenCalled();
+      expect(card).toMatchObject({ id: row.id, status: 'cancelled' });
+      expect(await open()).toHaveLength(0);
+      expect(
+        (await service.listForUser(me, { page: 1, limit: 20 })).items
+      ).toHaveLength(0);
     });
 
     it('cancel twice: the second changes nothing', async () => {

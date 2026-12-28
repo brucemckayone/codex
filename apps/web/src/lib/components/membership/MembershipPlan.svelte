@@ -24,6 +24,7 @@
   import { AlertCircleIcon, ArrowLeftRightIcon, CheckIcon, LogOutIcon } from '$lib/components/ui/Icon';
   import { createHeld, refusalWords } from '$lib/membership/held.svelte';
   import {
+    cancelGo,
     cancelTicks,
     changeRowLine,
     confirmWords,
@@ -34,7 +35,6 @@
     type TierPrices,
   } from '$lib/membership/plan';
   import type { CurrentSubscription } from '$lib/types';
-  import { formatSentenceDate } from '$lib/utils/format';
   import * as m from '$paraglide/messages';
 
   interface Props {
@@ -48,7 +48,7 @@
     boughtTitles: readonly string[];
     /** Arrived from For you's Switch to yearly: the yearly plan, chosen. */
     choose: 'year' | null;
-    onplan: (next: CurrentSubscription) => void;
+    onplan: (next: CurrentSubscription | null) => void;
     /** Money moved today (into yearly): the page reads its receipts again. */
     onpaid: () => void;
     /** A write got no answer: the page reads the plan again. */
@@ -196,7 +196,6 @@
         </button>
       </li>
       {#if held.open === 'cancel'}
-        {@const until = plan.periodEnd ? formatSentenceDate(plan.periodEnd) : ''}
         <li class="mem-panel" id="{uid}-cancel-in">
           <p class="mem-panel__lead">{m.membership_cancel_lead()}</p>
           <ul class="mem-ticks">
@@ -206,7 +205,7 @@
           </ul>
           <p class="mem-acts">
             <button type="button" class="mem-btn" data-v="quiet" disabled={held.busy === 'cancel'} onclick={cancel}>
-              {held.busy === 'cancel' ? m.membership_cancelling() : m.membership_cancel_on({ date: until })}
+              {held.busy === 'cancel' ? m.membership_cancelling() : cancelGo(plan)}
             </button>
             <button type="button" class="mem-btn" data-v="primary" onclick={held.close}>{m.membership_keep()}</button>
           </p>
