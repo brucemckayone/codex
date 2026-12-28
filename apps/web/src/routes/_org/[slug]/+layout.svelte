@@ -409,7 +409,8 @@
   // The shared styles, then the page's own: it comes with the page (`drawnPage`)
   // and stays for the visit. The page that leaves is still seen for a moment
   // (`$lib/look/drawn/move`) and would be undressed; and Back finds it here.
-  // Each page's names begin with its own letters, so no two sheets meet.
+  // So a name in it may style nothing on a page that isn't its own, and no lasting
+  // sheet of today's anything of the look's: `$lib/look/sheets-apart.test.ts`.
   const opened: string[] = [];
   const lookSheets = $derived.by(() => {
     if (!look?.sheets) return [];

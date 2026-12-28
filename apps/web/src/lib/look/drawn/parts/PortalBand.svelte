@@ -136,7 +136,7 @@
       {#if howFar}<p class="ps-n ps-far">{howFar}</p>{/if}
       {#if next}
         <p class="ps-n">{m.drawn_portal_next_in({ stage: next.stageName })}</p>
-        <p class="ps-q">{next.title}</p>
+        <p class="ps-name">{next.title}</p>
         <p class="ps-n">{what(next.contentId, next.contentType, next.durationSeconds)}</p>
         <a
           class="dr-btn"
