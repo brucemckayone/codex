@@ -25,7 +25,9 @@ export type BrandDefaults = Required<
 
 /**
  * The emails a member gets from the space they are in. The last four are
- * asked for on a space's own page as often as on ours: then they name it.
+ * about an account, and name a space only when we vouch for it: the auth
+ * worker decides (`mayNameAccountEmails`), and gives no `organizationId` for
+ * any other.
  */
 const TO_MEMBERS: ReadonlySet<string> = new Set([
   'purchase-receipt',

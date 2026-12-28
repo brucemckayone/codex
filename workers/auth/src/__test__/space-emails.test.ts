@@ -1,6 +1,7 @@
 /**
  * The emails somebody asks for on a space's own page name that space, which is
- * what puts its name, logo and colours on them (@codex/notifications).
+ * what puts its name, logo and colours on them (@codex/notifications), when it
+ * is one we vouch for. For every other space they are ours.
  */
 import type { Database } from '@codex/database';
 import { workerFetch } from '@codex/security';
@@ -19,7 +20,9 @@ vi.mock('@codex/security', () => ({
 vi.mock('@codex/worker-utils', () => ({ sendEmailToWorker: vi.fn() }));
 
 const PLATFORM = 'https://revelations.studio';
-const SPACE = 'https://still-water.revelations.studio/verify-email';
+const VOUCHED = 'https://of-blood-and-bones.revelations.studio';
+const STRANGER = 'https://still-water.revelations.studio';
+const SPACE = `${VOUCHED}/verify-email`;
 const env = {
   WORKER_SHARED_SECRET: 's',
   WEB_APP_URL: PLATFORM,
@@ -67,6 +70,15 @@ describe.each(Object.entries(sends))('%s', (templateName, send) => {
     expect(sent()).toMatchObject({ templateName, organizationId: 'the-space' });
   });
 
+  it('is ours from any other space, real as it is, and still leads back to it', async () => {
+    await send(from(`${STRANGER}/verify-email`));
+    expect(sent()).toMatchObject({ templateName, organizationId: null });
+    const { verificationUrl, resetUrl } = sent().data;
+    const link = verificationUrl ?? resetUrl;
+    if (link) expect(new URL(link).origin).toBe(STRANGER);
+    else expect(templateName).toBe('password-changed');
+  });
+
   it('is ours from the platform, and from no space we know', async () => {
     await send(from(`${PLATFORM}/verify-email`));
     expect(sent().organizationId).toBeNull();
@@ -87,7 +99,8 @@ describe.each(Object.entries(sends))('%s', (templateName, send) => {
 
 describe('spaceAskedFrom', () => {
   it.each([
-    [SPACE, 'still-water'],
+    [SPACE, 'of-blood-and-bones'],
+    [STRANGER, 'still-water'],
     ['https://creators.revelations.studio/sam', null],
     ['https://www.revelations.studio/', null],
     [PLATFORM, null],

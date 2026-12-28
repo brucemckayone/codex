@@ -62,8 +62,11 @@ describe('sendWelcomeEmail', () => {
     });
   });
 
-  it('leads to the space the address was confirmed on, and names it', async () => {
-    const space = 'https://yoga-studio.revelations.studio';
+  it.each([
+    ['of-blood-and-bones', 'the-space'],
+    ['yoga-studio', null],
+  ])('leads to the space the address was confirmed on, and names it only if we vouch for it (%s: %s)', async (slug, organizationId) => {
+    const space = `https://${slug}.revelations.studio`;
     await sendWelcomeEmail(
       { ...mockEnv, WEB_APP_URL: 'https://revelations.studio' },
       dbOf(async () => [{ id: 'the-space' }]),
@@ -74,14 +77,13 @@ describe('sendWelcomeEmail', () => {
       })
     );
 
-    expect(vi.mocked(sendEmailToWorker).mock.calls[0]?.[2]?.data).toEqual({
+    const [, , mail] = vi.mocked(sendEmailToWorker).mock.calls[0] ?? [];
+    expect(mail?.data).toEqual({
       userName: 'Alice',
       loginUrl: `${space}/login`,
       exploreUrl: space,
     });
-    expect(
-      vi.mocked(sendEmailToWorker).mock.calls[0]?.[2]?.organizationId
-    ).toBe('the-space');
+    expect(mail?.organizationId).toBe(organizationId);
   });
 
   it("falls back to userName='there' when name is null", async () => {

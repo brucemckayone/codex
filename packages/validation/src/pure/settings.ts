@@ -44,6 +44,18 @@ export function mayChooseLook(slug: string | null | undefined): boolean {
 }
 
 /**
+ * Whether we vouch for this space, so that an account email asked for on its
+ * pages (confirm your email, a new password) carries its name, its logo and
+ * its name as the sender. From any other space those emails are ours.
+ *
+ * Today they are the spaces above. The two questions are not the same one, and
+ * may part.
+ */
+export function mayNameAccountEmails(slug: string | null | undefined): boolean {
+  return mayChooseLook(slug);
+}
+
+/**
  * The stored branding `tokenOverrides` (a JSON string) as a map. A missing,
  * malformed or non-object value reads as no overrides. That is a state a row
  * can stay in: the save schema lets text that isn't JSON through on purpose,

@@ -19,6 +19,7 @@ import {
 } from '@codex/database';
 import { workerFetch } from '@codex/security';
 import { buildServiceUrl as getServiceUrl } from '@codex/urls';
+import { mayNameAccountEmails } from '@codex/validation/pure';
 import { sendEmailToWorker } from '@codex/worker-utils';
 import {
   confirmationLink,
@@ -39,9 +40,11 @@ interface SendParams {
 }
 
 /**
- * The space an email was asked for from: it then carries that space's name,
- * logo and colours. Null for the platform, and when it cannot be read: the
- * email somebody waits for goes out all the same, as ours.
+ * The space an email was asked for from, if we vouch for it
+ * (`mayNameAccountEmails`): it then carries that space's name, logo and
+ * colours. Null for every other space and the platform, and when it cannot be
+ * read: the email somebody waits for goes out all the same, as ours. Its link
+ * leads back to the space either way.
  */
 async function askedFromSpace(
   env: AuthBindings,
@@ -50,7 +53,7 @@ async function askedFromSpace(
 ): Promise<string | null> {
   try {
     const slug = spaceAskedFrom(env.WEB_APP_URL ?? '', headers);
-    if (!slug) return null;
+    if (!slug || !mayNameAccountEmails(slug)) return null;
     const { organizations } = schema;
     const [space] = await db
       .select({ id: organizations.id })

@@ -28,7 +28,7 @@ const service = new NotificationsService({
   emailProvider,  // EmailProvider instance
   from: { email, name? },
   defaults?: { platformName, primaryColor, secondaryColor, supportEmail },
-  brandTokenResolver?,  // Optional: resolves org branding tokens
+  contentApiUrl?,  // Where a logo's small copy is
 });
 ```
 
@@ -118,7 +118,7 @@ Use `createEmailProvider(config: ProviderConfig)` factory to create the appropri
 
 ## Branding Injection
 
-`sendEmail()` automatically injects org branding tokens (`{{logoUrl}}`, `{{primaryColor}}`, etc.) fetched via `BrandingCache` (5min in-memory TTL). The `brandTokenResolver` config option is used to fetch org branding from DB/KV.
+`sendEmail()` adds the sender's name, logo and colours (`Letterheads`): [letters](../../docs/notifications/letters.md). **MUST** pass `organizationId` for anything of a space.
 
 ## Unsubscribe Tokens
 
@@ -146,7 +146,7 @@ HMAC-SHA256 signed two-segment token (`base64url(payload).base64url(sig)`) — N
 
 ## Integration
 
-- **Depends on**: `@codex/database`, `@codex/service-errors`, `@codex/validation`, `@codex/platform-settings`, `@codex/constants`
+- **Depends on**: `@codex/database`, `@codex/service-errors`, `@codex/validation`, `@codex/constants`
 - **Used by**: notifications-api worker (port 42075)
 
 ## Reference Files
