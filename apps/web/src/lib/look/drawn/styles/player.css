@@ -548,11 +548,15 @@
   font-weight: 600;
   color: var(--color-text);
 }
+/* The gap is behind these words, not before the next ones: those stand on the
+   edge when they come on a line of their own. */
+.listen__said {
+  margin-right: 0.6rem;
+}
 .listen__l button,
 .listen__l a:any-link {
   display: inline-block;
   margin-block: -0.7rem;
-  margin-left: 0.6rem;
   padding: 0.7rem 0;
   border: 0;
   background: none;
