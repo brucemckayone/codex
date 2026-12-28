@@ -4,7 +4,7 @@ import {
   PLATFORM_SUPPORT_EMAIL,
 } from '@codex/constants';
 import { schema, TEST_SEND_METADATA } from '@codex/database';
-import { BaseService, describeThrown } from '@codex/service-errors';
+import { BaseService } from '@codex/service-errors';
 import { z } from '@codex/validation';
 import { eq } from 'drizzle-orm';
 import {
@@ -12,12 +12,7 @@ import {
   TemplateNotFoundError,
   ValidationError,
 } from '../errors';
-import type {
-  EmailFrom,
-  EmailMessage,
-  EmailProvider,
-  SendResult,
-} from '../providers/types';
+import type { EmailFrom, SendResult } from '../providers/types';
 import { TemplateRepository } from '../repositories/template-repository';
 import {
   emptyPicturesToWords,
@@ -31,32 +26,12 @@ import type {
   TemplateData,
 } from '../types';
 import { validateTemplateData } from '../validation/template-validation';
+import { EmailDelivery } from './email-delivery';
 import { Letterheads } from './letterhead';
+import { loggedData } from './logged-data';
 import { NotificationPreferencesService } from './notification-preferences-service';
 
-interface RetryConfig {
-  maxRetries: number;
-  initialBackoffMs: number;
-}
-
-const DEFAULT_RETRY_CONFIG: RetryConfig = {
-  maxRetries: 2,
-  initialBackoffMs: 1000,
-};
-
-/**
- * What actually failed, for the log and the audit row: the error's message
- * and then its cause, where a send failure keeps the provider's own words.
- * Both, because this runs on whatever a provider throws, not only the
- * wrapper sendWithRetry builds.
- */
-function failureReason(error: unknown): string {
-  if (!(error instanceof Error)) return describeThrown(error);
-  const { cause } = error;
-  if (cause === undefined) return error.message;
-  const detail = cause instanceof Error ? cause.message : describeThrown(cause);
-  return `${error.message}: ${detail}`;
-}
+const SEND_REFUSED = 'Email provider reported failure';
 
 interface SendEmailParams {
   to: string;
@@ -84,7 +59,7 @@ interface SendEmailParams {
 }
 
 export class NotificationsService extends BaseService {
-  private readonly emailProvider: EmailProvider;
+  private readonly delivery: EmailDelivery;
   private readonly templateRepository: TemplateRepository;
   private readonly preferencesService: NotificationPreferencesService;
   private readonly defaultFrom: EmailFrom;
@@ -115,7 +90,11 @@ export class NotificationsService extends BaseService {
         field: 'emailProvider',
       });
     }
-    this.emailProvider = config.emailProvider;
+    this.delivery = new EmailDelivery({
+      standing: config.emailProvider,
+      cloudflare: config.cloudflare,
+      obs: this.obs,
+    });
 
     this.defaultFrom = {
       email: config.fromEmail || 'noreply@revelations.studio',
@@ -131,18 +110,18 @@ export class NotificationsService extends BaseService {
    * 2. Resolves and validates the template
    * 3. Resolves branding (with caching)
    * 4. Renders content (subject, html, text) with XSS protection
-   * 5. Sends email with retry logic and audit logging in a transaction
+   * 5. Logs the email, hands it to a mail service (`EmailDelivery`), and logs
+   *    what came of it
    *
    * @throws {ValidationError} If input is invalid
    * @throws {TemplateNotFoundError} If template doesn't exist
-   * @throws {Error} If sending fails after retries
+   * @throws {InternalServiceError} If no mail service took it
    */
   async sendEmail(params: SendEmailParams): Promise<SendResult> {
     const { to, toName, templateName, data, organizationId, creatorId } =
       params;
-    // What the email log keeps of the data: all of it for a real send (the
-    // sweeps find their sends by it), only the marker for a test send.
-    const loggedData = params.testSend ? TEST_SEND_METADATA : data;
+    // What the email log keeps of the data: only the marker for a test send.
+    const kept = params.testSend ? TEST_SEND_METADATA : loggedData(data);
 
     // Defensive email validation (API layer also validates, but services should be defensive)
     const emailSchema = z.string().email();
@@ -180,7 +159,7 @@ export class NotificationsService extends BaseService {
           creatorId: creatorId || null,
           status: EMAIL_SEND_STATUS.SKIPPED,
           metadata: JSON.stringify({
-            ...loggedData,
+            ...kept,
             skipReason: 'opted_out',
             category: params.category,
           }),
@@ -253,7 +232,7 @@ export class NotificationsService extends BaseService {
         organizationId: organizationId || null,
         creatorId: creatorId || null,
         status: EMAIL_SEND_STATUS.PENDING,
-        metadata: JSON.stringify(loggedData),
+        metadata: JSON.stringify(kept),
       })
       .returning();
 
@@ -261,147 +240,48 @@ export class NotificationsService extends BaseService {
       throw new InternalServiceError('Failed to create audit log');
     }
 
-    try {
-      const result = await this.sendWithRetry(
-        {
-          to,
-          toName,
-          subject: subjectResult.content,
-          html: emptyPicturesToWords(htmlResult.content),
-          text: textResult.content,
-        },
-        {
-          ...this.defaultFrom,
-          name: letterhead.fromName ?? this.defaultFrom.name,
-        },
-        { templateName, organizationId: organizationId || 'none' }
-      );
-
-      // Update audit log on success
-      await this.db
-        .update(schema.emailAuditLogs)
-        .set({
-          status: EMAIL_SEND_STATUS.SUCCESS,
-          updatedAt: new Date(),
-        })
-        .where(eq(schema.emailAuditLogs.id, auditLog.id));
-
-      return result;
-    } catch (error) {
-      // Update audit log on failure — this persists since it's outside a transaction
-      await this.db
-        .update(schema.emailAuditLogs)
-        .set({
-          status: EMAIL_SEND_STATUS.FAILED,
-          error: failureReason(error),
-          updatedAt: new Date(),
-        })
-        .where(eq(schema.emailAuditLogs.id, auditLog.id));
-
-      throw error;
-    }
-  }
-
-  /**
-   * Send email with exponential backoff retry.
-   *
-   * Retry strategy:
-   * - Uses DEFAULT_RETRY_CONFIG (default: 2 retries, 1000ms initial backoff)
-   * - Backoff: initialBackoffMs * 2^(attempt-1)
-   * - Throws on final failure for consistent error handling
-   */
-  private async sendWithRetry(
-    message: EmailMessage,
-    from: EmailFrom,
-    context: { templateName: string; organizationId: string }
-  ): Promise<SendResult> {
-    const { maxRetries, initialBackoffMs } = DEFAULT_RETRY_CONFIG;
-    let lastError: Error | undefined;
-
-    for (let attempt = 0; attempt <= maxRetries; attempt++) {
-      try {
-        // Apply exponential backoff delay on retries
-        if (attempt > 0) {
-          // 2^n * initialBackoffMs
-          const backoffMs = 2 ** (attempt - 1) * initialBackoffMs;
-          this.obs.info('Retrying email send', {
-            ...context,
-            attempt: attempt + 1,
-            backoffMs,
-          });
-          await new Promise((resolve) => setTimeout(resolve, backoffMs));
-        }
-
-        const result = await this.emailProvider.send(message, from);
-
-        // A provider reports failure by RETURNING, not throwing —
-        // ResendProvider catches everything and yields
-        // `{ success: false, error }`. Without this check the catch below is
-        // dead for every provider-level failure: the send was logged as
-        // successful, never retried, and the caller marked the
-        // email_audit_logs row SUCCESS.
-        //
-        // `skipped` (a user opt-out) also carries success:false and is NOT a
-        // failure, so it must not be turned into a throw.
-        //
-        // The provider's words go on the cause, not the message: a
-        // ServiceError's message reaches the caller verbatim, and Resend's
-        // name its configuration ("You can only send testing emails to your
-        // own email address (…)", "API key is invalid") (Codex-adcgb).
-        if (!result.success && !result.skipped) {
-          throw new InternalServiceError(
-            'Email provider reported failure',
-            undefined,
-            { cause: new Error(result.error || 'No reason given') }
-          );
-        }
-
-        // Track success metric
-        this.obs.info('Email sent successfully', {
-          ...context,
-          success: true,
-          attempt: attempt + 1,
-          retried: attempt > 0,
-        });
-
-        return result;
-      } catch (error) {
-        lastError =
-          error instanceof Error
-            ? error
-            : new InternalServiceError('Email send failed', undefined, {
-                cause: error,
-              });
-
-        // Skip retry for known non-transient errors
-        if (
-          lastError instanceof ValidationError ||
-          lastError instanceof TemplateNotFoundError
-        ) {
-          throw lastError;
-        }
-
-        this.obs.warn(`Email send attempt ${attempt + 1} failed`, {
-          ...context,
-          errorType: lastError.name,
-          errorMessage: failureReason(lastError),
-        });
-      }
-    }
-
-    // Track final failure metric
-    this.obs.error('Failed to send email after all retries', {
-      ...context,
-      success: false,
-      totalAttempts: maxRetries + 1,
-      errorMessage: lastError ? failureReason(lastError) : 'Unknown error',
-    });
-
-    // Throw for consistent error handling (callers can catch if needed)
-    throw (
-      lastError ||
-      new InternalServiceError('Failed to send email after retries')
+    // The log row's id is this email's key: asked again, Resend sends it once.
+    const { result, service } = await this.delivery.deliver(
+      {
+        to,
+        toName,
+        subject: subjectResult.content,
+        html: emptyPicturesToWords(htmlResult.content),
+        text: textResult.content,
+      },
+      {
+        ...this.defaultFrom,
+        name: letterhead.fromName ?? this.defaultFrom.name,
+      },
+      auditLog.id,
+      { templateName, organizationId: organizationId || 'none' }
     );
+    const isRefused = !result.success && !result.skipped;
+    const reason = result.error || 'No reason given';
+
+    // Outside a transaction, so what happened is kept whatever follows.
+    await this.db
+      .update(schema.emailAuditLogs)
+      .set({
+        status: isRefused
+          ? EMAIL_SEND_STATUS.FAILED
+          : EMAIL_SEND_STATUS.SUCCESS,
+        service,
+        messageId: result.messageId ?? null,
+        ...(isRefused && { error: `${SEND_REFUSED}: ${reason}` }),
+        updatedAt: new Date(),
+      })
+      .where(eq(schema.emailAuditLogs.id, auditLog.id));
+
+    if (isRefused) {
+      // The service's words go on the cause, not the message: a ServiceError's
+      // message reaches the caller verbatim, and these name our configuration
+      // ("API key is invalid") (Codex-adcgb).
+      throw new InternalServiceError(SEND_REFUSED, undefined, {
+        cause: new Error(reason),
+      });
+    }
+    return result;
   }
 
   /**

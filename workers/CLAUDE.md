@@ -14,7 +14,7 @@ All ports from `@codex/constants` `SERVICE_PORTS`. Use `buildServiceUrl(service,
 | **ecom-api** | 42072 | Stripe checkout, webhooks, purchases, subscriptions, Connect | Session + Stripe HMAC |
 | **admin-api** | 42073 | Analytics, content/customer management | Session + org management role |
 | **identity-api** | 42074 | User profiles, preferences, org membership (user side) | Session auth |
-| **notifications-api** | 42075 | Email templates, sending (Resend), unsubscribe | Session + worker HMAC |
+| **notifications-api** | 42075 | Email templates, sending, unsubscribe | Session + worker HMAC |
 | **media-api** | 4002 | Transcoding (RunPod), webhooks, status, orphan cleanup | Worker HMAC + RunPod HMAC |
 | **dev-cdn** | 4100 | Local R2 proxy (development only) | None |
 

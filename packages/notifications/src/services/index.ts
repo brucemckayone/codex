@@ -6,6 +6,16 @@
 
 // Branding Cache
 export { BrandingCache } from './branding-cache';
+// Which mail service sends, and what follows a refusal
+export {
+  type CloudflareRoute,
+  cloudflareRoute,
+} from './cloudflare-route';
+// What becomes of an email after a service took it
+export {
+  EmailOutcomeService,
+  type OutcomeNoted,
+} from './email-outcome-service';
 // Notification Preferences Service
 export {
   NotificationPreferencesService,

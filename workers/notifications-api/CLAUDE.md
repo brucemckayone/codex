@@ -1,6 +1,6 @@
 # Notifications-API Worker (port 42075)
 
-Email template management (CRUD across three scopes) and sending via Resend. Includes unsubscribe token handling and a worker-to-worker send endpoint used by all other workers.
+Email template management (CRUD across three scopes) and [sending](../../docs/notifications/sending.md). Includes unsubscribe token handling and a worker-to-worker send endpoint used by all other workers.
 
 ## Endpoints
 
@@ -69,11 +69,11 @@ First match wins.
 
 | Environment | Provider | Config |
 |---|---|---|
-| Production | **Resend** | `RESEND_API_KEY` required |
+| Production | **Resend** or **Cloudflare** | `EMAIL_SERVICE` |
 | Development | **Console** (or MailHog) | Logs to terminal; `MAILHOG_URL` optional |
 | Test | **InMemory** | Captures for assertions |
 
-`USE_MOCK_EMAIL=true` forces console/mock provider regardless of environment.
+`USE_MOCK_EMAIL=true` forces the mock everywhere.
 
 ## Bindings / Env
 
@@ -83,7 +83,8 @@ First match wins.
 | `RATE_LIMIT_STRICT` / `RATE_LIMIT_API` | Yes | Native per-preset rate-limit bindings (unsubscribe limiter counts in `RATE_LIMIT_API`) — `RATE_LIMIT_KV` was removed (Codex-kgrdp.17) |
 | `AUTH_SESSION_KV` | Yes | Session auth (KV check on startup) |
 | `WORKER_SHARED_SECRET` | Yes | HMAC for `/internal/send`; also used for unsubscribe token signing |
-| `RESEND_API_KEY` | No | Required in production for email delivery |
+| `RESEND_API_KEY` | Production | Resend |
+| `EMAIL`, `EMAIL_TRY_CLOUDFLARE` | No | Cloudflare |
 | `FROM_EMAIL` | No | Sender address |
 | `FROM_NAME` | No | Sender display name |
 | `USE_MOCK_EMAIL` | No | Force mock provider (dev/test override) |
