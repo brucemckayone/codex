@@ -34,6 +34,7 @@ import {
   takeFirst,
   teardownTestDatabase,
 } from '@codex/test-utils';
+import { eq } from 'drizzle-orm';
 import type Stripe from 'stripe';
 import {
   afterAll,
@@ -689,5 +690,28 @@ describe('SubscriptionService.cancelForFullRefund (Codex-2hxff.10)', () => {
     });
     expect(stripe.subscriptions.cancel).not.toHaveBeenCalled();
     expect(obs.error).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['before', -60_000, { kind: 'course', gone: true }],
+    ['after', 60_000, undefined],
+  ] as const)('a course plan whose portal was deleted %s it was recorded', async (_, ms, says) => {
+    const plan = await courseSubscription();
+    stripeKnowsEnded(plan.stripeSubscriptionId, 'in_course_for_nothing');
+    await db
+      .update(courses)
+      .set({ deletedAt: new Date(plan.createdAt.getTime() + ms) })
+      .where(eq(courses.id, courseId));
+    try {
+      const ended = await service.cancelForFullRefund(fullRefund());
+      expect(ended?.superseded).toEqual(
+        says && { ...says, courseTitle: 'Refunded Course' }
+      );
+    } finally {
+      await db
+        .update(courses)
+        .set({ deletedAt: null })
+        .where(eq(courses.id, courseId));
+    }
   });
 });

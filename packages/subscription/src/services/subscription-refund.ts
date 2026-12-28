@@ -36,6 +36,7 @@ import {
   eq,
   inArray,
   isNotNull,
+  lt,
   ne,
   notInArray,
   or,
@@ -94,7 +95,12 @@ export type SupersededSubscriptionRefund =
       /** The old subscription's tier. */
       tierName: string;
     }
-  | { kind: 'course'; courseTitle: string };
+  | {
+      kind: 'course';
+      courseTitle: string;
+      /** Nothing stands: the portal was deleted before the plan was recorded. */
+      gone?: true;
+    };
 
 /**
  * A subscription the refund cancelled now; or a duplicate's refund, or an
@@ -310,7 +316,8 @@ async function duplicateRefund(
  * cancels, so the refund's own event can find the old subscription still
  * active at Stripe: our row, not Stripe, says it is not live. (Our row live
  * and canceled at Stripe cannot sit beside another live row: the one-live
- * index forbids two.)
+ * index forbids two.) And what it says of a plan that bought nothing, for its
+ * portal was gone before it was recorded (`boughtNothing`).
  */
 async function supersededRefund(
   deps: SubscriptionRefundDeps,
@@ -318,6 +325,18 @@ async function supersededRefund(
 ): Promise<SupersededSubscriptionRefund | undefined> {
   const liveStatuses = [...ACCESS_GRANTING_SUBSCRIPTION_STATUSES];
   if (subscription.kind === 'course') {
+    const [forNothing] = await deps.db
+      .select({ courseTitle: courses.title })
+      .from(courseSubscriptions)
+      .innerJoin(courses, eq(courses.id, courseSubscriptions.courseId))
+      .where(
+        and(
+          eq(courseSubscriptions.id, subscription.id),
+          lt(courses.deletedAt, courseSubscriptions.createdAt)
+        )
+      )
+      .limit(1);
+    if (forNothing) return { kind: 'course', ...forNothing, gone: true };
     const live = alias(courseSubscriptions, 'live');
     const [row] = await deps.db
       .select({ courseTitle: courses.title })

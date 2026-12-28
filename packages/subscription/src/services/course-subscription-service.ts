@@ -2402,17 +2402,15 @@ export class CourseSubscriptionService extends BaseService {
         .where(eq(courseSubscriptions.id, row.id))
         .limit(1)
     );
-    if (
-      (current?.endedAt || !subscriptionStatusGrantsAccess(status)) &&
-      (await chargeRefundedInFull(this.stripe, chargeId))
-    ) {
+    const over = current?.endedAt || !subscriptionStatusGrantsAccess(status);
+    if (over && (await chargeRefundedInFull(this.stripe, chargeId))) {
       this.obs.info(
         'Invoice for a course subscription that is not live was refunded in full — skipping payouts',
         { courseSubscriptionId: row.id, invoiceId: stripeInvoice.id, chargeId }
       );
       return result;
     }
-    if (current?.endedAt && (await boughtNothing(this.db, row))) {
+    if (over && (await boughtNothing(this.db, row))) {
       await this.refundDuplicateInvoice(row, stripeInvoice);
       return result;
     }

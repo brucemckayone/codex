@@ -341,20 +341,9 @@ function purchaseAccessNote(
     : `You keep access to ${contentTitle}.`;
 }
 
-const SHORT_MONTHS = [
-  'Jan',
-  'Feb',
-  'Mar',
-  'Apr',
-  'May',
-  'Jun',
-  'Jul',
-  'Aug',
-  'Sep',
-  'Oct',
-  'Nov',
-  'Dec',
-];
+const SHORT_MONTHS = 'Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec'.split(
+  ' '
+);
 
 /**
  * A London calendar date as the late-win note draws it, "22 Nov 2026".
@@ -400,9 +389,9 @@ function duplicateSubscriptionNote(duplicate: DuplicateSubscriptionRefund): {
 }
 
 /**
- * An old subscription, revived next to the newer one that stands, was ended
- * and the payment that revived it refunded (owner decision 7): say the buyer
- * still subscribes, and what this refunds.
+ * An old subscription, revived next to the newer one that stands, was ended and
+ * its payment refunded (owner decision 7): the buyer still subscribes. Or its
+ * portal is gone, which is said as for a purchase.
  */
 function supersededSubscriptionNote(superseded: SupersededSubscriptionRefund): {
   contentTitle: string;
@@ -411,9 +400,12 @@ function supersededSubscriptionNote(superseded: SupersededSubscriptionRefund): {
   const refunds =
     'This refunds a payment on your old subscription, which has ended.';
   if (superseded.kind === 'course') {
+    const { courseTitle, gone } = superseded;
     return {
-      contentTitle: `${superseded.courseTitle} subscription`,
-      accessNote: `You still subscribe to ${superseded.courseTitle}. ${refunds}`,
+      contentTitle: `${courseTitle} subscription`,
+      accessNote: gone
+        ? `${courseTitle} is no longer available, so we've refunded you in full.`
+        : `You still subscribe to ${courseTitle}. ${refunds}`,
     };
   }
   return {

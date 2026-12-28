@@ -1266,6 +1266,18 @@ describe('Course-plan subscription drift (Codex-2hxff.15)', () => {
         await isOver(ctx);
       });
 
+      it('over at Stripe before we knew of it, and paid: paid back too', async () => {
+        const ctx = await paidForNothing();
+        await goneIs(ctx.cId, new Date(Date.now() - 60_000));
+        await ctx.service.handleCourseInvoicePaymentSucceeded(
+          ctx.invoice,
+          as(ctx.sub, 'canceled')
+        );
+        expect([...ctx.refunded]).toEqual([ctx.chargeId]);
+        const row = await rowFor(ctx.sub.id);
+        expect(await payoutsFor(row?.id ?? '')).toHaveLength(0);
+      });
+
       it('paid only after both had ended, for time they had: that stays paid', async () => {
         const ctx = await paidForNothing();
         await ctx.service.handleCourseSubscriptionCreated(ctx.sub);
