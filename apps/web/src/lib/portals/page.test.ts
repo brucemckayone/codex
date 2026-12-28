@@ -54,7 +54,9 @@ describe('a portal’s state, as H’s chips sort them (kit/app.js `state`)', ()
       })
     ).toBe('open');
     expect(portalStateOf(portal('t'), { ...visitor, team: true })).toBe('open');
-    expect(portalStateOf(portal('d'), visitor)).toBe('member');
+    expect(
+      portalStateOf(portal('d', { includedInTierIds: ['t1'] }), visitor)
+    ).toBe('member');
     expect(portalStateOf(portal('e', { priceCents: 4900 }), visitor)).toBe(
       'buy'
     );
@@ -62,7 +64,9 @@ describe('a portal’s state, as H’s chips sort them (kit/app.js `state`)', ()
 
   it('being yours does not make a portal open: H has only what opens it', () => {
     // H's Open to me leaves out the portal you are walking when you bought it.
-    expect(portalStateOf(portal('a'), visitor)).toBe('member');
+    expect(
+      portalStateOf(portal('a', { includedInTierIds: ['t1'] }), visitor)
+    ).toBe('member');
   });
 
   it('counts each, so a chip shows only when it has any (H: a count of 0 is no chip)', () => {
@@ -76,11 +80,14 @@ describe('a portal’s state, as H’s chips sort them (kit/app.js `state`)', ()
       owned: 1,
       member: 0,
       buy: 2,
+      shut: 0,
     });
   });
 
   it('the line’s "open to you" is what plays: open and owned (H `playable`)', () => {
-    expect(openToYou({ open: 2, owned: 1, member: 4, buy: 3 })).toBe(3);
+    expect(openToYou({ open: 2, owned: 1, member: 4, buy: 3, shut: 5 })).toBe(
+      3
+    );
   });
 });
 

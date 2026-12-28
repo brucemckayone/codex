@@ -526,12 +526,14 @@ export function waitingMoveKeepLabel(move: Pick<WaitingMove, 'kind'>): string {
 export function waitingMoveBody(
   move: WaitingMove,
   currentPlan: string,
-  formatDate: (iso: string) => string
+  formatDate: (iso: string) => string,
+  /** How the page says a price. */
+  say: (cents: number) => string = formatPrice
 ): string {
   const params = {
     currentPlan,
     plan: move.tierName,
-    price: formatPrice(move.amountCents),
+    price: say(move.amountCents),
   };
   const later = move.laterPrice;
   if (move.kind === 'billing') {
@@ -539,7 +541,7 @@ export function waitingMoveBody(
     return later
       ? m.pricing_billing_notice_body_later_month({
           ...billing,
-          laterPrice: formatPrice(later.amountCents),
+          laterPrice: say(later.amountCents),
           laterDate: formatDate(later.effectiveAt),
         })
       : m.pricing_billing_notice_body_month(billing);
@@ -548,7 +550,7 @@ export function waitingMoveBody(
     return later
       ? m.pricing_move_notice_body_billing_later_month({
           ...params,
-          laterPrice: formatPrice(later.amountCents),
+          laterPrice: say(later.amountCents),
           laterDate: formatDate(later.effectiveAt),
         })
       : m.pricing_move_notice_body_billing_month(params);
@@ -556,7 +558,7 @@ export function waitingMoveBody(
   if (later) {
     const withLater = {
       ...params,
-      laterPrice: formatPrice(later.amountCents),
+      laterPrice: say(later.amountCents),
       laterDate: formatDate(later.effectiveAt),
     };
     return move.billingInterval === 'year'

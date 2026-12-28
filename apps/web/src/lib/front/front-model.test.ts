@@ -57,6 +57,7 @@ const portal = (over: Partial<FrontPortal> = {}): FrontPortal => ({
   stages: 4,
   practices: 12,
   priceCents: null,
+  onPlan: true,
   featured: false,
   ...over,
 });
@@ -414,6 +415,8 @@ describe('the blocks', () => {
     expect(priceOf(portal({ priceCents: 4500 }), true)).toBe('£45 to own');
     expect(priceOf(portal(), true)).toBe('Included with membership');
     expect(priceOf(portal(), false)).toBe('');
+    // Out before anybody can have it: no plan includes it.
+    expect(priceOf(portal({ onPlan: false }), true)).toBe('');
   });
 
   it("puts a portals org's portal before the taste, unless it already leads (H `frontPage`)", () => {

@@ -317,6 +317,7 @@ describe('what the framed Front reports it has', () => {
           stages: 1,
           practices: 1,
           priceCents: null,
+          onPlan: true,
           featured: true,
         },
       ],

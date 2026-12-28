@@ -61,6 +61,7 @@ let envelope = $state.raw<SubscriptionEnvelope | undefined>();
 let standing: Standing;
 let stop: () => void = () => {};
 
+let address = 'http://space.test/pricing';
 function open(first: SubscriptionEnvelope | undefined) {
   envelope = first;
   stop = $effect.root(() => {
@@ -68,7 +69,7 @@ function open(first: SubscriptionEnvelope | undefined) {
       read: () => envelope,
       tiers: () => TIERS,
       orgId: () => ORG,
-      returnUrl: () => 'http://space.test/pricing',
+      at: () => new URL(address),
     });
   });
   flushSync();
@@ -298,7 +299,10 @@ describe('Update payment', () => {
       },
     });
   });
-  afterEach(() => vi.unstubAllGlobals());
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    address = 'http://space.test/pricing';
+  });
 
   it('goes to the card’s own page, and comes back here', async () => {
     open(held({ status: 'past_due' }));
@@ -308,6 +312,17 @@ describe('Update payment', () => {
       returnUrl: 'http://space.test/pricing',
     });
     expect(went.mock.calls).toEqual([['https://pay.test/x']]);
+  });
+
+  it('never comes back to an address that starts a checkout by itself', async () => {
+    address =
+      'http://space.test/pricing?tierId=t1&billingInterval=year&for=film';
+    open(held({ status: 'past_due' }));
+    server.openBillingPortal.mockResolvedValue({ url: 'https://pay.test/x' });
+    await standing.updatePayment();
+    expect(server.openBillingPortal).toHaveBeenCalledExactlyOnceWith({
+      returnUrl: 'http://space.test/pricing?billingInterval=year&for=film',
+    });
   });
 
   it.each([

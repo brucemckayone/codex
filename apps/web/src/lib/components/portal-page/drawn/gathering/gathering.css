@@ -315,7 +315,7 @@
   .buy:not(.not) {
     justify-self: start;
   }
-  .film,
+  .film-line,
   .facts {
     grid-column: 2;
   }
@@ -325,11 +325,11 @@
   .once {
     grid-row: 2;
   }
-  .film {
+  .film-line {
     grid-row: 1;
     align-self: center;
   }
-  .film ~ .facts {
+  .film-line ~ .facts {
     grid-row: 2;
   }
   .facts span {
@@ -1214,7 +1214,7 @@
     .once {
       order: 1;
     }
-    .film {
+    .film-line {
       order: 2;
       margin-inline: auto calc(6 * var(--u));
     }

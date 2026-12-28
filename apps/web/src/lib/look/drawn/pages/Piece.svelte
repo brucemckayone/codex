@@ -34,6 +34,7 @@
   import { toast } from '$lib/components/ui/Toast';
   import { type Piece, pieceOf } from '$lib/kinds/filters';
   import { reducedMotion } from '$lib/motion/view-transition';
+  import { openCardPage } from '$lib/membership/card-page';
   import { orgCopy } from '$lib/org-copy/org-copy.svelte';
   import { piecesOf } from '$lib/org-copy/views/common';
   import { forYouPieceOf } from '$lib/org-copy/views/for-you';
@@ -242,7 +243,6 @@
           next: after && { title: after.title, href: after.href },
           to: {
             pricing: `/pricing?for=${encodeURIComponent(content.slug)}&returnTo=${encodeURIComponent(path)}`,
-            membership: '/membership',
             register,
             signIn,
             support: supportMailto('Access issue'),
@@ -267,6 +267,7 @@
     busy = true;
     try {
       if (what === 'retry') await invalidate('app:auth');
+      if (what === 'card') await openCardPage(page.url.href);
       if (what === 'join' && content.organizationId && !(await joinSpace(content.organizationId))) {
         toast.error(m.offline_could_not_reach());
       }

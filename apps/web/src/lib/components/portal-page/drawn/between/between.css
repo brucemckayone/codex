@@ -250,13 +250,13 @@
     display: block;
     text-decoration: none;
   }
-  .step .st {
+  .step .st-name {
     display: block;
     font-family: var(--font-head);
     font-size: 1.12em;
     font-weight: var(--head-weight);
   }
-  &.lots .step .st {
+  &.lots .step .st-name {
     line-height: 1.15;
   }
   .step b {
@@ -838,7 +838,7 @@
     }
   }
   /* Only their names, where a phone has too many to say more of. */
-  &[data-few] .step :is(.st, .num) {
+  &[data-few] .step :is(.st-name, .num) {
     display: none;
   }
   @media (min-width: 900px) and (min-aspect-ratio: 1/1) {

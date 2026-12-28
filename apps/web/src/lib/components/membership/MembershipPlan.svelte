@@ -15,9 +15,9 @@
   - Cancel your membership: what you keep and until when, then Cancel on
     <date>; Undo is Keep my membership.
 
-  The foot carries Switch to yearly (the saving), Stay yearly while a move to
-  monthly waits, or Keep my membership while it ends; nothing while a payment
-  is due. What each press does is `$lib/membership/held.svelte`, shared with
+  The foot carries Switch to yearly (the saving), the way to stay while a move
+  waits, or Keep my membership while it ends; nothing while a payment is due or
+  in dispute, and in dispute no change is offered at all. What each press does is `$lib/membership/held.svelte`, shared with
   the drawn look; the markup is here.
 -->
 <script lang="ts">
@@ -30,6 +30,7 @@
     type MemberPlan,
     priceWords,
     statusLine,
+    stayWords,
     type TierPrices,
   } from '$lib/membership/plan';
   import type { CurrentSubscription } from '$lib/types';
@@ -74,17 +75,17 @@
     <p class="mem-plan__over">{m.membership_your_plan()}</p>
     <h2 class="mem-plan__name">{plan.tierName}</h2>
     <p class="mem-plan__price">{priceWords(plan.priceCents, plan.interval)}</p>
-    <p class="mem-plan__text mem-plan__status" data-alert={plan.standing === 'due' ? '' : undefined}>
-      {#if plan.standing === 'due'}<AlertCircleIcon />{/if}{statusLine(plan, retryAt)}
+    <p class="mem-plan__text mem-plan__status" data-alert={plan.disputed || plan.standing === 'due' ? '' : undefined}>
+      {#if plan.disputed || plan.standing === 'due'}<AlertCircleIcon />{/if}{statusLine(plan, retryAt)}
     </p>
-    <p class="mem-plan__text">{m.membership_opens()}</p>
+    {#if !plan.disputed}<p class="mem-plan__text">{m.membership_opens()}</p>{/if}
     {#each held.foot ? [held.foot] : [] as f (f.action)}
       <div class="mem-plan__foot">
         <span>{f.text}</span>
         {#if f.action === 'year'}
           <button type="button" class="mem-btn" data-v="on-media" onclick={switchToYearly}>{m.membership_switch_yearly()}</button>
         {:else if f.action === 'stay'}
-          <button type="button" class="mem-btn" data-v="on-media" disabled={held.busy === 'stay'} onclick={stay}>{m.membership_stay_yearly()}</button>
+          <button type="button" class="mem-btn" data-v="on-media" disabled={held.busy === 'stay'} onclick={stay}>{stayWords(plan)}</button>
         {:else}
           <button type="button" class="mem-btn" data-v="on-media" disabled={held.busy === 'keep'} onclick={keep}>{m.membership_keep()}</button>
         {/if}
@@ -93,6 +94,7 @@
   </div>
 
   <ul class="mem-rows" aria-label={m.membership_manage()}>
+    {#if !plan.disputed}
     <li class="mem-row" data-row="change">
       <ArrowLeftRightIcon />
       <div>
@@ -109,6 +111,7 @@
         {held.open === 'change' ? m.membership_close() : m.membership_see_plans()}
       </button>
     </li>
+    {/if}
     {#if held.open === 'change'}
       <li class="mem-panel" id="{uid}-plans">
         <ul class="mem-opts">

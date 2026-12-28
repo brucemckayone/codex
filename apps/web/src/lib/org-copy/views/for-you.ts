@@ -94,16 +94,20 @@ export function forYouStandingOf(
   const { membership } = standing;
   if (membership) {
     const yearly = membership.billingInterval === 'year';
+    // "Renews on" would not be so, and no year is offered: Your membership,
+    // where the welcome leads, says what waits.
+    const unsettled = membership.unsettled && !membership.cancelAtPeriodEnd;
     return {
       kind: 'member',
       tierName: membership.tierName,
-      periodEnd: membership.currentPeriodEnd,
+      periodEnd: unsettled ? null : membership.currentPeriodEnd,
       ending: membership.cancelAtPeriodEnd,
       due: membership.status === 'past_due',
       yearly,
-      saving: yearly
-        ? null
-        : yearSaving(membership.priceMonthly, membership.priceAnnual),
+      saving:
+        yearly || unsettled
+          ? null
+          : yearSaving(membership.priceMonthly, membership.priceAnnual),
     };
   }
   if (standing.team) return { kind: 'team' };

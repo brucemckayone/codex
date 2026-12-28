@@ -396,8 +396,14 @@ describe('remote/journey-checkout', () => {
       expectNoSessionCreated();
     });
 
-    it('sells nothing where that could not be read: no answer is not "no"', async () => {
-      courseEntryMock.mockRejectedValueOnce(new Error('access down'));
+    it.each([
+      ['no answer', () => Promise.reject(new Error('access down'))],
+      [
+        'whether a payment is in dispute was not read',
+        () => Promise.resolve({ canEnter: false }),
+      ],
+    ])('sells nothing where that could not be read, which is not "no": %s', async (_, answer) => {
+      courseEntryMock.mockImplementationOnce(answer);
 
       const { result, redirectedTo } = await submit({ offerId: 'purchase' });
 

@@ -12,7 +12,6 @@ import {
 
 const TO = {
   pricing: '/pricing?for=x',
-  membership: '/membership',
   register: '/register?redirect=x',
   signIn: '/login?redirect=x',
   support: 'mailto:support',
@@ -247,6 +246,16 @@ describe('what would open it', () => {
       'It opens only inside its portal.',
     ]);
   });
+});
+
+it('a payment failed: to their card, and not to a page that would sell them the plan they have', () => {
+  const step = next({
+    kind: 'lost',
+    by: 'payment_failed',
+    under: { kind: 'plan', buyCents: null },
+  });
+  expect(step.main).toEqual({ words: 'Change card', act: 'card' });
+  expect(step.second).toBeNull();
 });
 
 describe('never a price, and never a way to pay', () => {

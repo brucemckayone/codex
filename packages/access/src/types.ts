@@ -136,11 +136,12 @@ export interface WithdrawnContent {
  * dispute holds back the user's grant to the course while nothing else
  * opens it (Codex-2hxff.60), so the course page shows the dispute notice
  * instead of Buy or Join. The same predicate as the course shelf's
- * `EnrolledCourseSummary.disputeHold`. The kind only, never a date.
+ * `EnrolledCourseSummary.disputeHold`. The kind only, never a date. Absent
+ * when it could not be read: nothing is sold on that.
  */
 export interface CourseEntryResponse {
   canEnter: boolean;
-  disputeHold: 'purchase_dispute' | 'subscription_dispute' | null;
+  disputeHold?: 'purchase_dispute' | 'subscription_dispute' | null;
 }
 
 /**

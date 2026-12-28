@@ -16,6 +16,7 @@ import {
   optionsOf,
   planOf,
   statusLine,
+  stayWords,
 } from './plan';
 
 const CIRCLE = {
@@ -165,6 +166,69 @@ describe('the page’s words, as the mock says them', () => {
     expect(
       footOf(member({ billingInterval: 'year', amountCents: 5030 }))
     ).toBeNull();
+  });
+
+  /** Down to a cheaper plan at the renewal: the row's own price is the next one. */
+  const moving = (over: object = {}) =>
+    member({
+      amountCents: 299,
+      heldAmountCents: 499,
+      pendingTierChange: {
+        kind: 'plan',
+        tierId: 'tier-seed',
+        tierName: 'Seed',
+        amountCents: 299,
+        billingInterval: 'month',
+        effectiveAt: '2026-12-14T10:00:00.000Z',
+        laterPrice: null,
+        ...over,
+      } as CurrentSubscription['pendingTierChange'],
+    } as Partial<CurrentSubscription>);
+
+  it('a move to another plan waits: when, to what, and the way to call it off; never that it renews', () => {
+    const plan = moving();
+    expect(headLine(plan, false)).toBe(
+      'Circle, £4.99 a month. Moving to Seed on 14 December.'
+    );
+    expect(statusLine(plan, null)).toBe(
+      'Moving to Seed on 14 December. You keep Circle until then. Seed is £2.99 a month after that.'
+    );
+    expect(statusLine(plan, null, (cents) => `${cents}p`)).toContain(
+      'Seed is 299p a month'
+    );
+    expect(footOf(plan)).toEqual({
+      text: 'You can call it off until then.',
+      action: 'stay',
+    });
+    expect(stayWords(plan)).toBe('Keep current plan');
+    // Cancelled or unpaid meanwhile: that is said first.
+    const ending = { ...plan, standing: 'ends' } as const;
+    expect(statusLine(ending, null)).toMatch(/^You cancelled\./);
+    expect(footOf(ending)?.action).toBe('keep');
+  });
+
+  it('a move from the year to the month is stayed on by the year', () => {
+    expect(stayWords(moving({ kind: 'billing' }))).toBe('Stay yearly');
+  });
+
+  it('a payment in dispute: that and nothing else; it can still be stopped', () => {
+    for (const plan of [
+      member({ disputedAt: '2026-12-01T10:00:00.000Z' }),
+      { ...moving(), disputed: true },
+    ]) {
+      expect(headLine(plan, false)).toBe(
+        'Circle, £4.99 a month. A payment for it is being looked into.'
+      );
+      const said = statusLine(plan, null);
+      expect(said).toContain('looked into');
+      expect(said).not.toMatch(/[Rr]enews|Moving/);
+      expect(footOf(plan)).toBeNull();
+      // What it opens is closed meanwhile: nothing says that it stays open.
+      expect(cancelRowLine(plan)).toBe('It ends on 14 December.');
+      expect(cancelTicks(plan, [])[0]).toBe(
+        'It ends on 14 December. You are not charged again.'
+      );
+    }
   });
 
   it('the rows: Cancel only while it renews', () => {
