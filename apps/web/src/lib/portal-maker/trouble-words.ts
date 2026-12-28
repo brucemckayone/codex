@@ -21,7 +21,10 @@ export function troubleWords(trouble: Trouble, state: PortalState): string {
     case 'checkout':
       return m.portal_maker_out_trouble_checkout();
     case 'needs':
-      return m.portal_maker_out_trouble_needs();
+      // That is nothing it needs: it is over by itself.
+      return trouble.needs.every((need) => need === 'plan_checkout')
+        ? m.portal_maker_out_trouble_busy()
+        : m.portal_maker_out_trouble_needs();
     case 'refused':
       if (trouble.message) return trouble.message;
       if (!isPublish) return m.portal_maker_out_trouble();

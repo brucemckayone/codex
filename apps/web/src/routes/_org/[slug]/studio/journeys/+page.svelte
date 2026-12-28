@@ -29,7 +29,9 @@
   } from '$lib/remote/journeys.remote';
   import { mayChooseLook } from '$lib/look/look';
   import { queryErrorMessage } from '$lib/remote/query-result';
+  import { portalHref } from '$lib/portal-maker/row-words';
   import { getThumbnailUrl } from '$lib/utils/image';
+  import * as m from '$paraglide/messages';
 
   const { data } = $props();
 
@@ -553,6 +555,10 @@
   </header>
 
   <div class="journeys__body">
+    <div class="journeys__way-in">
+      <p>{m.portal_maker_way_in()}</p>
+      <a href="/studio/portals">{m.portal_maker_way_in_go()}</a>
+    </div>
     <!-- `role="alert"` so the failure is announced rather than only painted —
          a control's own label snaps back on refresh, which is silent. -->
     {#if featureError}
@@ -566,7 +572,7 @@
     {/if}
     {#if mayChooseLook(data.org.slug)}
       <!-- A failed read of the list is the list's own to say (`loadError`). -->
-      <DrawCovers portals={items} />
+      <DrawCovers portals={items.filter((j) => !j.inMaker)} />
     {/if}
     {#if loading}
       <ul class="journeys__rows" role="list">
@@ -633,7 +639,10 @@
             </div>
             <div class="journey-row__main">
               <div class="journey-row__title-line">
-                <a class="journey-row__title" href="/studio/journeys/{j.id}/page">
+                <a
+                  class="journey-row__title"
+                  href={j.inMaker ? portalHref(j.id) : `/studio/journeys/${j.id}/page`}
+                >
                   {j.title}
                 </a>
                 <span class="journey-row__status" data-status={j.status}>{j.status}</span>
@@ -693,46 +702,54 @@
                   >
                     View live ↗
                   </a>
-                  <button
-                    type="button"
-                    class="journey-row__action"
-                    disabled={statusPending?.pageId === j.id}
-                    title="Take the portal offline — anyone enrolled loses it until you publish again"
-                    onclick={() => requestStatus(j, 'draft')}
-                  >
-                    {busyLabel(j.id, 'draft', 'Unpublish', 'Unpublishing…')}
-                  </button>
-                {:else if j.status === 'archived'}
-                  <button
-                    type="button"
-                    class="journey-row__action"
-                    disabled={statusPending?.pageId === j.id}
-                    title="Bring this portal back as a draft — it stays offline until you publish it"
-                    onclick={() => requestStatus(j, 'draft')}
-                  >
-                    {busyLabel(j.id, 'draft', 'Restore', 'Restoring…')}
-                  </button>
-                {:else}
-                  <button
-                    type="button"
-                    class="journey-row__action"
-                    disabled={statusPending?.pageId === j.id}
-                    title="Make this portal public at /journeys/{j.slug}"
-                    onclick={() => requestStatus(j, 'published')}
-                  >
-                    {busyLabel(j.id, 'published', 'Publish', 'Publishing…')}
-                  </button>
                 {/if}
-                {#if j.status !== 'archived'}
-                  <button
-                    type="button"
-                    class="journey-row__action"
-                    disabled={statusPending?.pageId === j.id}
-                    title="Shelve this portal — Restore brings it back as a draft"
-                    onclick={() => requestStatus(j, 'archived')}
-                  >
-                    {busyLabel(j.id, 'archived', 'Archive', 'Archiving…')}
-                  </button>
+                <!--
+                  Once a portal was published from the maker, everything about it
+                  is done there: the server refuses it here.
+                -->
+                {#if !j.inMaker}
+                  {#if j.status === 'published'}
+                    <button
+                      type="button"
+                      class="journey-row__action"
+                      disabled={statusPending?.pageId === j.id}
+                      title="Take the portal offline — anyone enrolled loses it until you publish again"
+                      onclick={() => requestStatus(j, 'draft')}
+                    >
+                      {busyLabel(j.id, 'draft', 'Unpublish', 'Unpublishing…')}
+                    </button>
+                  {:else if j.status === 'archived'}
+                    <button
+                      type="button"
+                      class="journey-row__action"
+                      disabled={statusPending?.pageId === j.id}
+                      title="Bring this portal back as a draft — it stays offline until you publish it"
+                      onclick={() => requestStatus(j, 'draft')}
+                    >
+                      {busyLabel(j.id, 'draft', 'Restore', 'Restoring…')}
+                    </button>
+                  {:else}
+                    <button
+                      type="button"
+                      class="journey-row__action"
+                      disabled={statusPending?.pageId === j.id}
+                      title="Make this portal public at /journeys/{j.slug}"
+                      onclick={() => requestStatus(j, 'published')}
+                    >
+                      {busyLabel(j.id, 'published', 'Publish', 'Publishing…')}
+                    </button>
+                  {/if}
+                  {#if j.status !== 'archived'}
+                    <button
+                      type="button"
+                      class="journey-row__action"
+                      disabled={statusPending?.pageId === j.id}
+                      title="Shelve this portal — Restore brings it back as a draft"
+                      onclick={() => requestStatus(j, 'archived')}
+                    >
+                      {busyLabel(j.id, 'archived', 'Archive', 'Archiving…')}
+                    </button>
+                  {/if}
                 {/if}
               </div>
               <!--
@@ -748,34 +765,36 @@
                 offers the unpublish that unblocks it, which a hidden control
                 cannot do and a `disabled` one can only do to a pointer.
               -->
-              <div class="journey-row__manage">
-                <button
-                  type="button"
-                  class="journey-row__action"
-                  disabled={managePending?.pageId === j.id}
-                  title="Copy this sales page as a new draft — it shares this portal’s curriculum, cover and prices"
-                  onclick={() => requestDuplicate(j)}
-                >
-                  {managePending?.pageId === j.id &&
-                  managePending.kind === 'duplicate'
-                    ? 'Duplicating…'
-                    : 'Duplicate'}
-                </button>
-                <button
-                  type="button"
-                  class="journey-row__action journey-row__action--danger"
-                  disabled={managePending?.pageId === j.id}
-                  title={j.status === 'published'
-                    ? 'Unpublish this portal first — a live sales page cannot be deleted'
-                    : 'Remove this sales page — the course, its curriculum and every purchase are kept'}
-                  onclick={() => requestDelete(j)}
-                >
-                  {managePending?.pageId === j.id &&
-                  managePending.kind === 'delete'
-                    ? 'Deleting…'
-                    : 'Delete'}
-                </button>
-              </div>
+              {#if !j.inMaker}
+                <div class="journey-row__manage">
+                  <button
+                    type="button"
+                    class="journey-row__action"
+                    disabled={managePending?.pageId === j.id}
+                    title="Copy this sales page as a new draft — it shares this portal’s curriculum, cover and prices"
+                    onclick={() => requestDuplicate(j)}
+                  >
+                    {managePending?.pageId === j.id &&
+                    managePending.kind === 'duplicate'
+                      ? 'Duplicating…'
+                      : 'Duplicate'}
+                  </button>
+                  <button
+                    type="button"
+                    class="journey-row__action journey-row__action--danger"
+                    disabled={managePending?.pageId === j.id}
+                    title={j.status === 'published'
+                      ? 'Unpublish this portal first — a live sales page cannot be deleted'
+                      : 'Remove this sales page — the course, its curriculum and every purchase are kept'}
+                    onclick={() => requestDelete(j)}
+                  >
+                    {managePending?.pageId === j.id &&
+                    managePending.kind === 'delete'
+                      ? 'Deleting…'
+                      : 'Delete'}
+                  </button>
+                </div>
+              {/if}
               <div class="journey-row__nav">
                 <!--
                   Homepage promotion. A toggle BUTTON with `aria-pressed` rather
@@ -790,24 +809,26 @@
                   the control disappearing and leaving the creator wondering where
                   it went.
                 -->
-                <button
-                  type="button"
-                  class="journey-row__action journey-row__action--feature"
-                  aria-pressed={j.featured ? 'true' : 'false'}
-                  disabled={featurePendingId === j.id}
-                  title={j.status === 'published'
-                    ? j.featured
-                      ? 'Showing in Editor’s picks on the homepage'
-                      : 'Give this portal a slide in Editor’s picks'
-                    : 'Takes effect on the homepage once this portal is published'}
-                  onclick={() => toggleFeatured(j.id, !j.featured)}
-                >
-                  {featurePendingId === j.id
-                    ? 'Saving…'
-                    : j.featured
-                      ? 'Featured'
-                      : 'Feature'}
-                </button>
+                {#if !j.inMaker}
+                  <button
+                    type="button"
+                    class="journey-row__action journey-row__action--feature"
+                    aria-pressed={j.featured ? 'true' : 'false'}
+                    disabled={featurePendingId === j.id}
+                    title={j.status === 'published'
+                      ? j.featured
+                        ? 'Showing in Editor’s picks on the homepage'
+                        : 'Give this portal a slide in Editor’s picks'
+                      : 'Takes effect on the homepage once this portal is published'}
+                    onclick={() => toggleFeatured(j.id, !j.featured)}
+                  >
+                    {featurePendingId === j.id
+                      ? 'Saving…'
+                      : j.featured
+                        ? 'Featured'
+                        : 'Feature'}
+                  </button>
+                {/if}
                 <!--
                   Curriculum and Insights are both COURSE artifacts (each resolves
                   the page to its subject course server-side), so both sit behind
@@ -815,15 +836,20 @@
                   and an ungated link would 404.
                 -->
                 {#if j.subjectType === 'course'}
-                  <a class="journey-row__action" href="/studio/journeys/{j.id}/curriculum">
-                    Curriculum
-                  </a>
+                  {#if !j.inMaker}
+                    <a class="journey-row__action" href="/studio/journeys/{j.id}/curriculum">
+                      Curriculum
+                    </a>
+                  {/if}
                   <a class="journey-row__action" href="/studio/journeys/{j.id}/insights">
                     Insights
                   </a>
                 {/if}
-                <a class="journey-row__action journey-row__action--primary" href="/studio/journeys/{j.id}/page">
-                  Edit page
+                <a
+                  class="journey-row__action journey-row__action--primary"
+                  href={j.inMaker ? portalHref(j.id) : `/studio/journeys/${j.id}/page`}
+                >
+                  {j.inMaker ? m.portal_maker_way_in_row() : 'Edit page'}
                 </a>
               </div>
             </div>
@@ -1018,6 +1044,47 @@
 
   .journeys__body {
     padding-top: var(--space-5);
+  }
+
+  .journeys__way-in {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-3) var(--space-4);
+    margin-bottom: var(--space-3);
+    padding: var(--space-3) var(--space-4);
+    border-radius: var(--radius-md);
+    background-color: var(--color-surface-secondary);
+  }
+
+  .journeys__way-in p {
+    flex: 1 1 18rem;
+    max-width: var(--measure-lede);
+    margin: 0;
+    color: var(--color-text);
+  }
+
+  .journeys__way-in a {
+    display: inline-flex;
+    align-items: center;
+    min-height: var(--space-11);
+    padding-inline: var(--space-4);
+    border: var(--border-width) var(--border-style) var(--color-border-strong);
+    border-radius: var(--radius-button, var(--radius-md));
+    color: var(--color-text);
+    font-weight: var(--font-semibold);
+    text-decoration: none;
+    transition: var(--transition-colors);
+  }
+
+  .journeys__way-in a:hover {
+    background-color: var(--color-surface-tertiary);
+  }
+
+  .journeys__way-in a:focus-visible {
+    outline: var(--border-width-thick) solid var(--color-focus);
+    outline-offset: 2px;
   }
 
   .journeys__rows {

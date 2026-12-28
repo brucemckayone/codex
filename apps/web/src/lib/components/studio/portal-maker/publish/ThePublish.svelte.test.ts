@@ -442,6 +442,10 @@ describe('a publish that doesn’t end well', () => {
     change();
     await press('Publish it');
     const alert = document.querySelector('[role=alert]');
+    // Nothing is missing, so nothing is said to be needed first.
+    expect(text(alert)).toMatch(
+      /^Nothing was published\. Somebody is at the checkout/
+    );
     expect(text(alert)).toContain('Try again in an hour.');
     expect(alert?.querySelector('button')).toBeNull();
     expect(button('Publish it')?.disabled).toBe(false);

@@ -157,6 +157,10 @@
       {/each}
     </ol>
   {/if}
+  <div class="portals__back">
+    <p>{m.portal_maker_list_back()}</p>
+    <a href="/studio/journeys">{m.portal_maker_list_back_go()}</a>
+  </div>
 </div>
 
 <style>
@@ -211,6 +215,28 @@
   .portals__press:hover {
     background-color: var(--color-interactive-hover);
     color: var(--color-on-interactive-hover);
+  }
+
+  .portals__back {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    column-gap: var(--space-4);
+  }
+
+  .portals__back p {
+    margin: 0;
+    max-width: none;
+    color: var(--color-text-secondary);
+  }
+
+  .portals__back a {
+    display: inline-flex;
+    align-items: center;
+    min-height: var(--space-11);
+    color: var(--color-text);
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
   }
 
   .portals__filter {

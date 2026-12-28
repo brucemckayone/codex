@@ -99,6 +99,17 @@ async function menuOf(name: string) {
   };
 }
 
+describe('the way back to the page builder', () => {
+  it('is there once, whatever is said of the list', () => {
+    for (const over of [{}, { rows: null }, { rows: null, failed: 'Down' }]) {
+      show(over as never);
+      const back = hrefs(document).filter((to) => to === '/studio/journeys');
+      expect(back).toHaveLength(1);
+      if (component) unmount(component);
+    }
+  });
+});
+
 describe('the three answers', () => {
   it('reading: says nothing about how many there are', () => {
     show({ rows: null, earnings: null });
@@ -123,7 +134,10 @@ describe('the three answers', () => {
   it('read and empty: only then invites the first one', () => {
     show({ rows: [], earnings: [] });
     expect(text()).toContain('Make your first portal');
-    expect(hrefs(document)).toEqual(['/studio/portals/new']);
+    expect(hrefs(document)).toEqual([
+      '/studio/portals/new',
+      '/studio/journeys',
+    ]);
     expect(text()).not.toContain('Nothing sold');
   });
 });
