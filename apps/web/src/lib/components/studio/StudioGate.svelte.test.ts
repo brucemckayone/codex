@@ -60,8 +60,11 @@ const FOR_MANAGERS = [
   '/studio/team',
   '/studio/customers',
   '/studio/settings',
+  '/studio/monetisation',
+  '/studio/monetisation/tiers/abc',
   '/studio/monetisation/pricing-faq',
   '/studio/monetisation/revenue-share',
+  '/studio/payouts',
 ];
 const FOR_THE_OWNER = [
   '/studio/subscribers',

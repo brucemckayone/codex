@@ -77,6 +77,7 @@
   import {
     listTiers,
     getMyConnectStatus,
+    getOrganizationPayoutStatus,
     getSubscriptionStats,
     getTierAccessSummary,
     getTierDeleteImpact,
@@ -117,12 +118,17 @@
   // Role guard. Wait for data.userRole to populate — ssr=false means
   // first render has data.userRole === undefined.
   $effect(() => {
-    if (data.userRole !== undefined && data.userRole !== 'owner') {
+    if (
+      data.userRole !== undefined &&
+      data.userRole !== 'owner' &&
+      data.userRole !== 'admin'
+    ) {
       goto('/studio');
     }
   });
 
   const isOwner = $derived(data.userRole === 'owner');
+  const mayManage = $derived(isOwner || data.userRole === 'admin');
   const orgId = $derived(data.org?.id);
 
   // ─── Client-side queries (SPA pattern) ─────────────────────────────────
@@ -132,7 +138,15 @@
   // The owner's OWN payout account — the account this org's money is paid to.
   // Set-up, re-check and the Stripe dashboard all go through the self-scoped
   // /connect/me routes: nobody acts on another person's account (Codex-2hxff.1).
-  const connectQuery = $derived(getMyConnectStatus());
+  // An admin's own account says nothing about the space, so an admin reads the
+  // space's status and is offered nothing to do about it.
+  const connectQuery = $derived(
+    isOwner
+      ? getMyConnectStatus()
+      : mayManage && orgId
+        ? getOrganizationPayoutStatus(orgId)
+        : null
+  );
   const settingsQuery = $derived(orgId ? getOrgSettings(orgId) : null);
   const statsQuery = $derived(orgId ? getSubscriptionStats(orgId) : null);
   // How each tier's price change is going (Codex-2hxff.86). Beside the tier
@@ -204,7 +218,9 @@
   // read it as a verdict (the badge, the set-up button, the two needs-Connect
   // hints and the readiness prompt) checks `connectFailed` first.
   const connectState = $derived(
-    connectQueryState(connectQuery as QueryResult<ConnectStatusPayload>)
+    connectQueryState(
+      connectQuery as QueryResult<Partial<ConnectStatusPayload>> | null
+    )
   );
   // A Retry hands this page a NEW query that reads as loading until it
   // settles (kit drops a query whose read failed; see LoadFailedAlert), so the
@@ -214,14 +230,13 @@
   const connectFailed = $derived(
     connectState.kind === 'failed' || connectRetrying
   );
-  const connectStatus = $derived<ConnectStatusPayload>(
-    connectState.kind === 'ok'
-      ? connectState.status
-      : {
-          isConnected: false, accountId: null, chargesEnabled: false, payoutsEnabled: false, status: null, requirements: null,
-          requirementsFetchFailed: false,
-        }
-  );
+  const connectStatus = $derived<ConnectStatusPayload>({
+    isConnected: false, accountId: null, chargesEnabled: false, payoutsEnabled: false, status: null, requirements: null,
+    requirementsFetchFailed: false,
+    // The space's status, which an admin reads, has no account id and no
+    // requirements: those are the owner's.
+    ...(connectState.kind === 'ok' ? connectState.status : {}),
+  });
 
   // The real error goes to the logger (which redacts), never into the DOM.
   // The read's own state, not `connectFailed`: the query a Retry is waiting
@@ -230,7 +245,7 @@
     if (connectState.kind === 'failed') {
       logRawError(
         'payout account status failed to load',
-        queryErrorMessage((connectQuery as QueryResult<unknown>).error)
+        queryErrorMessage((connectQuery as QueryResult<unknown> | null)?.error)
       );
     }
   });
@@ -350,11 +365,14 @@
    * Every other blocking state is fully described 200px below. Rendering the
    * prompt for those too would restate it — the duplication this pass removes.
    *
+   * Never for an admin: what it asks for is the owner's to do.
+   *
    * Never on a failed read: `readiness` is then computed from the "no account"
    * default, so it would warn a set-up owner that money has nowhere to land.
    */
   const showReadinessPrompt = $derived(
-    !connectFailed &&
+    isOwner &&
+      !connectFailed &&
       ((readiness.blocking && readiness.hasSubscribers) ||
         readiness.state === 'stripe_unknown')
   );
@@ -474,16 +492,20 @@
     );
   }
 
+  // Who they are is the owner's to see.
+  const subscribersHref = $derived(
+    isOwner ? '/studio/subscribers' : undefined
+  );
   const statBand = $derived<MoneyStat[]>([
     {
       label: m.monetisation_stats_total(),
       value: stats.totalSubscribers,
-      href: '/studio/subscribers',
+      href: subscribersHref,
     },
     {
       label: m.monetisation_stats_active(),
       value: stats.activeSubscribers,
-      href: '/studio/subscribers',
+      href: subscribersHref,
     },
     { label: m.monetisation_stats_mrr(), value: formatPrice(stats.mrrCents) },
   ]);
@@ -817,7 +839,7 @@
   //      at Stripe.
   onMount(() => {
     const connectParam = page.url.searchParams.get('connect');
-    if (!connectParam || !orgId) return;
+    if (!connectParam || !orgId || !isOwner) return;
 
     function stripParam() {
       const url = new URL(page.url);
@@ -1410,7 +1432,7 @@
   <meta name="robots" content="noindex" />
 </svelte:head>
 
-{#if !isOwner}
+{#if !mayManage}
   <!-- Redirecting... -->
 {:else}
 <div class="monetisation">
@@ -1532,7 +1554,11 @@
           {/if}
         {/if}
       </div>
-      <Card.Description>{m.monetisation_connect_description()}</Card.Description>
+      <Card.Description>
+        {isOwner
+          ? m.monetisation_connect_description()
+          : m.monetisation_connect_description_admin()}
+      </Card.Description>
     </Card.Header>
     <Card.Content>
       <!-- Mounted unconditionally (see LoadFailedAlert): its status line has to
@@ -1540,8 +1566,12 @@
       <LoadFailedAlert
         query={connectQuery}
         bind:retrying={connectRetrying}
-        message={m.money_setup_load_failed()}
-        againMessage={m.money_setup_load_failed_again()}
+        message={isOwner
+          ? m.money_setup_load_failed()
+          : m.monetisation_connect_load_failed_admin()}
+        againMessage={isOwner
+          ? m.money_setup_load_failed_again()
+          : m.monetisation_connect_load_failed_again_admin()}
         loadedMessage={m.money_setup_load_retry_ok()}
         data-testid="connect-load-error"
       />
@@ -1612,6 +1642,7 @@
           </Alert>
         {/if}
 
+        {#if isOwner}
         <div class="connect-actions">
           {#if !connectStatus.isConnected}
             <Button onclick={handleConnectOnboard} loading={connectLoading} data-testid="connect-stripe-btn">
@@ -1627,6 +1658,7 @@
             </Button>
           {/if}
         </div>
+        {/if}
       {/if}
     </Card.Content>
   </Card.Root>
@@ -1671,7 +1703,9 @@
         <Alert variant="error" style="margin-top: var(--space-3)">{featureToggleError}</Alert>
       {/if}
       {#if !dataLoading && !connectFailed && !settingsFailed && (!connectStatus.isConnected || connectStatus.status !== 'active')}
-        <p class="feature-toggle-disabled-hint">{m.monetisation_feature_requires_connect()}</p>
+        <p class="feature-toggle-disabled-hint">{isOwner
+          ? m.monetisation_feature_requires_connect()
+          : m.monetisation_feature_requires_connect_admin()}</p>
       {/if}
     </Card.Content>
   </Card.Root>
@@ -1719,7 +1753,9 @@
     <Card.Content>
       {#if !dataLoading && !connectFailed && !connectReady}
         <Alert variant="info" style="margin-bottom: var(--space-4)">
-          {m.monetisation_tiers_requires_connect()}
+          {isOwner
+            ? m.monetisation_tiers_requires_connect()
+            : m.monetisation_tiers_requires_connect_admin()}
         </Alert>
       {/if}
       <LoadFailedAlert
@@ -1802,14 +1838,18 @@
                 {#if tierStats && tierStats.count > 0}
                   <!-- Per-tier count, folded in from the separate breakdown card
                        that restated the stats band verbatim. -->
-                  <a class="tier-subscribers" href="/studio/subscribers?tierId={tier.id}">
+                  <svelte:element
+                    this={isOwner ? 'a' : 'span'}
+                    class="tier-subscribers"
+                    href={isOwner ? `/studio/subscribers?tierId=${tier.id}` : undefined}
+                  >
                     {tierStats.count === 1
                       ? m.monetisation_tier_subscribers_one()
                       : m.monetisation_tier_subscribers({ count: String(tierStats.count) })}
                     <span class="tier-subscribers-mrr">
                       {formatPrice(tierStats.mrrCents)}/{m.monetisation_tier_monthly()}
                     </span>
-                  </a>
+                  </svelte:element>
                 {/if}
                 <!-- What the tier includes, the way into its checklist
                      (Codex-2hxff.91). Streamed: a skeleton while the summary
@@ -2197,9 +2237,11 @@
                         })}
                   {/if}
                 </span>
-                <a class="alert-link" href="/studio/subscribers?tierId={deletingTier.id}">
-                  {m.monetisation_tier_delete_refused_view({ name })}
-                </a>
+                {#if isOwner}
+                  <a class="alert-link" href="/studio/subscribers?tierId={deletingTier.id}">
+                    {m.monetisation_tier_delete_refused_view({ name })}
+                  </a>
+                {/if}
               {/if}
             </span>
           </span>
@@ -2730,7 +2772,7 @@
     transition: var(--transition-colors);
   }
 
-  .tier-subscribers:hover {
+  a.tier-subscribers:hover {
     color: var(--color-text);
     border-bottom-color: var(--color-border-strong, var(--color-border));
   }

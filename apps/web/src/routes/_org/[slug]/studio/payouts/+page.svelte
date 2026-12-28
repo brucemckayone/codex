@@ -1,7 +1,7 @@
 <!--
   @component StudioPayouts (Codex-zqaxo, rebuilt Codex-05vp8)
 
-  Owner-only payouts ledger surface for the org. Shows every transfer
+  The org's payouts ledger, for its owner and admins. Shows every transfer
   event (success/pending/failed) with KPI cards, an exception banner,
   status + date-range filters, and a Stripe deep-link per paid row.
 
@@ -98,14 +98,15 @@
 
   let { data } = $props();
 
-  // Role guard — owner only. Mirror billing/monetisation/sales pattern.
+  // Role guard — the owner and the admins, as on Monetisation.
   $effect(() => {
-    if (data.userRole !== 'owner') {
+    if (data.userRole !== 'owner' && data.userRole !== 'admin') {
       goto('/studio');
     }
   });
 
   const isOwner = $derived(data.userRole === 'owner');
+  const mayManage = $derived(isOwner || data.userRole === 'admin');
   const orgId = $derived(data.org?.id);
 
   // ── URL-derived state ────────────────────────────────────────────────
@@ -134,7 +135,7 @@
 
   // ── Remote queries ───────────────────────────────────────────────────
   const payoutsQuery = $derived(
-    isOwner && orgId
+    mayManage && orgId
       ? listPayouts({
           organizationId: orgId,
           status: statusFilter,
@@ -147,7 +148,7 @@
   );
 
   const summaryQuery = $derived(
-    isOwner && orgId
+    mayManage && orgId
       ? getPayoutSummary({
           organizationId: orgId,
           ...(dateBounds.fromDate && { fromDate: dateBounds.fromDate }),
@@ -160,7 +161,7 @@
   // resolves, regardless of pagination (the rail aggregates the whole
   // filtered set, not the current page).
   const creatorBreakdownQuery = $derived(
-    isOwner && orgId
+    mayManage && orgId
       ? getPayoutsByCreatorBreakdown({
           organizationId: orgId,
           status: statusFilter,
@@ -202,9 +203,9 @@
 
   // ── The owner's Stripe balance and the 14-day hold (Codex-2hxff.29, .30) ──
   // The organisation's share is paid to its owner's one Connect account, so
-  // the hold and a balance below zero apply to it as on Earnings. This page is
-  // owner-only, and the owner is the organisation's payee. Read once per page
-  // load from ecom-api's 10-minute cache; nothing refreshes by itself, and
+  // the hold and a balance below zero apply to it as on Earnings. Only the owner
+  // is shown them: an admin's own balance isn't the organisation's, and the
+  // owner's isn't an admin's to see. Read once per page load from ecom-api's 10-minute cache; nothing refreshes by itself, and
   // Try again is a button.
   const pageNow = new Date();
   // A row's bank day is 14 days after its sale, and never before its
@@ -269,7 +270,7 @@
   const held = $derived(
     heldCard({ balance: ownerBalance, rows: heldRowsOf(heldResult), now: pageNow })
   );
-  const showHeld = $derived(held.kind !== 'hidden');
+  const showHeld = $derived(isOwner && held.kind !== 'hidden');
 
   /** Try again on the card: only the reads that failed, once per click. */
   function retryHeld() {
@@ -605,7 +606,7 @@
   </Table.Cell>
 {/snippet}
 
-{#if !isOwner}
+{#if !mayManage}
   <!-- Redirecting to /studio… -->
 {:else}
   <div class="payouts">
@@ -617,7 +618,7 @@
 
     <!-- A fee rise that hasn't started (Codex-2hxff.33 F5, N3): the same
          note and read as Billing, above the bank payouts and money held. -->
-    {#if orgId}<UpcomingFeeNote organizationId={orgId} />{/if}
+    {#if isOwner && orgId}<UpcomingFeeNote organizationId={orgId} />{/if}
 
     <div class="payouts-grid">
     <div class="payouts-main">

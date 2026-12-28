@@ -52,25 +52,12 @@
           : null
   );
 
-  // The Subscriptions tab is owner-only: its page sends anyone else to
-  // /studio. An admin on Revenue share (which they may read) was offered it
-  // and then redirected away. Same test as that page's guard, so the tab
-  // shows while the role is still loading (ssr=false) and an owner never
-  // sees it pop in.
-  const showSubscriptionsTab = $derived(
-    page.data.userRole === undefined || page.data.userRole === 'owner'
-  );
-
   const tabs = $derived([
-    ...(showSubscriptionsTab
-      ? [
-          {
-            value: 'subscriptions',
-            href: '/studio/monetisation',
-            label: m.monetisation_subscriptions_title(),
-          },
-        ]
-      : []),
+    {
+      value: 'subscriptions',
+      href: '/studio/monetisation',
+      label: m.monetisation_subscriptions_title(),
+    },
     {
       value: 'revenue-share',
       href: '/studio/monetisation/revenue-share',

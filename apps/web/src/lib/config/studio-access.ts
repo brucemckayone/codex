@@ -23,6 +23,13 @@ export interface StudioMenuSection {
   links: SidebarLink[];
 }
 
+/**
+ * Of the owner's part, what an admin may open too: change the plans and see the
+ * payouts, but not who subscribes or buys, nor the bill (the owner's decision,
+ * 28 December 2026).
+ */
+const MANAGERS_TOO = ['/studio/monetisation', '/studio/payouts'];
+
 const manages = (role: string | undefined) =>
   role === 'admin' || role === 'owner';
 
@@ -36,13 +43,21 @@ export function studioMenu(
       { id: 'personal', links: SIDEBAR_PERSONAL_LINKS },
     ];
   if (!manages(role)) return [{ id: 'base', links: SIDEBAR_BASE_LINKS }];
-  const sections: StudioMenuSection[] = [
-    { id: 'base', links: [...SIDEBAR_BASE_LINKS, SIDEBAR_ANALYTICS_LINK] },
-    { id: 'admin', links: SIDEBAR_ADMIN_LINKS },
-  ];
+  const base = {
+    id: 'base' as const,
+    links: [...SIDEBAR_BASE_LINKS, SIDEBAR_ANALYTICS_LINK],
+  };
   if (role === 'owner')
-    sections.push({ id: 'owner', links: SIDEBAR_OWNER_LINKS });
-  return sections;
+    return [
+      base,
+      { id: 'admin', links: SIDEBAR_ADMIN_LINKS },
+      { id: 'owner', links: SIDEBAR_OWNER_LINKS },
+    ];
+  // No heading of the owner's over an admin's links.
+  const shared = SIDEBAR_OWNER_LINKS.filter((link) =>
+    MANAGERS_TOO.includes(link.href)
+  );
+  return [base, { id: 'admin', links: [...SIDEBAR_ADMIN_LINKS, ...shared] }];
 }
 
 const isUnder = (pathname: string, href: string) =>
@@ -55,11 +70,6 @@ const FOR_MANAGERS = [
   '/studio/portals',
 ];
 const FOR_THE_OWNER = SIDEBAR_OWNER_LINKS.map((link) => link.href);
-/** An admin may read the shares and answer the pricing questions. */
-const MANAGERS_TOO = [
-  '/studio/monetisation/revenue-share',
-  '/studio/monetisation/pricing-faq',
-];
 
 /**
  * Whether somebody may open this address of a space's studio. A role that isn't

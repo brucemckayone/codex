@@ -4,7 +4,7 @@
   "What's in {tier}" (Codex-2hxff.91, owner decisions 5 and U6): every film
   and course a tier can include, ticked or not, so a bundle is edited in one
   place instead of film by film. Reached from each tier row's count on
-  Monetisation › Subscriptions (owner only, like the tier list).
+  Monetisation › Subscriptions (the owner and the admins, like the tier list).
 
   - Lists what a tier CAN include: subscriber and paid films, and every
     course. Free, follower-only and team-only films are counted in the
@@ -69,9 +69,16 @@
 
   // Owner only, as the Subscriptions tab. ssr=false: wait for the role.
   $effect(() => {
-    if (data.userRole !== undefined && data.userRole !== 'owner') goto('/studio');
+    if (
+      data.userRole !== undefined &&
+      data.userRole !== 'owner' &&
+      data.userRole !== 'admin'
+    )
+      goto('/studio');
   });
-  const isOwner = $derived(data.userRole === 'owner');
+  const mayManage = $derived(
+    data.userRole === 'owner' || data.userRole === 'admin'
+  );
   const orgId = $derived<string | undefined>(data.org?.id);
   const tierId = $derived(page.params.tierId ?? '');
 
@@ -151,7 +158,7 @@
 
   // A tier that is not live (deleted, or hidden): back to the list.
   $effect(() => {
-    if (isOwner && tiersState.kind === 'ok' && !tier) {
+    if (mayManage && tiersState.kind === 'ok' && !tier) {
       goto('/studio/monetisation', { replaceState: true });
     }
   });
@@ -603,7 +610,7 @@
   <meta name="robots" content="noindex" />
 </svelte:head>
 
-{#if isOwner}
+{#if mayManage}
   <div class="checklist-page">
     <Breadcrumb
       items={[

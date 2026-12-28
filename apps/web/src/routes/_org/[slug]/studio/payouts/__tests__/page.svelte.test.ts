@@ -42,7 +42,8 @@ const slots = vi.hoisted(() => {
   };
 });
 
-vi.mock('$app/navigation', () => ({ goto: vi.fn(async () => {}) }));
+const went = vi.hoisted(() => vi.fn(async (_to: string) => {}));
+vi.mock('$app/navigation', () => ({ goto: went }));
 vi.mock('$app/state', () => ({
   page: {
     get url() {
@@ -67,6 +68,7 @@ vi.mock('$lib/remote/billing.remote', () => ({
 
 import { getUpcomingFees } from '$lib/remote/billing.remote';
 import {
+  getMyConnectStatus,
   getMyStripeBalance,
   listPayouts,
 } from '$lib/remote/subscription.remote';
@@ -137,12 +139,12 @@ const ABOVE_ZERO = { ...BELOW_ZERO, availableCents: 216, negative: null };
 
 let component: ReturnType<typeof mount> | null = null;
 
-function mountPage() {
+function mountPage(userRole = 'owner') {
   component = mount(PayoutsPage, {
     target: document.body,
     props: {
       data: {
-        userRole: 'owner',
+        userRole,
         org: { id: ORG, name: 'Hollow Oak Films', slug: 'hollow-oak' },
       },
     } as never,
@@ -176,6 +178,8 @@ beforeEach(() => {
     needsAttentionCount: 0,
   };
   slots.breakdown.current = [];
+  went.mockClear();
+  vi.mocked(getMyConnectStatus).mockClear();
   vi.mocked(getMyStripeBalance).mockClear();
   vi.mocked(listPayouts).mockClear();
   vi.mocked(getUpcomingFees).mockClear();
@@ -424,5 +428,56 @@ describe('the Held card (M2, L2, L3)', () => {
     mountPage();
     expect(getMyStripeBalance).not.toHaveBeenCalled();
     expect(heldCard()).toBeNull();
+  });
+});
+
+describe("an admin of the space (owner's decision, 28 December 2026)", () => {
+  const PAID = {
+    id: 'fee-1',
+    creatorId: 'owner-1',
+    creatorName: 'Hannah Price',
+    creatorEmail: 'hannah@example.com',
+    creatorAvatarUrl: null,
+    amountCents: 216,
+    currency: 'gbp',
+    reason: 'transferred',
+    status: 'resolved',
+    resolvedAt: '2026-10-05T10:00:00.000Z',
+    stripeTransferId: 'tr_1QaBcDeFgHiJkLmN',
+    createdAt: '2026-10-05T10:00:00.000Z',
+    payoutType: 'organization_fee',
+    subscriberName: null,
+    subscriberEmail: null,
+    sourceType: 'purchase',
+    transferGroup: 'pur_1',
+    purchaseId: 'pur_1',
+    subscriptionId: null,
+    stripeChargeId: 'ch_1',
+    bankOn: '2026-10-19',
+  };
+
+  test("sees the space's payouts, and nothing of whose bank they go to", () => {
+    // Were it read, this would be the admin's own balance.
+    slots.balance.current = BELOW_ZERO;
+    slots.held.current = heldPage();
+    slots.table.current = {
+      items: [PAID],
+      pagination: { page: 1, limit: 20, total: 1, totalPages: 1 },
+    };
+    mountPage('admin');
+    expect(went).not.toHaveBeenCalled();
+    expect(text()).toContain('Hannah Price');
+    expect(getMyConnectStatus).not.toHaveBeenCalled();
+    expect(getMyStripeBalance).not.toHaveBeenCalled();
+    expect(getUpcomingFees).not.toHaveBeenCalled();
+    expect(heldCard()).toBeNull();
+    expect(document.querySelector('.balance-alert')).toBeNull();
+    expect(document.querySelector('.bank-line')).toBeNull();
+  });
+
+  test('a creator is sent to the dashboard, and nothing is read for them', () => {
+    mountPage('creator');
+    expect(went).toHaveBeenCalledWith('/studio');
+    expect(listPayouts).not.toHaveBeenCalled();
   });
 });

@@ -1,11 +1,9 @@
 /**
- * Studio → Monetisation hub: the Subscriptions tab is the owner's alone.
+ * Studio → Monetisation hub: every tab leads to a page the viewer may open.
  *
- * Its page sends anyone else to /studio, so an admin reading Revenue share
- * (which they may, read-only, Codex-2hxff.20 AGR-14) was offered a tab that
- * redirected them away. The tab now shows only while the role is unknown
- * (ssr=false: the first render has none) or the viewer is the owner, the same
- * test the page's own guard uses.
+ * An admin was once offered Subscriptions and sent back from it, then no longer
+ * offered it. Since the owner's decision of 28 December 2026 an admin may change
+ * the plans, so the hub has the same three tabs for whoever may open it.
  *
  * Mounts the real `+layout.svelte`; `$app/state` is a plain object a test
  * sets before mounting.
@@ -61,16 +59,8 @@ const tabs = () =>
   );
 
 describe('the hub tabs', () => {
-  test('an admin is not offered Subscriptions', () => {
-    mountAs('admin');
-    expect(tabs()).toEqual([
-      m.monetisation_revenue_share_title(),
-      m.monetisation_pricing_faq_title(),
-    ]);
-  });
-
-  test('the owner gets all three', () => {
-    mountAs('owner');
+  test.each(['admin', 'owner'])('the %s gets all three', (role) => {
+    mountAs(role);
     expect(tabs()).toEqual([
       m.monetisation_subscriptions_title(),
       m.monetisation_revenue_share_title(),

@@ -97,6 +97,19 @@ describe('the menu', () => {
     );
   });
 
+  test('of an admin has the plans and the payouts, and none of Sales, Subscribers and Billing', () => {
+    const shown = menu('admin');
+    expect(shown).toEqual(
+      expect.arrayContaining(['/studio/monetisation', '/studio/payouts'])
+    );
+    for (const closed of [
+      '/studio/subscribers',
+      '/studio/sales',
+      '/studio/billing',
+    ])
+      expect(shown).not.toContain(closed);
+  });
+
   test('of the personal studio holds only pages that are there', () => {
     const shown = menu('owner', 'personal');
     expect(shown.length).toBeGreaterThan(3);
