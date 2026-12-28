@@ -2,9 +2,12 @@
  * Whose name, logo and colours an email carries: the space's own on a letter
  * to its members, ours on every other.
  */
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { EmailProvider } from '../../providers/types';
 import type { Database } from '../../types';
+import { Letterheads } from '../letterhead';
 import { NotificationsService } from '../notifications-service';
 
 vi.mock('../notification-preferences-service', () => ({
@@ -130,6 +133,42 @@ describe('a letter to a member of a space', () => {
       ).toString(36)}.png`,
     });
     expect(tokens.lookFont).toContain('Georgia');
+  });
+
+  it('is every letter we have for one, and no other email', async () => {
+    const here = path.dirname(fileURLToPath(import.meta.url));
+    const { MEMBER_LETTERS } = await import(
+      path.resolve(here, '../../../../database/scripts/member-letters.ts')
+    );
+    row.mockResolvedValue([MARROW]);
+    const letterheads = new Letterheads({
+      db,
+      obs: { warn: vi.fn() },
+      contentApiUrl: CONTENT_API,
+      defaults: {
+        platformName: 'Revelations',
+        primaryColor: '#000000',
+        secondaryColor: '#ffffff',
+        supportEmail: 'support@revelations.studio',
+        logoUrl: '',
+      },
+    });
+    const fromOf = async (name: string) =>
+      (await letterheads.of(name, SPACE)).fromName;
+    for (const name of Object.keys(MEMBER_LETTERS)) {
+      expect(await fromOf(name), name).toBe('MARROW');
+    }
+    for (const name of [
+      'org-member-invitation',
+      'member-removed',
+      'removed-from-organisation',
+      'payout-released',
+      'new-sale',
+      'agreement-accepted',
+      'ownership-offered',
+    ]) {
+      expect(await fromOf(name), name).toBeNull();
+    }
   });
 
   it('wears the drawn look only where the space may choose it and did', async () => {
