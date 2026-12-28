@@ -37,7 +37,7 @@ import type {
   CourseTierOffer,
   SharedCourseOffer,
 } from '@codex/shared-types';
-import { and, asc, eq, inArray, isNull } from 'drizzle-orm';
+import { and, asc, eq, inArray, isNull, notInArray } from 'drizzle-orm';
 import { hasCourseEntitlement } from './content-access/entitlements-resolver';
 import { assertCourseCreatorCanBePaid } from './course-payouts';
 
@@ -163,7 +163,8 @@ export class CourseAccessService extends BaseService {
             .where(
               and(
                 eq(courseTierAccess.courseId, courseId),
-                eq(courseTierAccess.organizationId, organizationId)
+                eq(courseTierAccess.organizationId, organizationId),
+                isNull(courseTierAccess.removedAt)
               )
             );
           const alreadyGranted = new Set(granted.map((row) => row.tierId));
@@ -172,9 +173,20 @@ export class CourseAccessService extends BaseService {
           }
         }
 
+        // Only what changed. A row that stays is never written again: it says
+        // since when that membership opens the portal (`created_at`), and
+        // that day decides what its members keep of a portal's practices.
         await tx
           .delete(courseTierAccess)
-          .where(eq(courseTierAccess.courseId, courseId));
+          .where(
+            and(
+              eq(courseTierAccess.courseId, courseId),
+              isNull(courseTierAccess.removedAt),
+              ...(uniqueTierIds.length > 0
+                ? [notInArray(courseTierAccess.tierId, uniqueTierIds)]
+                : [])
+            )
+          );
         if (uniqueTierIds.length > 0) {
           await tx
             .insert(courseTierAccess)
@@ -185,7 +197,10 @@ export class CourseAccessService extends BaseService {
                 organizationId,
               }))
             )
-            .onConflictDoNothing();
+            .onConflictDoUpdate({
+              target: [courseTierAccess.courseId, courseTierAccess.tierId],
+              set: { removedAt: null },
+            });
         }
         written = true;
       });
@@ -234,7 +249,12 @@ export class CourseAccessService extends BaseService {
   private async readSharedOffer(courseId: string): Promise<SharedCourseOffer> {
     const course = await this.db.query.courses.findFirst({
       where: and(eq(courses.id, courseId), isNull(courses.deletedAt)),
-      columns: { id: true, organizationId: true, priceCents: true },
+      columns: {
+        id: true,
+        organizationId: true,
+        priceCents: true,
+        saleEndedAt: true,
+      },
     });
     if (!course) {
       throw new NotFoundError('Course not found', { courseId });
@@ -263,6 +283,7 @@ export class CourseAccessService extends BaseService {
         .where(
           and(
             eq(courseTierAccess.courseId, courseId),
+            isNull(courseTierAccess.removedAt),
             isNull(subscriptionTiers.deletedAt)
           )
         ),
@@ -296,7 +317,10 @@ export class CourseAccessService extends BaseService {
     return {
       courseId: course.id,
       organizationId: course.organizationId,
-      paths,
+      // Off sale, its page still answers, with no way in on it: every checkout
+      // would refuse, after somebody had pressed its button. What was set
+      // stays in the answer, for the studio, which saves what it was given.
+      paths: course.saleEndedAt ? [] : paths,
       purchase,
       subscription,
       tiers,

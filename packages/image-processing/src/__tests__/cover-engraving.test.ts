@@ -36,6 +36,7 @@ const cover = (coverEngraving: string | null = null) => ({
 
 let r2: { put: Mock; delete: Mock };
 let recordOrphanedFiles: Mock;
+let recordForDraft: Mock;
 /** Whether the portal names the drawing asked about; a function may throw. */
 let named: () => boolean;
 let service: ImageProcessingService;
@@ -48,10 +49,13 @@ beforeEach(() => {
     delete: vi.fn().mockResolvedValue(undefined),
   };
   recordOrphanedFiles = vi.fn().mockResolvedValue([]);
+  recordForDraft = vi.fn().mockResolvedValue(undefined);
   const db = {
     select: () => ({
       from: () => ({
         where: () => ({ limit: async () => (named() ? [{ id: COURSE }] : []) }),
+        // The portal's draft, which names nothing here.
+        innerJoin: () => ({ where: () => ({ limit: async () => [] }) }),
       }),
     }),
   };
@@ -62,6 +66,7 @@ beforeEach(() => {
     r2PublicUrlBase: 'https://cdn.test',
     orphanedFileService: {
       recordOrphanedFiles,
+      recordForDraft,
     } as unknown as OrphanedFileService,
   });
   vi.mocked(processor.processExactPicture).mockReturnValue(new Uint8Array([6]));
@@ -245,10 +250,16 @@ describe('dropCoverEngraving', () => {
     word: 'ink1-aaaaaaaa',
   };
 
-  it('keeps a pair its portal still names', async () => {
+  it('keeps a pair its portal still names, to be asked about later', async () => {
     named = () => true;
     await service.dropCoverEngraving(drawing);
     expect(deleted()).toEqual([]);
+    expect(recordOrphanedFiles).not.toHaveBeenCalled();
+    expect(
+      recordForDraft.mock.calls[0]?.[0].map(
+        ({ r2Key }: { r2Key: string }) => r2Key
+      )
+    ).toEqual(pair('ink1-aaaaaaaa').reverse());
   });
 
   it('leaves it to the sweep when the portal cannot be asked', async () => {

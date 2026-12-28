@@ -1,0 +1,30 @@
+{
+  "kept by a portal": [
+    "free",
+    "paid",
+    "members",
+    "followers",
+    "team",
+    "only",
+    "written",
+    "recording",
+    "draft",
+    "withdrawn",
+    "gone",
+    "inTwoPortals"
+  ],
+  "people who would lose it": {
+    "<piece draft>": 4,
+    "<piece followers>": 4,
+    "<piece free>": 4,
+    "<piece gone>": 4,
+    "<piece inTwoPortals>": 6,
+    "<piece members>": 4,
+    "<piece only>": 4,
+    "<piece paid>": 6,
+    "<piece recording>": 4,
+    "<piece team>": 4,
+    "<piece withdrawn>": 4,
+    "<piece written>": 4
+  }
+}

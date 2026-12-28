@@ -97,49 +97,12 @@ import {
   readPriceChangeProgress,
 } from './price-moves-sweep';
 import { type PublicTier, publicTierColumns } from './public-tier-columns';
+import { onlyHereCoursesSql, onlyHereFilmsSql } from './tier-only-here';
 
 type SubscriptionTier = typeof subscriptionTiers.$inferSelect;
 
 /** A `dbWs` transaction, as the plan-access writes below take one. */
 type TierTransaction = Parameters<Parameters<DatabaseWs['transaction']>[0]>[0];
-
-/**
- * Live films of this org ticked for `tierId` and for NO other live tier, as
- * `content_id`: paid or closed alike (the delete dialog splits them). One
- * query for both the delete's count and its move, so the two cannot drift.
- */
-function onlyHereFilmsSql(orgId: string, tierId: string): SQL {
-  return sql`
-    SELECT ${contentTierAccess.contentId} AS content_id
-      FROM ${contentTierAccess}
-      INNER JOIN ${content} ON ${content.id} = ${contentTierAccess.contentId}
-        AND ${content.deletedAt} IS NULL
-     WHERE ${contentTierAccess.tierId} = ${tierId}
-       AND ${contentTierAccess.organizationId} = ${orgId}
-       AND NOT EXISTS (
-         SELECT 1 FROM content_tier_access o
-           INNER JOIN subscription_tiers ot ON ot.id = o.tier_id
-            AND ot.deleted_at IS NULL
-          WHERE o.content_id = ${contentTierAccess.contentId}
-            AND o.tier_id <> ${tierId})`;
-}
-
-/** {@link onlyHereFilmsSql} for live courses, as `course_id`. */
-function onlyHereCoursesSql(orgId: string, tierId: string): SQL {
-  return sql`
-    SELECT ${courseTierAccess.courseId} AS course_id
-      FROM ${courseTierAccess}
-      INNER JOIN ${courses} ON ${courses.id} = ${courseTierAccess.courseId}
-        AND ${courses.deletedAt} IS NULL
-     WHERE ${courseTierAccess.tierId} = ${tierId}
-       AND ${courseTierAccess.organizationId} = ${orgId}
-       AND NOT EXISTS (
-         SELECT 1 FROM course_tier_access o
-           INNER JOIN subscription_tiers ot ON ot.id = o.tier_id
-            AND ot.deleted_at IS NULL
-          WHERE o.course_id = ${courseTierAccess.courseId}
-            AND o.tier_id <> ${tierId})`;
-}
 
 /** Codes for Stripe's refusals of a tier create (Codex-2hxff.66). */
 const TIER_CREATE_KEY: CreateKeySubject = {
@@ -886,6 +849,7 @@ export class TierService extends BaseService {
           AND ${courses.deletedAt} IS NULL
        WHERE ${courseTierAccess.tierId} = ${fromTierId}
          AND ${courseTierAccess.organizationId} = ${orgId}
+         AND ${courseTierAccess.removedAt} IS NULL
       ON CONFLICT DO NOTHING`);
   }
 
@@ -1069,7 +1033,7 @@ export class TierService extends BaseService {
               SELECT here.course_id, target.id, ${orgId}::uuid
                 FROM (${onlyHereCoursesSql(orgId, tierId)}) here
                 CROSS JOIN unnest(ARRAY[${targets}]) AS target(id)
-              ON CONFLICT DO NOTHING`);
+              ON CONFLICT (course_id, tier_id) DO UPDATE SET removed_at = NULL`);
           }
         }
 
