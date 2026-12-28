@@ -1,7 +1,8 @@
 /**
- * E2E: one-off purchase and refund round trips on real Stripe test-mode
- * objects (Codex-2hxff.25; owner decision 2026-10-27, "Purchases and
- * refunds").
+ * E2E: one-off purchases, of a piece and of a portal, with their refunds and
+ * disputes, on real Stripe test-mode objects (Codex-2hxff.25; owner decisions
+ * 2026-10-27, "Purchases and refunds", and 2026-12-28, "allow Stripe test
+ * mode" for a disputed payment).
  *
  * Tests 04/05/06 deliver checkout.session.completed with invented
  * `pi_test_*` ids. The webhook's paymentIntents.retrieve 404s, the charge id
@@ -9,7 +10,8 @@
  * payout rows at all. Here the PaymentIntent, its charge and the refunds are
  * real, and each delivery is signed with the secret of the route production
  * uses: checkout.session.completed on /webhooks/stripe/booking,
- * charge.refunded on /webhooks/stripe/payment.
+ * charge.refunded on /webhooks/stripe/payment, charge.dispute.* on
+ * /webhooks/stripe/dispute.
  *
  * The expected numbers are the spec's, never the code's:
  * - the split: docs/payments/fees-and-splits.md, "One-off purchase of
@@ -36,10 +38,19 @@ import {
 } from '@codex/test-utils/e2e';
 import { and, eq } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
-import { markVideoReady } from '../helpers/media';
 import {
-  createUnverifiedConnectAccount,
-  deleteConnectAccount,
+  createSellingSpace,
+  jsonHeaders,
+  PASSWORD,
+  type SellingSpace,
+  streamStatus,
+  webhookSecret,
+} from '../helpers/selling-space';
+import {
+  createCleanUp,
+  DISPUTED_CARD,
+  decideDispute,
+  disputeOn,
   payCheckoutSession,
   refundCharge,
   type StripeClient,
@@ -52,7 +63,6 @@ import {
 import { createScopedTestContext } from '../helpers/test-isolation';
 import { WORKER_URLS } from '../helpers/worker-urls';
 
-const PASSWORD = 'SecurePassword123!';
 const PRICE_CENTS = 1000;
 
 /**
@@ -77,47 +87,28 @@ const PARTIAL_SHARES = {
 
 type Payout = typeof schema.payouts.$inferSelect;
 
+/** Something on sale, and the video a buyer of it opens. */
+interface Item {
+  target: { contentId: string } | { courseId: string };
+  videoId: string;
+  /** Where its checkout opens, and what buying it leaves. */
+  checkout: '/checkout/create' | '/checkout/course';
+  source: 'content_purchase' | 'course_purchase';
+}
+
 interface Sale {
+  item: Item;
   buyerCookie: string;
   purchaseId: string;
   chargeId: string;
 }
 
 const ctx = createScopedTestContext();
+const cleanUp = createCleanUp();
 let stripe: StripeClient;
-let bookingSecret: string;
-let paymentSecret: string;
-let creatorId: string;
-let organizationId: string;
-let contentId: string;
-let connectAccountId: string | undefined;
-
-/**
- * A secret the deliveries are signed with. Missing, the file fails: a skip
- * is how the payout flows went unexercised in CI (Codex-chh3e).
- */
-function webhookSecret(
-  name: 'STRIPE_WEBHOOK_SECRET_BOOKING' | 'STRIPE_WEBHOOK_SECRET_PAYMENT'
-): string {
-  const secret = process.env[name];
-  if (!secret) {
-    throw new Error(`${name} is not set: this file signs its webhooks with it`);
-  }
-  return secret;
-}
-
-function jsonHeaders(cookie: string, origin: string) {
-  return { Cookie: cookie, 'Content-Type': 'application/json', Origin: origin };
-}
-
-/** What the buyer gets when they ask to stream the content now. */
-async function streamStatus(buyerCookie: string): Promise<number> {
-  const response = await httpClient.get(
-    `${WORKER_URLS.content}/api/access/content/${contentId}/stream`,
-    { headers: { Cookie: buyerCookie, Origin: WORKER_URLS.content } }
-  );
-  return response.status;
-}
+let space: SellingSpace;
+let piece: Item;
+let portal: Item;
 
 async function purchaseOf(purchaseId: string) {
   const [purchase] = await dbHttp
@@ -128,14 +119,17 @@ async function purchaseOf(purchaseId: string) {
   return purchase;
 }
 
+/** Whether the buyer can open what they bought, asked now. */
+const opens = (sale: Sale) => streamStatus(sale.buyerCookie, sale.item.videoId);
+
 /** The one entitlement the purchase granted. */
-async function entitlementOf(purchaseId: string) {
+async function entitlementOf({ purchaseId, item }: Sale) {
   const rows = await dbHttp
     .select()
     .from(schema.entitlements)
     .where(
       and(
-        eq(schema.entitlements.source, 'content_purchase'),
+        eq(schema.entitlements.source, item.source),
         eq(schema.entitlements.sourceRef, purchaseId)
       )
     );
@@ -184,12 +178,16 @@ async function stepsOf(refundId: string, rows: Payout[]) {
 }
 
 /**
- * Buy the content as a new buyer, the way a real checkout ends: the app
+ * Buy the item as a new buyer, the way a real checkout ends: the app
  * opens the Checkout Session, the buyer pays with a real test card, and
  * Stripe's signed checkout.session.completed arrives. Asserts the purchase,
  * the access and the ledger it leaves.
  */
-async function buy(label: string): Promise<Sale> {
+async function buy(
+  label: string,
+  item: Item = piece,
+  card?: string
+): Promise<Sale> {
   // A fresh buyer per attempt: CI retries a failed test, and a buyer who
   // already owns the content cannot check out again.
   const { cookie, user } = await authFixture.registerUser({
@@ -201,14 +199,14 @@ async function buy(label: string): Promise<Sale> {
 
   // Before the sale the buyer cannot stream it, so the 200 below is the
   // purchase's doing.
-  expect(await streamStatus(cookie)).toBe(403);
+  expect(await streamStatus(cookie, item.videoId)).toBe(403);
 
   const checkoutResponse = await httpClient.post(
-    `${WORKER_URLS.ecom}/checkout/create`,
+    `${WORKER_URLS.ecom}${item.checkout}`,
     {
       headers: jsonHeaders(cookie, WORKER_URLS.ecom),
       data: {
-        contentId,
+        ...item.target,
         successUrl: 'http://localhost:3000/purchase/success',
         cancelUrl: 'http://localhost:3000/purchase/cancel',
       },
@@ -217,11 +215,11 @@ async function buy(label: string): Promise<Sale> {
   await expectSuccessResponse(checkoutResponse);
   const { sessionId } = unwrapApiResponse(await checkoutResponse.json());
 
-  const paid = await payCheckoutSession(stripe, sessionId);
+  const paid = await payCheckoutSession(stripe, sessionId, card);
   const delivery = await sendSignedWebhook(
     `${WORKER_URLS.ecom}/webhooks/stripe/booking`,
     createStripeEvent('checkout.session.completed', paid.session),
-    bookingSecret
+    webhookSecret('STRIPE_WEBHOOK_SECRET_BOOKING')
   );
   // Proves only that the signature passed: a permanent failure is
   // acknowledged with a 200 too (createWebhookHandler). The rows prove the rest.
@@ -233,8 +231,8 @@ async function buy(label: string): Promise<Sale> {
     .where(eq(schema.purchases.stripePaymentIntentId, paid.paymentIntentId));
   expect(purchase).toMatchObject({
     customerId: user.id,
-    contentId,
-    organizationId,
+    ...item.target,
+    organizationId: space.organizationId,
     status: 'completed',
     amountPaidCents: PRICE_CENTS,
     currency: 'gbp',
@@ -243,13 +241,14 @@ async function buy(label: string): Promise<Sale> {
     creatorPayoutCents: SPLIT.creator_payout,
   });
   const sale = {
+    item,
     buyerCookie: cookie,
     purchaseId: purchase!.id,
     chargeId: paid.chargeId,
   };
 
-  expect((await entitlementOf(sale.purchaseId)).revokedAt).toBeNull();
-  expect(await streamStatus(cookie)).toBe(200);
+  expect((await entitlementOf(sale)).revokedAt).toBeNull();
+  expect(await opens(sale)).toBe(200);
 
   // One row per slice, keyed on pi.latest_charge, summing to the price. The
   // platform keeps its fee; the creator's slice and the organisation's (the
@@ -277,14 +276,14 @@ async function buy(label: string): Promise<Sale> {
         amountCents: SPLIT.organization_fee,
         status: 'pending',
         reason: 'connect_restricted',
-        userId: creatorId,
+        userId: space.creatorId,
       },
       {
         payoutType: 'creator_payout',
         amountCents: SPLIT.creator_payout,
         status: 'pending',
         reason: 'connect_restricted',
-        userId: creatorId,
+        userId: space.creatorId,
       },
     ])
   );
@@ -307,7 +306,7 @@ async function refund(sale: Sale, amountCents?: number) {
   const delivery = await sendSignedWebhook(
     `${WORKER_URLS.ecom}/webhooks/stripe/payment`,
     createStripeEvent('charge.refunded', charge),
-    paymentSecret
+    webhookSecret('STRIPE_WEBHOOK_SECRET_PAYMENT')
   );
   expect(delivery.status).toBe(200);
 
@@ -326,106 +325,105 @@ async function refund(sale: Sale, amountCents?: number) {
   return issued;
 }
 
+/** A portal on sale once, with one practice that opens nowhere else. */
+async function publishPortal(): Promise<Item> {
+  const videoId = await space.publishVideo('practice', {
+    isFree: false,
+    courseOnly: true,
+  });
+  const [course] = await dbHttp
+    .insert(schema.courses)
+    .values({
+      organizationId: space.organizationId,
+      creatorId: space.creatorId,
+      slug: ctx.slug('refund-portal'),
+      title: ctx.name('Refund Portal'),
+      status: 'published',
+      publishedAt: new Date(),
+      priceCents: PRICE_CENTS,
+    })
+    .returning({ id: schema.courses.id });
+  const [stage] = await dbHttp
+    .insert(schema.courseStages)
+    .values({ courseId: course!.id, name: 'The first stage', sortOrder: 0 })
+    .returning({ id: schema.courseStages.id });
+  await dbHttp
+    .insert(schema.stagePractices)
+    .values({ stageId: stage!.id, contentId: videoId });
+  return {
+    target: { courseId: course!.id },
+    videoId,
+    checkout: '/checkout/course',
+    source: 'course_purchase',
+  };
+}
+
+/**
+ * Deliver what Stripe sends when a dispute opens or is decided. A dispute
+ * carries no mark of the environment that made it: ecom-api reads its
+ * charge's.
+ */
+async function deliverDispute(
+  event: 'charge.dispute.created' | 'charge.dispute.closed',
+  dispute: Awaited<ReturnType<typeof disputeOn>>
+): Promise<void> {
+  const delivery = await sendSignedWebhook(
+    `${WORKER_URLS.ecom}/webhooks/stripe/dispute`,
+    createStripeEvent(event, dispute),
+    webhookSecret('STRIPE_WEBHOOK_SECRET_DISPUTE')
+  );
+  expect(delivery.status).toBe(200);
+}
+
+/** What the creator and their space wait for from the sale, by slice type. */
+async function owedFor(sale: Sale): Promise<Record<string, string>> {
+  const { organization_fee, creator_payout } = slices(await ledgerOf(sale));
+  return {
+    organization_fee: organization_fee!.status,
+    creator_payout: creator_payout!.status,
+  };
+}
+
+/** A payment its bank disputes: the buyer is shut out until it is decided. */
+async function disputed(label: string) {
+  const sale = await buy(label, piece, DISPUTED_CARD);
+  const dispute = await disputeOn(stripe, sale.chargeId);
+  await deliverDispute('charge.dispute.created', dispute);
+
+  expect(await opens(sale)).toBe(403);
+  const purchase = await purchaseOf(sale.purchaseId);
+  expect(purchase.status).toBe('completed');
+  expect(purchase.disputedAt).not.toBeNull();
+  // Held where it is, neither paid out nor cancelled.
+  expect(await owedFor(sale)).toEqual({
+    organization_fee: 'pending',
+    creator_payout: 'pending',
+  });
+  return { sale, disputeId: dispute.id };
+}
+
 describe('One-off purchase and refund round trips (real Stripe test mode)', () => {
   beforeAll(async () => {
     stripe = testModeStripe();
-    bookingSecret = webhookSecret('STRIPE_WEBHOOK_SECRET_BOOKING');
-    paymentSecret = webhookSecret('STRIPE_WEBHOOK_SECRET_PAYMENT');
-
-    const creator = await authFixture.registerUser({
-      email: ctx.email('creator'),
-      password: PASSWORD,
-      name: ctx.name('Creator'),
-      role: 'creator',
+    space = await createSellingSpace(ctx, stripe, cleanUp, 'refund');
+    const contentId = await space.publishVideo('refund', {
+      isFree: false,
+      isPurchasable: true,
+      priceCents: PRICE_CENTS,
     });
-    creatorId = creator.user.id;
-
-    const orgResponse = await httpClient.post(
-      `${WORKER_URLS.organization}/api/organizations`,
-      {
-        headers: jsonHeaders(creator.cookie, WORKER_URLS.organization),
-        data: { name: ctx.name('Refund Org'), slug: ctx.slug('refund-org') },
-      }
-    );
-    await expectSuccessResponse(orgResponse, 201);
-    organizationId = unwrapApiResponse(await orgResponse.json()).id;
-
-    const mediaResponse = await httpClient.post(
-      `${WORKER_URLS.content}/api/media`,
-      {
-        headers: jsonHeaders(creator.cookie, WORKER_URLS.content),
-        data: {
-          title: ctx.name('Refund Media'),
-          mediaType: 'video',
-          fileSizeBytes: 1048576,
-          mimeType: 'video/mp4',
-        },
-      }
-    );
-    await expectSuccessResponse(mediaResponse, 201);
-    const media = unwrapApiResponse(await mediaResponse.json());
-    await markVideoReady(media.id, {
-      hlsMasterPlaylistKey: `e2e/hls/${ctx.id('refund')}/master.m3u8`,
-      thumbnailKey: `e2e/thumbnails/${ctx.id('refund')}/thumb.jpg`,
-      durationSeconds: 300,
-    });
-
-    const contentResponse = await httpClient.post(
-      `${WORKER_URLS.content}/api/content`,
-      {
-        headers: jsonHeaders(creator.cookie, WORKER_URLS.content),
-        data: {
-          title: ctx.name('Refund Course'),
-          slug: ctx.slug('refund-course'),
-          contentType: 'video',
-          mediaItemId: media.id,
-          organizationId,
-          accessType: 'paid',
-          priceCents: PRICE_CENTS,
-          isPurchasable: true,
-        },
-      }
-    );
-    await expectSuccessResponse(contentResponse, 201);
-    contentId = unwrapApiResponse(await contentResponse.json()).id;
-
-    // Payable at publish: priced content needs it (requiresPayoutsToPublish).
-    // The row is the app's for an account that finished onboarding. The
-    // account is real, so a refund's late-transfer lookup gets production's
-    // answer rather than an error alert (createUnverifiedConnectAccount).
-    connectAccountId = await createUnverifiedConnectAccount(stripe, creatorId);
-    await dbHttp.insert(schema.stripeConnectAccounts).values({
-      userId: creatorId,
-      stripeAccountId: connectAccountId,
-      status: 'active',
-      chargesEnabled: true,
-      payoutsEnabled: true,
-      onboardingCompletedAt: new Date(),
-    });
-    const publishResponse = await httpClient.post(
-      `${WORKER_URLS.content}/api/content/${contentId}/publish`,
-      { headers: jsonHeaders(creator.cookie, WORKER_URLS.content) }
-    );
-    await expectSuccessResponse(publishResponse);
-
-    // Then it stops being payable, as the account really is: Stripe has not
-    // enabled charges on it. That is the row account.updated leaves.
-    await dbHttp
-      .update(schema.stripeConnectAccounts)
-      .set({
-        status: 'restricted',
-        chargesEnabled: false,
-        payoutsEnabled: false,
-        updatedAt: new Date(),
-      })
-      .where(eq(schema.stripeConnectAccounts.userId, creatorId));
+    piece = {
+      target: { contentId },
+      videoId: contentId,
+      checkout: '/checkout/create',
+      source: 'content_purchase',
+    };
+    portal = await publishPortal();
+    await space.setPayable(false);
   }, 120_000);
 
   afterAll(async () => {
     try {
-      if (connectAccountId) {
-        await deleteConnectAccount(stripe, connectAccountId);
-      }
+      await cleanUp.run();
     } finally {
       await closeDbPool();
     }
@@ -444,8 +442,8 @@ describe('One-off purchase and refund round trips (real Stripe test mode)', () =
     expect((await purchaseOf(sale.purchaseId)).refundedAt).not.toBeNull();
 
     // Access ends: the entitlement is revoked and no new stream is issued.
-    expect((await entitlementOf(sale.purchaseId)).revokedAt).not.toBeNull();
-    expect(await streamStatus(sale.buyerCookie)).toBe(403);
+    expect((await entitlementOf(sale)).revokedAt).not.toBeNull();
+    expect(await opens(sale)).toBe(403);
 
     // Rows keep their gross; the unpaid slices are cancelled whole, and the
     // fee's whole share is retained, which reverses its row.
@@ -492,8 +490,8 @@ describe('One-off purchase and refund round trips (real Stripe test mode)', () =
     });
 
     // The buyer keeps access (owner decision P-1).
-    expect((await entitlementOf(sale.purchaseId)).revokedAt).toBeNull();
-    expect(await streamStatus(sale.buyerCookie)).toBe(200);
+    expect((await entitlementOf(sale)).revokedAt).toBeNull();
+    expect(await opens(sale)).toBe(200);
 
     // Rows keep their gross and their status; each share is recorded
     // against its slice, and a drain pays a pending slice less its reductions.
@@ -530,4 +528,49 @@ describe('One-off purchase and refund round trips (real Stripe test mode)', () =
     );
     expect(PARTIAL_REFUND_CENTS - taken).toBe(1);
   }, 180_000);
+
+  test('a portal bought once opens its practice; refunded, it shuts', async () => {
+    const sale = await buy('portal', portal);
+    await refund(sale);
+
+    expect(await opens(sale)).toBe(403);
+    expect((await entitlementOf(sale)).revokedAt).not.toBeNull();
+    expect(await purchaseOf(sale.purchaseId)).toMatchObject({
+      status: 'refunded',
+      refundAmountCents: PRICE_CENTS,
+    });
+  }, 180_000);
+
+  test('a dispute shuts the buyer out; lost, it stays so and nobody is paid', async () => {
+    const { sale, disputeId } = await disputed('lost');
+
+    const lost = await decideDispute(stripe, disputeId, 'lost', cleanUp);
+    await deliverDispute('charge.dispute.closed', lost);
+
+    expect(await opens(sale)).toBe(403);
+    expect(await purchaseOf(sale.purchaseId)).toMatchObject({
+      status: 'refunded',
+      refundAmountCents: PRICE_CENTS,
+    });
+    expect(await owedFor(sale)).toEqual({
+      organization_fee: 'cancelled_by_dispute',
+      creator_payout: 'cancelled_by_dispute',
+    });
+  }, 240_000);
+
+  test('a dispute that is won lets the buyer back in, and the pay goes on waiting', async () => {
+    const { sale, disputeId } = await disputed('won');
+
+    const won = await decideDispute(stripe, disputeId, 'won', cleanUp);
+    await deliverDispute('charge.dispute.closed', won);
+
+    expect(await opens(sale)).toBe(200);
+    const purchase = await purchaseOf(sale.purchaseId);
+    expect(purchase.status).toBe('completed');
+    expect(purchase.disputedAt).toBeNull();
+    expect(await owedFor(sale)).toEqual({
+      organization_fee: 'pending',
+      creator_payout: 'pending',
+    });
+  }, 240_000);
 });
