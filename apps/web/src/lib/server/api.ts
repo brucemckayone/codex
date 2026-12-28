@@ -101,7 +101,15 @@ import type {
   PaginatedListResponse,
   PlanInvoicePage,
   PlanPaymentMethod,
+  PortalDoc,
+  PortalDraftSaved,
+  PortalEarnings,
+  PortalMade,
+  PortalPeople,
+  PortalPictureKept,
+  PortalPiece,
   PortalPracticeNames,
+  PortalRow,
   PublicBrandingResponse,
   PublicContentCreator,
   PublicContentOrganization,
@@ -109,6 +117,7 @@ import type {
   PublicMediaItem,
   PurchaseReceipt,
   SessionData,
+  StoredPortal,
   StudioIntroFilm,
   UserData,
   UserProfile,
@@ -693,6 +702,17 @@ function portalPicturePath(
     ...(picture.for === 'stage' && { stageId: picture.stageId }),
   });
   return `/api/journeys/studio/journeys/${encodeURIComponent(pageId)}/pictures?${query}`;
+}
+
+type PortalPeriod = '7d' | '30d' | '90d' | 'all';
+
+/** The worker's address of a request of the portal maker's. */
+function portalsPath(
+  organizationId: string,
+  path = '',
+  query: Record<string, string> = {}
+): string {
+  return `/api/studio/portals${path}?${new URLSearchParams({ organizationId, ...query })}`;
 }
 
 /** How long `request()` waits on a worker before it aborts with a 408. */
@@ -1765,6 +1785,15 @@ export function createServerApi(
           )}&slug=${encodeURIComponent(slug)}`
         ),
 
+      /** Where a portal that has left this address is now (null if none has). */
+      movedPortal: (organizationId: string, slug: string) =>
+        request<{ slug: string } | null>(
+          'access',
+          `/api/journeys/courses/moved?organizationId=${encodeURIComponent(
+            organizationId
+          )}&slug=${encodeURIComponent(slug)}`
+        ),
+
       /**
        * Public: the PUBLISHED course(s) that include a content item as a
        * practice — the standalone content page's journey cross-link (F19/F20).
@@ -2524,6 +2553,97 @@ export function createServerApi(
           )}`,
           { method: 'DELETE' }
         ),
+    },
+
+    /**
+     * The portal maker (content-api, `routes/portal-maker.ts`). `space` only
+     * says which space is meant: the worker asks the session who may.
+     */
+    portals: {
+      list: (space: string, page: number) =>
+        request<PaginatedListResponse<PortalRow>>(
+          'access',
+          portalsPath(space, '', { page: String(page) })
+        ),
+      earnings: (space: string, period: PortalPeriod) =>
+        request<PortalEarnings[]>(
+          'access',
+          portalsPath(space, '/earnings', { period })
+        ),
+      pieces: (space: string, query: Record<string, string>) =>
+        request<PaginatedListResponse<PortalPiece>>(
+          'access',
+          portalsPath(space, '/pieces', query)
+        ),
+      make: (space: string, from: { title: string } | { doc: PortalDoc }) =>
+        request<PortalMade>('access', portalsPath(space), {
+          method: 'POST',
+          body: JSON.stringify(from),
+        }),
+      open: (space: string, id: string) =>
+        request<StoredPortal>('access', portalsPath(space, `/${id}`)),
+      saveDraft: (
+        space: string,
+        id: string,
+        draft: { rev: number; doc: PortalDoc; changes: number }
+      ) =>
+        request<PortalDraftSaved>(
+          'access',
+          portalsPath(space, `/${id}/draft`),
+          {
+            method: 'PUT',
+            body: JSON.stringify(draft),
+          }
+        ),
+      discardDraft: (space: string, id: string, rev: number) =>
+        request<StoredPortal>(
+          'access',
+          portalsPath(space, `/${id}/draft`, { rev: String(rev) }),
+          { method: 'DELETE' }
+        ),
+      changeAddress: (space: string, id: string, slug: string) =>
+        request<{ slug: string }>(
+          'access',
+          portalsPath(space, `/${id}/address`),
+          { method: 'PUT', body: JSON.stringify({ slug }) }
+        ),
+      people: (space: string, id: string, period: PortalPeriod) =>
+        request<PortalPeople>(
+          'access',
+          portalsPath(space, `/${id}/people`, { period })
+        ),
+      keepPicture: (
+        space: string,
+        id: string,
+        picture: { for: string; stageId?: string },
+        file: File
+      ) =>
+        forwardMultipartUpload<PortalPictureKept>({
+          url: `${serverApiUrl(platform, 'access')}${portalsPath(space, `/${id}/pictures`, { for: picture.for, ...(picture.stageId && { stageId: picture.stageId }) })}`,
+          fieldName: 'picture',
+          file,
+          fallbackFilename: 'picture',
+          sessionCookie,
+          failureMessage: 'The picture could not be kept',
+        }),
+      keepDrawings: (
+        space: string,
+        id: string,
+        {
+          paper,
+          dark,
+          ...of
+        }: { key: string; inks: string } & Record<'paper' | 'dark', File>
+      ) =>
+        forwardMultipartParts<{ drawn: string }>({
+          url: `${serverApiUrl(platform, 'access')}${portalsPath(space, `/${id}/drawings`, of)}`,
+          parts: [
+            { fieldName: 'paper', file: paper, fallbackFilename: 'paper.webp' },
+            { fieldName: 'dark', file: dark, fallbackFilename: 'dark.webp' },
+          ],
+          sessionCookie,
+          failureMessage: 'The drawings could not be kept',
+        }),
     },
 
     /**

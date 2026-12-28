@@ -13,6 +13,7 @@ export * from './front';
 export * from './ids';
 export * from './image';
 export * from './limits';
+export * from './portal-needs';
 export * from './portal-page';
 export * from './portal-pages';
 export * from './search';

@@ -25,6 +25,7 @@ import {
   stagePractices,
 } from '@codex/database/schema';
 import { and, eq, inArray, isNull } from 'drizzle-orm';
+import { onOfferOrKeptBy } from '../kept-practices';
 import {
   type AccessQueryClient,
   resolveCourseEntitlementsBatch,
@@ -84,7 +85,8 @@ export async function piecesOpenedByPortals(
       and(
         eq(courseStages.id, stagePractices.stageId),
         inArray(courseStages.courseId, [...open]),
-        isNull(courseStages.deletedAt)
+        isNull(courseStages.deletedAt),
+        onOfferOrKeptBy(userId)
       )
     )
     .innerJoin(

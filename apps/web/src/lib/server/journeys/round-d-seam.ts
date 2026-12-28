@@ -91,6 +91,21 @@ export async function resolveCourseBySlug(
   return api.access.courseBySlug(org.id, slug);
 }
 
+/** Where a portal that has left this address is now, or null. */
+export async function resolveMovedPortal(
+  ctx: SeamContext,
+  slug: string
+): Promise<string | null> {
+  const context = getSubdomainContext(ctx.url.hostname);
+  if (context.type !== 'organization') return null;
+
+  const api = apiFor(ctx);
+  const org = await api.org.getPublicInfo(context.slug);
+  if (!org || typeof org !== 'object' || !('id' in org)) return null;
+
+  return (await api.access.movedPortal(org.id, slug))?.slug ?? null;
+}
+
 /**
  * `api.access.courseEntry` (WP-2 resolver; worker derives the user): whether
  * the user may enter, and on a refusal the open payment dispute that explains

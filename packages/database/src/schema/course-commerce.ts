@@ -204,6 +204,17 @@ export const courseTierAccess = pgTable(
     // belong to. Denormalised so the composite FKs below can pin them to the
     // SAME org — a course from org A can never be unlocked by a tier from org B.
     organizationId: uuid('organization_id').notNull(),
+    /**
+     * When this membership began to open the portal. NULL on a row from before
+     * anybody wrote it down, and then it counts as older than anything: the
+     * doubt falls for the member. So a save must keep the rows that stay.
+     */
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow(),
+    /**
+     * Taken off this membership. Its members keep the portal until their next
+     * payment, as with `courses.off_sale_at`; nobody new gets it.
+     */
+    removedAt: timestamp('removed_at', { withTimezone: true }),
   },
   (table) => [
     primaryKey({ columns: [table.courseId, table.tierId] }),

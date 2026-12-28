@@ -54,9 +54,18 @@ function bucketHolding(
   };
 }
 
+/** The one thing asked of it: whether a portal's draft names a picture. None does. */
+const NO_DRAFTS = {
+  select: () => ({
+    from: () => ({
+      innerJoin: () => ({ where: () => ({ limit: async () => [] }) }),
+    }),
+  }),
+} as unknown as Database;
+
 function service(r2: R2Service, orphanedFileService?: OrphanedFileService) {
   return new ImageProcessingService({
-    db: {} as Database,
+    db: NO_DRAFTS,
     environment: 'test',
     r2Service: r2,
     r2PublicUrlBase: 'https://test.r2.dev',

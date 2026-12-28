@@ -5,15 +5,18 @@
  *
  * Real DB. Every row hangs off this file's own organisation and people.
  */
+import { randomUUID } from 'node:crypto';
 import {
   courseEnrollments,
+  courseStages,
   courses,
   entitlements,
   subscriptions,
 } from '@codex/database/schema';
-import { eq } from 'drizzle-orm';
+import { eq, sql } from 'drizzle-orm';
 import { afterAll, describe, expect, it, vi } from 'vitest';
 import { resolveCourseDisputePauses } from '../content-access/access-decision';
+import { CourseJourneyService } from '../course-journey-service';
 import { DAY, portalWorld } from './helpers/portal-world';
 
 // The real one, watched: one test has it fail.
@@ -110,6 +113,56 @@ describe('the path on the shelf', () => {
     const [card] = await journey.listEnrolledJourneys(member, orgId);
     expect(card).not.toHaveProperty('path');
     expect(card).not.toHaveProperty('open');
+  });
+});
+
+describe('two in one place go by their id, every time they are read', () => {
+  /** Four ids, first to last. */
+  const four = () => Array.from({ length: 4 }, () => randomUUID()).sort();
+  /** Neither first to last nor last to first: a database may well give either. */
+  const mixed = (ids: string[]) => [2, 0, 3, 1].flatMap((i) => ids[i] ?? []);
+  /** Asked without the indexes, which hold a portal's rows by id already. */
+  const dashboard = (userId: string, courseId: string) =>
+    db.transaction(async (tx) => {
+      await tx.execute(
+        sql`SELECT set_config(name, 'off', true) FROM unnest(ARRAY['enable_indexscan', 'enable_indexonlyscan', 'enable_bitmapscan']) AS name`
+      );
+      return new CourseJourneyService({
+        db: tx as unknown as typeof db,
+        environment: 'test',
+        offers: undefined,
+      }).getCourseDashboard(userId, courseId);
+    });
+
+  it('practices of a stage', async () => {
+    const { id, stageId } = await portal();
+    const pieces = four();
+    for (const piece of mixed(pieces)) await practice(stageId, { id: piece });
+
+    const own = await dashboard(await person(), id);
+    expect(own?.stages.map((s) => s.practices.map((p) => p.contentId))).toEqual(
+      [pieces]
+    );
+  });
+
+  it('stages that were taken out, for somebody who keeps them', async () => {
+    const { id } = await portal();
+    const buyer = await person('none');
+    await buys(buyer, id);
+    const stages = four();
+    for (const one of mixed(stages)) {
+      await db.insert(courseStages).values({
+        id: one,
+        courseId: id,
+        name: 'Taken out',
+        sortOrder: 5,
+        retiredAt: sql`now()`,
+      });
+      await practice(one);
+    }
+
+    const own = await dashboard(buyer, id);
+    expect(own?.kept?.map((s) => s.id)).toEqual(stages);
   });
 });
 

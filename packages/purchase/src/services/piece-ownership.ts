@@ -4,7 +4,7 @@
  */
 
 import { PURCHASE_STATUS } from '@codex/constants';
-import type { DatabaseClient } from '@codex/database';
+import { type DatabaseClient, practiceKeptSince } from '@codex/database';
 import {
   courseStages,
   entitlements,
@@ -71,6 +71,8 @@ async function boughtPortalOpens(
       and(
         eq(entitlements.userId, customerId),
         eq(entitlements.source, 'course_purchase'),
+        // One taken out since they bought it is theirs all the same.
+        practiceKeptSince(entitlements.grantedAt),
         isNull(entitlements.revokedAt),
         or(isNull(entitlements.expiresAt), gt(entitlements.expiresAt, asOf))
       )

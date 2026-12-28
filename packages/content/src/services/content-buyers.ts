@@ -14,6 +14,7 @@
  * it (Codex-r7os5), so every real piece reads 0 there.
  */
 import { PURCHASE_STATUS } from '@codex/constants';
+import { practiceTakenOutAt } from '@codex/database';
 import {
   content,
   courseStages,
@@ -22,6 +23,7 @@ import {
   stagePractices,
 } from '@codex/database/schema';
 import {
+  type AnyColumn,
   and,
   count,
   eq,
@@ -77,6 +79,7 @@ export async function holderCountsOf(
     .select({
       contentId: stagePractices.contentId,
       courseId: courseStages.courseId,
+      takenOutAt: practiceTakenOutAt().as('taken_out_at'),
     })
     .from(stagePractices)
     .innerJoin(courseStages, eq(stagePractices.stageId, courseStages.id))
@@ -87,6 +90,9 @@ export async function holderCountsOf(
       )
     )
     .as('held');
+  // One taken out of a course is still held by those who had the course then.
+  const keptSince = (began: AnyColumn) =>
+    sql`(${held.takenOutAt} IS NULL OR ${began} <= ${held.takenOutAt})`;
   const holders = db
     .select({ contentId: purchases.contentId, userId: purchases.customerId })
     .from(purchases)
@@ -116,14 +122,25 @@ export async function holderCountsOf(
         .select({ contentId: held.contentId, userId: entitlements.userId })
         .from(entitlements)
         .innerJoin(held, eq(entitlements.courseId, held.courseId))
-        .where(and(inArray(entitlements.source, COURSE_HELD_BY), live))
+        .where(
+          and(
+            inArray(entitlements.source, COURSE_HELD_BY),
+            live,
+            keptSince(entitlements.grantedAt)
+          )
+        )
     )
     .union(
       db
         .select({ contentId: held.contentId, userId: purchases.customerId })
         .from(purchases)
         .innerJoin(held, eq(purchases.courseId, held.courseId))
-        .where(eq(purchases.status, PURCHASE_STATUS.COMPLETED))
+        .where(
+          and(
+            eq(purchases.status, PURCHASE_STATUS.COMPLETED),
+            keptSince(purchases.purchasedAt)
+          )
+        )
     )
     .as('holders');
   const rows = await db

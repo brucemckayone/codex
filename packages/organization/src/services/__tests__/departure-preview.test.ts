@@ -306,9 +306,10 @@ describe('OrganizationService.getDeparturePreview', () => {
     const colleaguesCourse = await seedCourse(colleagueId, orgId);
     const elsewhereCourse = await seedCourse(creatorId, otherOrgId);
 
-    // Course subscriptions: the ones the departure cancels, on a course of
-    // theirs on sale here. Four count: two on A, two on B. A paused one
-    // counts, because the cancel takes it too.
+    // Course subscriptions: the ones the departure cancels, on any course of
+    // theirs here. Six count: two on A, two on B, and one each on the draft
+    // and the deleted one, which would go on charging for somebody who is
+    // gone (Codex-xytfk). A paused one counts, because the cancel takes it too.
     await seedCourseSubscriptions(courseA, orgId, [
       { userId: subscriber(0), status: 'active' },
       { userId: subscriber(1), status: 'past_due' },
@@ -342,7 +343,7 @@ describe('OrganizationService.getDeparturePreview', () => {
       agreements: 2,
       contentOnSale: 2,
       coursesOnSale: 2,
-      courseSubscriptions: 4,
+      courseSubscriptions: 6,
       tierSubscribersAffected: 0,
     });
   });

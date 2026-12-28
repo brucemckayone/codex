@@ -182,6 +182,17 @@ export const PAGE_IMAGE_GRACE_MS = 7 * 24 * 60 * 60 * 1000;
 export const STAGED_COVER_GRACE_MS = 7 * 24 * 60 * 60 * 1000;
 
 /**
+ * How long a picture of a portal somebody is writing waits before the sweep may
+ * act on it: one just uploaded, which the next save names, and one the draft
+ * let go of, which an undo brings back. The sweep asks the drafts again then.
+ * Only rows that say so wait ({@link DRAFT_PICTURE_NOTE}).
+ */
+export const DRAFT_PICTURE_GRACE_MS = 7 * 24 * 60 * 60 * 1000;
+
+/** What such a row says, in the column that otherwise holds a last failure. */
+const DRAFT_PICTURE_NOTE = "A portal's draft may name it";
+
+/**
  * How long before the sweep may act on a stage Update stops taking it, so
  * the two never meet on one folder: the sweep deletes a folder's files one
  * key at a time.
@@ -245,7 +256,43 @@ export async function isStillFolderReferenced(
       )
     )
     .limit(1);
-  return references.length > 0;
+  if (references.length > 0) return true;
+  return isKeptByDraft(db, imageType, folder);
+}
+
+/** The pictures a portal's draft can name. An avatar is never looked for in one. */
+const MAKER_STILLS: ReadonlySet<OrphanedImageType> = new Set([
+  'course_cover',
+  // An old page's own first picture, which its creator may make the cover.
+  'course_hero',
+  'course_guide',
+  'stage_picture',
+]);
+
+/**
+ * Whether a portal somebody is writing names this picture. A draft holds each
+ * by its stored key, so it is looked for as text: also in answers of a page
+ * that is not in use now, which are kept for when it is.
+ */
+export async function isKeptByDraft(
+  db: DatabaseClient,
+  imageType: OrphanedImageType,
+  key: string
+): Promise<boolean> {
+  if (!MAKER_STILLS.has(imageType)) return false;
+  const { courses, portalDrafts } = schema;
+  const drafts = await db
+    .select({ courseId: portalDrafts.courseId })
+    .from(portalDrafts)
+    .innerJoin(
+      courses,
+      and(eq(courses.id, portalDrafts.courseId), whereNotDeleted(courses))
+    )
+    // The whole key, in its quotes: a cover from before sized folders sits in
+    // the folder that every later one is in.
+    .where(sql`strpos(${portalDrafts.doc}::text, ${JSON.stringify(key)}) > 0`)
+    .limit(1);
+  return drafts.length > 0;
 }
 
 /**
@@ -278,7 +325,24 @@ export async function isCoverEngravingReferenced(
       )
     )
     .limit(1);
-  return references.length > 0;
+  if (references.length > 0) return true;
+  // Or a draft does, by both as well: its own, or that of a copy of it.
+  const { portalDrafts } = schema;
+  const drafts = await db
+    .select({ courseId: portalDrafts.courseId })
+    .from(portalDrafts)
+    .innerJoin(
+      courses,
+      and(eq(courses.id, portalDrafts.courseId), whereNotDeleted(courses))
+    )
+    .where(
+      and(
+        sql`${portalDrafts.doc} -> 'cover' ->> 'key' = ${drawing.coverImageKey}`,
+        sql`${portalDrafts.doc} -> 'cover' ->> 'drawn' = ${drawing.word}`
+      )
+    )
+    .limit(1);
+  return drafts.length > 0;
 }
 
 /**
@@ -558,7 +622,8 @@ export class OrphanedFileService extends BaseService {
    * Orders by orphanedAt (oldest first) to ensure FIFO processing.
    * Only returns orphans with attempts < MAX_CLEANUP_ATTEMPTS, a
    * `page_image` orphan only once {@link PAGE_IMAGE_GRACE_MS} has passed,
-   * and a staged cover only once {@link STAGED_COVER_GRACE_MS} has.
+   * a staged cover only once {@link STAGED_COVER_GRACE_MS} has, and a draft's
+   * picture only once {@link DRAFT_PICTURE_GRACE_MS} has.
    */
   async getPendingOrphans(
     limit: number = DEFAULT_BATCH_SIZE,
@@ -566,6 +631,7 @@ export class OrphanedFileService extends BaseService {
   ): Promise<OrphanedFileRecord[]> {
     const pageImagesDueBefore = new Date(now.getTime() - PAGE_IMAGE_GRACE_MS);
     const stagesDueBefore = new Date(now.getTime() - STAGED_COVER_GRACE_MS);
+    const draftsDueBefore = new Date(now.getTime() - DRAFT_PICTURE_GRACE_MS);
     const orphans = await this.db
       .select()
       .from(schema.orphanedImageFiles)
@@ -577,7 +643,8 @@ export class OrphanedFileService extends BaseService {
           // `SQL | undefined`, and `and()` drops an undefined argument
           // silently, which here would sweep page images with no wait.
           sql`(${schema.orphanedImageFiles.imageType} <> 'page_image' OR ${schema.orphanedImageFiles.orphanedAt} < ${pageImagesDueBefore})`,
-          sql`(${schema.orphanedImageFiles.errorMessage} IS DISTINCT FROM ${STAGED_COVER_NOTE} OR ${schema.orphanedImageFiles.orphanedAt} < ${stagesDueBefore})`
+          sql`(${schema.orphanedImageFiles.errorMessage} IS DISTINCT FROM ${STAGED_COVER_NOTE} OR ${schema.orphanedImageFiles.orphanedAt} < ${stagesDueBefore})`,
+          sql`(${schema.orphanedImageFiles.errorMessage} IS DISTINCT FROM ${DRAFT_PICTURE_NOTE} OR ${schema.orphanedImageFiles.orphanedAt} < ${draftsDueBefore})`
         )
       )
       .orderBy(schema.orphanedImageFiles.orphanedAt)
@@ -627,8 +694,25 @@ export class OrphanedFileService extends BaseService {
         )
       )
       .limit(1);
+    if (references.length > 0) return true;
 
-    return references.length > 0;
+    // Where the portal maker keeps it: a published portal's own choices, or
+    // the draft of one, in the same space.
+    const portals = await this.db
+      .select({ id: schema.courses.id })
+      .from(schema.courses)
+      .leftJoin(
+        schema.portalDrafts,
+        eq(schema.portalDrafts.courseId, schema.courses.id)
+      )
+      .where(
+        and(
+          inArray(schema.courses.organizationId, owningOrg),
+          sql`(strpos(${schema.courses.pageChoices}::text, ${baseKey}) > 0 OR strpos(${schema.portalDrafts.doc}::text, ${baseKey}) > 0)`
+        )
+      )
+      .limit(1);
+    return portals.length > 0;
   }
 
   /** {@link isStillFolderReferenced}, on this service's database. */
@@ -713,6 +797,74 @@ export class OrphanedFileService extends BaseService {
       inputs.filter((input) => !pending.has(input.r2Key))
     );
     return { restarted: pending.size, added: added.length };
+  }
+
+  /**
+   * Have these files looked at in a week, each from now, because a portal's
+   * draft let go of them. Only files that this knows: every one that a draft was
+   * the first to name, or the last to hold, was recorded here when it was. A key
+   * in a draft is only text, and this queue is every space's.
+   *
+   * @param files - One per file (`draftPictureFiles`)
+   */
+  async waitOutDraft(files: RecordOrphanInput[]): Promise<void> {
+    if (files.length === 0) return;
+    const t = schema.orphanedImageFiles;
+    const rows = await this.db
+      .selectDistinct({ r2Key: t.r2Key })
+      .from(t)
+      .where(
+        inArray(
+          t.r2Key,
+          files.map(({ r2Key }) => r2Key)
+        )
+      );
+    const known = new Set(rows.map(({ r2Key }) => r2Key));
+    await this.recordForDraft(files.filter(({ r2Key }) => known.has(r2Key)));
+  }
+
+  /**
+   * The same for files that are known to be there: a draft's own upload, which
+   * nothing names yet, and one that its row lets go of while a draft still names
+   * it. One that waits already starts its week again.
+   * A page's picture has a week of its own ({@link PAGE_IMAGE_GRACE_MS}).
+   */
+  async recordForDraft(files: RecordOrphanInput[]): Promise<void> {
+    await this.nominatePageImageObjects(
+      files.filter(({ imageType }) => imageType === 'page_image')
+    );
+    const inputs = files.filter(({ imageType }) => imageType !== 'page_image');
+    if (inputs.length === 0) return;
+    const t = schema.orphanedImageFiles;
+    const now = new Date();
+    const waiting = await this.db
+      .update(t)
+      .set({ orphanedAt: now })
+      .where(
+        and(
+          eq(t.status, 'pending'),
+          eq(t.errorMessage, DRAFT_PICTURE_NOTE),
+          inArray(
+            t.r2Key,
+            inputs.map(({ r2Key }) => r2Key)
+          )
+        )
+      )
+      .returning();
+    const known = new Set(waiting.map(({ r2Key }) => r2Key));
+    const fresh = inputs.filter(({ r2Key }) => !known.has(r2Key));
+    if (fresh.length === 0) return;
+    await this.db.insert(t).values(
+      fresh.map(({ r2Key, imageType, entityId, entityType }) => ({
+        r2Key,
+        imageType,
+        originalEntityId: entityId,
+        originalEntityType: entityType,
+        status: 'pending' as const,
+        errorMessage: DRAFT_PICTURE_NOTE,
+        orphanedAt: now,
+      }))
+    );
   }
 
   /**

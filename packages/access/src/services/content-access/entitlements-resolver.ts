@@ -56,6 +56,7 @@ import {
   type SQL,
   sql,
 } from 'drizzle-orm';
+import { membershipStillOpens, onOfferOrKeptBy } from '../kept-practices';
 import { portalsHolding } from '../portal-path';
 
 /**
@@ -78,7 +79,7 @@ const CONTENT_GRANT_SOURCES: string[] = ['content_purchase', 'grant'];
  * `course_subscription` is STORED (WP-6 writes it in the self-heal helper) — so
  * a live course-subscription grant is read here, not derived. `grant` is manual.
  */
-const COURSE_GRANT_SOURCES: string[] = [
+export const COURSE_GRANT_SOURCES: string[] = [
   'course_purchase',
   'course_subscription',
   'grant',
@@ -134,7 +135,7 @@ function courseStillCoveredBySubscription(): SQL {
  * the access reads `false`; {@link courseGrantHeldByDispute} reads `true`,
  * the grants a dispute holds back.
  */
-function liveGrant(now: Date, disputed = false) {
+export function liveGrant(now: Date, disputed = false) {
   return and(
     isNull(entitlements.revokedAt),
     or(isNull(entitlements.expiresAt), gt(entitlements.expiresAt, now)),
@@ -150,14 +151,19 @@ function liveGrant(now: Date, disputed = false) {
  * {@link liveGrant}.
  */
 function derivedTierGrant(userId: string, now: Date, disputed = false): SQL[] {
+  return [eq(subscriptions.userId, userId), ...membershipOpens(now, disputed)];
+}
+
+/** {@link derivedTierGrant} for anybody: whose subscription opens it now. */
+export function membershipOpens(now: Date, disputed = false): SQL[] {
   return [
-    eq(subscriptions.userId, userId),
     inArray(subscriptions.status, [...ACCESS_GRANTING_SUBSCRIPTION_STATUSES]),
     disputed
       ? isNotNull(subscriptions.disputedAt)
       : isNull(subscriptions.disputedAt),
     gt(subscriptions.currentPeriodEnd, now),
     courseStillCoveredBySubscription(),
+    membershipStillOpens(),
   ];
 }
 
@@ -332,7 +338,7 @@ export async function contentReachableViaOwnedCourse(
   userId: string,
   contentId: string
 ): Promise<boolean> {
-  const courseIds = await coursesContaining(db, contentId);
+  const courseIds = await coursesContaining(db, userId, contentId);
   if (courseIds.length === 0) return false;
 
   const entitled = await resolveCourseEntitlementsBatch(db, userId, courseIds);
@@ -349,7 +355,7 @@ export async function contentInOpenPortal(
   userId: string,
   contentId: string
 ): Promise<boolean> {
-  const held = await portalsHolding(db, contentId);
+  const held = await portalsHolding(db, userId, contentId);
   const open = await resolveCourseEntitlementsBatch(
     db,
     userId,
@@ -358,9 +364,13 @@ export async function contentInOpenPortal(
   return open.size > 0;
 }
 
-/** The courses whose live stages hold this content. */
+/**
+ * The courses whose live stages hold this content, for this person: one it was
+ * taken out of counts only while they keep it ({@link onOfferOrKeptBy}).
+ */
 async function coursesContaining(
   db: AccessQueryClient,
+  userId: string,
   contentId: string
 ): Promise<string[]> {
   const courseRows = await db
@@ -370,7 +380,8 @@ async function coursesContaining(
     .where(
       and(
         eq(stagePractices.contentId, contentId),
-        isNull(courseStages.deletedAt)
+        isNull(courseStages.deletedAt),
+        onOfferOrKeptBy(userId)
       )
     );
   return [...new Set(courseRows.map((row) => row.courseId).filter(Boolean))];
@@ -395,7 +406,7 @@ export async function courseGrantHeldByDispute(
   userId: string,
   contentId: string
 ): Promise<HeldCourseGrant | null> {
-  const courseIds = await coursesContaining(db, contentId);
+  const courseIds = await coursesContaining(db, userId, contentId);
   const held = [
     ...(await courseGrantsHeldByDispute(db, userId, courseIds)).values(),
   ];

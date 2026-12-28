@@ -53,6 +53,7 @@ import {
   type SQL,
   sql,
 } from 'drizzle-orm';
+import { readOnOfferOrKept } from '../kept-practices';
 import { resolvePracticeThumbnail } from '../practice-thumbnail';
 import { type PurchaseVerifier, resolveDisputePause } from './access-decision';
 import { coursesOpenTo } from './entitlements-resolver';
@@ -352,12 +353,14 @@ export async function listUserLibrary(
   // ── Step 1c: The portals open to them, for the free and followers arms ──
   // A free piece taken into a portal keeps its free mark and opens only inside
   // one, so it is listed to the people inside and to nobody else.
-  const openCourses =
+  const [openCourses, onOfferOrKept] = await Promise.all([
     input.accessType === 'all' ||
     input.accessType === 'free' ||
     input.accessType === 'followers'
-      ? [...(await coursesOpenTo(db, userId))]
-      : [];
+      ? coursesOpenTo(db, userId).then((open) => [...open])
+      : [],
+    readOnOfferOrKept(db, userId),
+  ]);
 
   // ── Step 2: Build shared filter conditions ────────────────────────
   const buildContentFilters = () => {
@@ -1122,6 +1125,7 @@ export async function listUserLibrary(
           INNER JOIN ${courses} ON ${courses.id} = ${courseStages.courseId}
           WHERE ${stagePractices.contentId} = ${content.id}
             AND ${courseStages.deletedAt} IS NULL
+            AND ${onOfferOrKept}
             AND ${inArray(courseStages.courseId, openCourses)}
             AND (${content.courseOnly} OR ${courses.deletedAt} IS NULL)
         )`;
@@ -1330,7 +1334,7 @@ export async function listUserLibrary(
         courses,
         and(eq(courses.id, courseStages.courseId), isNull(courses.deletedAt))
       )
-      .where(inArray(stagePractices.contentId, contentIds));
+      .where(and(inArray(stagePractices.contentId, contentIds), onOfferOrKept));
 
     if (rows.length === 0) return pageItems;
 

@@ -1335,6 +1335,7 @@ describe('OrganizationService', () => {
         expect(notified[0]?.catalogue).toEqual({
           contentIds: [onSale],
           courseIds: [theirCourse],
+          endedPlanCourseIds: [],
         });
       });
 

@@ -36,7 +36,6 @@
  */
 
 import {
-  CONTENT_STATUS,
   MEDIA_STATUS,
   MEDIA_TYPES,
   ORGANIZATION_TEAM_ROLES,
@@ -61,6 +60,7 @@ import {
   sql,
 } from 'drizzle-orm';
 import type { AccessQueryClient } from './content-access/entitlements-resolver';
+import { pageAnswers } from './portal-path';
 
 /** The course column behind each film a press can ask for. */
 const SALES_FILM_COLUMNS = {
@@ -241,7 +241,7 @@ export async function resolveCourseFilm(
       and(
         eq(courses.id, input.courseId),
         eq(courses.organizationId, input.organizationId),
-        eq(courses.status, CONTENT_STATUS.PUBLISHED),
+        pageAnswers(),
         isNull(courses.deletedAt),
         // A signed stream, so the org is asked too (Codex-7ncbh): a deleted
         // organisation's course is gone, whatever its own row says.

@@ -3,6 +3,9 @@ import type {
   PageOffer,
   PageSection,
   PageSeo,
+  PortalDoc,
+  PortalPictureSizes,
+  PortalWords,
   SectionDesign,
 } from '@codex/shared-types';
 import { relations, sql } from 'drizzle-orm';
@@ -303,6 +306,29 @@ export const courses = pgTable(
     // The course-specific subscription plan lives in course_subscription_plans.
     priceCents: integer('price_cents'),
 
+    // ── The portal maker ──────────────────────────────────────────────────
+    // What the maker publishes, kept on the course itself. All of it is empty
+    // for a portal that is still drawn from its old page (`landing_pages`).
+    /** Which sales page draws it; NULL is the space's first. */
+    page: varchar('page', { length: 60 }),
+    /** What only one page asks for, by page. Sent to visitors with the page. */
+    pageChoices: jsonb('page_choices').$type<PortalDoc['choices']>(),
+    words: jsonb('words').$type<PortalWords>(),
+    searchWords: jsonb('search_words').$type<PortalDoc['searchWords']>(),
+    pictureSizes: jsonb('picture_sizes').$type<PortalPictureSizes>(),
+    onFront: boolean('on_front').notNull().default(false),
+    /**
+     * Taken off sale by its creator: out of every list, and still open to
+     * those inside, whose monthly payments go on. NOT `off_sale_at`, which
+     * says the creator left the space and ends those payments. The access
+     * decision never reads this one.
+     */
+    saleEndedAt: timestamp('sale_ended_at', { withTimezone: true }),
+    /** Its page's id before the maker: old studio links and pictures name it. */
+    oldPageId: uuid('old_page_id'),
+    /** Words of the old page that no page shows. For the creator only. */
+    oldPageWords: jsonb('old_page_words').$type<PortalDoc['oldWords']>(),
+
     createdAt: timestamp('created_at', { withTimezone: true })
       .defaultNow()
       .notNull(),
@@ -329,6 +355,9 @@ export const courses = pgTable(
     // already unique via the PK; this redundant unique on (id, organization_id)
     // is what the composite FK referencing (id, organization_id) requires.
     uniqueIndex('uq_courses_id_org').on(table.id, table.organizationId),
+    uniqueIndex('uq_courses_old_page_id')
+      .on(table.oldPageId)
+      .where(sql`${table.oldPageId} IS NOT NULL`),
 
     check(
       'check_course_status',
@@ -366,6 +395,8 @@ export const courseStages = pgTable(
     // drops gives it up. Files as the cover's: {sm,md,lg,xl}.webp under it.
     pictureKey: varchar('picture_key', { length: 500 }),
     sortOrder: integer('sort_order').notNull(), // the gate order
+    /** Taken out, with all it holds: see `stage_practices.retired_at`. */
+    retiredAt: timestamp('retired_at', { withTimezone: true }),
 
     createdAt: timestamp('created_at', { withTimezone: true })
       .defaultNow()
@@ -378,10 +409,11 @@ export const courseStages = pgTable(
   },
   (table) => [
     index('idx_course_stages_course_id').on(table.courseId),
-    // Unique gate order within a course (only among non-deleted stages)
+    // Unique gate order within a course, among the stages on offer: one taken
+    // out keeps its row, and must not hold its place against the next.
     uniqueIndex('uq_course_stages_course_sort')
       .on(table.courseId, table.sortOrder)
-      .where(sql`${table.deletedAt} IS NULL`),
+      .where(sql`${table.deletedAt} IS NULL AND ${table.retiredAt} IS NULL`),
   ]
 );
 
@@ -402,6 +434,14 @@ export const stagePractices = pgTable(
       .notNull()
       .references(() => content.id, { onDelete: 'cascade' }),
     sortOrder: integer('sort_order').notNull().default(0),
+    /** 30 seconds of it for anybody, before they buy. */
+    tryIt: boolean('try_it').notNull().default(false),
+    /**
+     * Taken out of the portal: gone for anybody new, and kept by whoever's
+     * right to the portal began before this day. The rule, for every reader,
+     * is `utils/portal-practices.ts`.
+     */
+    retiredAt: timestamp('retired_at', { withTimezone: true }),
   },
   (table) => [
     primaryKey({ columns: [table.stageId, table.contentId] }),

@@ -13,10 +13,12 @@ export {
   validateImageSignature,
   validateImageUpload,
 } from '@codex/validation';
+export { type DraftPicture, draftPictureFiles } from './draft-pictures';
 export { ImageUploadError, InvalidImageError } from './errors';
 export {
   type CleanupStats,
   claimStagedCover,
+  DRAFT_PICTURE_GRACE_MS,
   type OrphanedFileRecord,
   OrphanedFileService,
   PAGE_IMAGE_GRACE_MS,
