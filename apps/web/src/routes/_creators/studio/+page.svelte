@@ -20,7 +20,6 @@
   import {
     PlusIcon,
     UploadIcon,
-    TrendingUpIcon,
     GlobeIcon,
   } from '$lib/components/ui/Icon';
   import { dismiss, isDismissed } from '$lib/collections/dismissals';
@@ -148,7 +147,6 @@
   const quickActions: QuickAction[] = [
     { label: m.studio_action_create_content(), icon: PlusIcon, href: '/studio/content?action=create' },
     { label: m.studio_action_upload_media(), icon: UploadIcon, href: '/studio/media' },
-    { label: m.studio_action_analytics(), icon: TrendingUpIcon, href: '/studio/analytics' },
     { label: m.studio_action_view_site(), icon: GlobeIcon, href: '/', external: true },
   ];
 </script>

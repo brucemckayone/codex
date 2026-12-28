@@ -33,13 +33,22 @@ export interface SidebarLink extends NavLink {
   icon: SidebarIcon;
 }
 
-/** Studio sidebar — base links visible to all roles */
+/**
+ * Studio sidebar — base links visible to all roles, in both studios. Who sees
+ * which list is `studioMenu`'s to say (`./studio-access`).
+ */
 export const SIDEBAR_BASE_LINKS: SidebarLink[] = [
   { href: '/studio', label: 'Dashboard', icon: 'dashboard' },
   { href: '/studio/content', label: 'Content', icon: 'content' },
   { href: '/studio/media', label: 'Media', icon: 'media' },
-  { href: '/studio/analytics', label: 'Analytics', icon: 'analytics' },
 ];
+
+/** An organisation's, for its admins and owner. The personal studio has none. */
+export const SIDEBAR_ANALYTICS_LINK: SidebarLink = {
+  href: '/studio/analytics',
+  label: 'Analytics',
+  icon: 'analytics',
+};
 
 /** Studio sidebar — admin-only links */
 export const SIDEBAR_ADMIN_LINKS: SidebarLink[] = [

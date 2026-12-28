@@ -44,7 +44,10 @@ const input = () =>
   document.querySelector<HTMLInputElement>('#command-palette-input');
 
 function openPalette() {
-  component = mount(CommandPalette, { target: document.body });
+  component = mount(CommandPalette, {
+    target: document.body,
+    props: { role: 'owner', context: 'org' },
+  });
   flushSync();
   cmdK();
 }
@@ -85,7 +88,10 @@ describe('the studio palette', () => {
   });
 
   test('closed, it gives focus back to the field Cmd+K was pressed in', async () => {
-    component = mount(CommandPalette, { target: document.body });
+    component = mount(CommandPalette, {
+      target: document.body,
+      props: { role: 'owner', context: 'org' },
+    });
     flushSync();
     const field = document.createElement('input');
     document.body.appendChild(field);

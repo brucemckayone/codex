@@ -15,14 +15,8 @@
   import { getThumbnailUrl } from '$lib/utils/image';
   import { signOut } from '$lib/auth/sign-out';
   import { buildPlatformUrl, buildOrgUrl, buildCreatorsUrl } from '$lib/utils/subdomain';
-  import {
-    SIDEBAR_BASE_LINKS,
-    SIDEBAR_ADMIN_LINKS,
-    SIDEBAR_OWNER_LINKS,
-    SIDEBAR_PERSONAL_LINKS,
-    type SidebarIcon,
-    type SidebarLink,
-  } from '$lib/config/navigation';
+  import type { SidebarIcon } from '$lib/config/navigation';
+  import { studioMenu, type StudioMenuSection } from '$lib/config/studio-access';
   import {
     LayoutDashboardIcon,
     FileIcon,
@@ -160,8 +154,6 @@
     }
   }
 
-  const isAdmin = $derived(role === 'admin' || role === 'owner');
-  const isOwner = $derived(role === 'owner');
 
   function isActive(href: string, currentPath: string): boolean {
     if (href === '/studio') return currentPath === '/studio';
@@ -189,35 +181,15 @@
     brand.imageUrl ? getThumbnailUrl(brand.imageUrl, 'sm') : null
   );
 
-  interface NavSection {
-    id: string;
-    label?: string;
-    links: SidebarLink[];
-  }
-
-  const sections = $derived<NavSection[]>(
-    (
-      [
-        { id: 'base', links: SIDEBAR_BASE_LINKS } as NavSection,
-        isAdmin && context === 'org'
-          ? ({
-              id: 'admin',
-              label: m.studio_sidebar_admin(),
-              links: SIDEBAR_ADMIN_LINKS,
-            } as NavSection)
-          : null,
-        isOwner && context === 'org'
-          ? ({
-              id: 'owner',
-              label: m.studio_sidebar_owner(),
-              links: SIDEBAR_OWNER_LINKS,
-            } as NavSection)
-          : null,
-        context === 'personal'
-          ? ({ id: 'personal', links: SIDEBAR_PERSONAL_LINKS } as NavSection)
-          : null,
-      ] as Array<NavSection | null>
-    ).filter((s): s is NavSection => s !== null),
+  const LABELS: Partial<Record<StudioMenuSection['id'], () => string>> = {
+    admin: m.studio_sidebar_admin,
+    owner: m.studio_sidebar_owner,
+  };
+  const sections = $derived(
+    studioMenu(role, context).map((section) => ({
+      ...section,
+      label: LABELS[section.id]?.(),
+    }))
   );
 
   // Brand tooltip — single instance created at setup time. Only renders in

@@ -119,7 +119,7 @@
   </main>
 </div>
 
-<CommandPalette />
+<CommandPalette role="owner" context="personal" />
 <!-- The upload tray lives here, not on the media page, so moving between
      studio pages never unmounts a running upload (Codex-a6ofh.1.2). -->
 <UploadTray />

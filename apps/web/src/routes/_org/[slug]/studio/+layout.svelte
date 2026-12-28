@@ -132,7 +132,7 @@
 
 <!-- CommandPalette lives at layout root, independent of the chrome it used
      to live next to. Cmd/Ctrl-K hotkey is self-wired inside the component. -->
-<CommandPalette />
+<CommandPalette role={data.userRole} context="org" />
 <!-- The upload tray lives here, not on the media page, so moving between
      studio pages never unmounts a running upload (Codex-a6ofh.1.2). -->
 <UploadTray />

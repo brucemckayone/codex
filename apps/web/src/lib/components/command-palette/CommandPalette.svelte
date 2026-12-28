@@ -19,7 +19,19 @@
     PlusIcon,
   } from '$lib/components/ui/Icon';
   import * as Dialog from '$lib/components/ui/Dialog';
+  import {
+    isInPersonalStudio,
+    mayOpenStudio,
+    type StudioContext,
+  } from '$lib/config/studio-access';
   import * as m from '$paraglide/messages';
+
+  interface Props {
+    /** The person's role, and which studio this is: only what they may open is offered. */
+    role: string | undefined;
+    context: StudioContext;
+  }
+  const { role, context }: Props = $props();
 
   interface CommandItem {
     id: string;
@@ -50,7 +62,12 @@
     { id: 'view-site', label: m.command_palette_action_view_site(), href: '/', group: m.command_palette_group_actions() },
   ]);
 
-  const allStaticItems = $derived([...pageItems, ...actionItems]);
+  const opens = (href: string) =>
+    context === 'personal' ? isInPersonalStudio(href) : mayOpenStudio(href, role);
+  const allStaticItems = $derived([
+    ...pageItems.filter(({ href }) => href && opens(href)),
+    ...actionItems,
+  ]);
 
   const filteredItems = $derived.by(() => {
     if (!query.trim()) return allStaticItems;
