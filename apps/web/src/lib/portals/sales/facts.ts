@@ -13,7 +13,10 @@ import type { DocPractice, PortalDocument, WayId } from './document';
 
 export const STRIPE =
   'You pay on Stripe’s own page, and a receipt comes by email.';
+/** There was never a way in. */
 export const NOT_YET = 'It is not open yet.';
+/** There was one: "yet" would be untrue. The checkout says the same (`drawn_co_closed`). */
+export const OFF_SALE = 'Nobody new can join this just now.';
 export const UNREAD = 'The price could not be read just now.';
 
 const AFTER: Record<WayId, string> = {
@@ -127,7 +130,7 @@ export function standing(
     case 'open':
       return null;
     case 'closed':
-      return { head: NOT_YET, text: null };
+      return { head: doc.offer.offSale ? OFF_SALE : NOT_YET, text: null };
     case 'unread':
       return {
         head: UNREAD,

@@ -14,10 +14,12 @@
  * Lives in `__tests__/` (not a `+`-prefixed route file — SvelteKit reserves
  * those); mirrors the explore page-load test precedent.
  */
+import { asSeen } from '@codex/access';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { CourseOffer, JourneyCoursePage } from '$lib/page-builder';
 import { deriveOfferPaths } from '$lib/page-builder/offer-paths';
 import type { SellPreview } from '$lib/page-builder/render';
+import { blankPortal } from '$lib/portal-maker/blank';
 import { CACHE_HEADERS } from '$lib/server/cache';
 
 // Contract-shaped fixtures (inlined — the WP-3 `journey-page.mock` was deleted
@@ -200,6 +202,42 @@ describe('journey sales +page.server load', () => {
 
     expect(offerMock).toHaveBeenCalledWith(MOCK_COURSE_PAGE.course.id);
     expect(data.offer).toEqual(MOCK_OFFER);
+  });
+
+  it('takes a portal from the maker as its document, sends no more of it than its page shows, and asks for nothing more', async () => {
+    const doc = asSeen(
+      {
+        ...blankPortal('Rootwork'),
+        line: 'Ten nights',
+        needs: 'A blanket',
+        off: ['guide'],
+      },
+      false
+    );
+    getCoursePageMock.mockResolvedValue({
+      ...MOCK_COURSE_PAGE,
+      maker: { doc, pictures: { unused: 'https://c.test/kept-back.webp' } },
+    } satisfies JourneyCoursePage);
+    resolveSellPreviewMock.mockResolvedValue({
+      ...MOCK_SELL_PREVIEW,
+      guidePictureUrl: 'https://c.test/left-off.webp',
+    });
+    const { load } = await import('../+page.server');
+    const data = (await load(makeEvent('rootwork').event)) as LoadData;
+
+    expect(data.kitPage.sections[0]).toMatchObject({
+      type: 'hero',
+      props: { body: 'Ten nights' },
+    });
+    expect(data.pageMeta.description).toBe('Ten nights');
+    const sent = JSON.stringify([data, await data.sellPreview]);
+    // What to have ready is a drawn page's: this space's page has no place for it.
+    expect(sent).not.toMatch(/"maker"|kept-back|left-off|A blanket/);
+    expect(sent).toContain(MOCK_SELL_PREVIEW.intro.playlistUrl);
+    // The same three reads as for any other portal.
+    for (const read of [getCoursePageMock, offerMock, resolveSellPreviewMock])
+      expect(read).toHaveBeenCalledTimes(1);
+    expect(getCoursePagePreviewMock).not.toHaveBeenCalled();
   });
 
   it('degrades the offer to null (never a wrong price) when the read fails', async () => {
@@ -835,6 +873,19 @@ describe('journey sales +page.server load', () => {
         status: 303,
         location: DASHBOARD_URL,
       });
+    });
+
+    it('is the same once it is off sale: only somebody new is told so', async () => {
+      const offSale = { ...MOCK_COURSE_PAGE, offSale: true as const };
+      const { load } = await import('../+page.server');
+      getCoursePageMock.mockResolvedValue(offSale);
+      resolveCourseEntryMock.mockResolvedValueOnce(ENTERED);
+      await expect(
+        load(makeEvent('rootwork', { id: 'user-1' }).event)
+      ).rejects.toMatchObject({ status: 303, location: DASHBOARD_URL });
+
+      const shown = (await load(makeEvent('rootwork', null).event)) as LoadData;
+      expect(shown.coursePage.offSale).toBe(true);
     });
 
     it('targets the COURSE slug, not the landing-page slug', async () => {

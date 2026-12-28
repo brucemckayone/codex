@@ -105,13 +105,14 @@ export interface DocWay {
 /**
  * What can be bought. Four different things, each with its own words:
  * - open: these are the ways in, the lowest monthly price first;
- * - closed: the offer was read, and there is no way in;
+ * - closed: the offer was read, and there is no way in; or it was on sale once,
+ *   and its creator took it off;
  * - unread: the offer could not be read, so nothing is said about price;
  * - paused: this person has it, and a payment on it is disputed.
  */
 export type DocOffer =
   | { state: 'open'; ways: [DocWay, ...DocWay[]] }
-  | { state: 'closed' }
+  | { state: 'closed'; offSale?: true }
   | { state: 'unread' }
   | { state: 'paused'; head: string; text: string };
 
@@ -326,7 +327,7 @@ export function waysOf(
 }
 
 export function offerOf(
-  input: Pick<SalesInput, 'offer' | 'hold' | 'course' | 'sections'>
+  input: Pick<SalesInput, 'offer' | 'offSale' | 'hold' | 'course' | 'sections'>
 ): DocOffer {
   if (input.hold)
     return {
@@ -334,6 +335,7 @@ export function offerOf(
       head: COPY.cta.pausedTitle,
       text: pausedLine(input.hold),
     };
+  if (input.offSale) return { state: 'closed', offSale: true };
   if (!input.offer) return { state: 'unread' };
   const [first, ...rest] = waysOf(
     deriveOfferPaths(

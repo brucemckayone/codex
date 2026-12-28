@@ -16,6 +16,7 @@ export const TEMPLATE_STATUS = {
 
 export const EMAIL_PROVIDERS = {
   RESEND: 'resend',
+  CLOUDFLARE: 'cloudflare',
   CONSOLE: 'console',
   MAILHOG: 'mailhog',
   IN_MEMORY: 'in-memory',

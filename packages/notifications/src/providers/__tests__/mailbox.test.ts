@@ -51,11 +51,9 @@ describe('ResendProvider', () => {
       },
       { email: AT, name: 'Bones, Blood & Co' }
     );
-    expect(send).toHaveBeenCalledWith(
-      expect.objectContaining({
-        from: `"Bones, Blood & Co" <${AT}>`,
-        to: '"Li, Sam" <a@example.com>',
-      })
-    );
+    expect(send.mock.calls[0]?.[0]).toMatchObject({
+      from: `"Bones, Blood & Co" <${AT}>`,
+      to: '"Li, Sam" <a@example.com>',
+    });
   });
 });

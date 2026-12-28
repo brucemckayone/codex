@@ -14,7 +14,12 @@
   "workers_dev": false,
   "main": "dist/index.js",
   "compatibility_date": "2025-01-01",
-  "compatibility_flags": ["nodejs_compat"],
+  // enhanced_error_serialization: an error that crosses from another worker
+  // keeps its own fields. Cloudflare's email service says why it refused in
+  // one, `code`. Its pages don't say whether that is such a crossing; if it is
+  // and the code is lost, every refusal reads as unclear and Resend never
+  // steps in as the reserve.
+  "compatibility_flags": ["nodejs_compat", "enhanced_error_serialization"],
 
   // Observability configuration
   "observability": {
@@ -180,8 +185,19 @@
         // No API_URL: only ever a CORS/trusted-origin entry for the dead host
         // api.revelations.studio (no worker owns it).
         "FROM_EMAIL": "noreply@revelations.studio",
-        "FROM_NAME": "Revelations"
+        "FROM_NAME": "Revelations",
+        // Who sends: "resend" or "cloudflare". To go back in a hurry, change
+        // it in the dashboard; the next deploy brings back what stands here.
+        "EMAIL_SERVICE": "resend"
       },
+      // Cloudflare's email service (docs/notifications/sending.md). Production
+      // only, and NEVER `"remote": true`: that sends real email from a laptop.
+      "send_email": [
+        {
+          "name": "EMAIL",
+          "allowed_sender_addresses": ["noreply@revelations.studio"]
+        }
+      ],
       "kv_namespaces": [
         {
           "binding": "AUTH_SESSION_KV",
@@ -215,6 +231,9 @@
   //
   // Email Provider Variables (set in env blocks or as secrets):
   //   - RESEND_API_KEY: Resend API key for production email delivery
+  //   - EMAIL_TRY_CLOUDFLARE: secret, set in the dashboard. Addresses that go
+  //     through Cloudflare while EMAIL_SERVICE is "resend". Never a var here:
+  //     a var of the same name deletes the secret
   //   - FROM_EMAIL: Sender email address (e.g., "noreply@revelations.studio")
   //   - FROM_NAME: Sender display name (e.g., "Revelations")
   //   - REPLY_TO_EMAIL: Reply-to address (optional)

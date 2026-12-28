@@ -230,7 +230,11 @@
   // Drawn by a look, it is the whole window by itself and scrolls with it, as
   // the Front does: no frame round it, ours or today's, and nothing to lift
   // over. So the player floats there, with no bar to stand in.
-  const onSalesPage = $derived(page.route.id === '/_org/[slug]/(space)/journeys/[journeySlug]');
+  // The portal maker's preview shows that same page, so it stands the same way.
+  const onSalesPage = $derived(
+    page.route.id === '/_org/[slug]/(space)/journeys/[journeySlug]' ||
+      page.route.id === '/_org/[slug]/(space)/brand-preview/portal'
+  );
   // A page that failed is not it: that one stands in the frame.
   const drawnSales = $derived(!!data.look && onSalesPage && !page.error);
   // The Front as a look draws it stands under the visitors' bar, and has an

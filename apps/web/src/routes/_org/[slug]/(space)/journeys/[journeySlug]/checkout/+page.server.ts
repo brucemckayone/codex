@@ -42,6 +42,7 @@ import {
   resolvePreselectedOffer,
 } from '$lib/page-builder/offer-paths';
 import { asString } from '$lib/page-builder/render/coerce';
+import { asPublished } from '$lib/portal-maker/published';
 import { createServerApi } from '$lib/server/api';
 import { CACHE_HEADERS } from '$lib/server/cache';
 import { ApiError } from '$lib/server/errors';
@@ -57,12 +58,13 @@ export const load: PageServerLoad = async (event) => {
   const { params, parent, url, setHeaders, platform, cookies } = event;
 
   // Let the org layout (auth + branding + org resolution) settle first.
-  const { user } = await parent();
+  const { user, org } = await parent();
 
-  const coursePage = await getCoursePage({ slug: params.journeySlug });
-  if (!coursePage) {
+  const read = await getCoursePage({ slug: params.journeySlug });
+  if (!read) {
     throw error(404, 'This portal could not be found.');
   }
+  const coursePage = asPublished(read, org);
 
   const { page, stages, testimonials } = coursePage;
   // What a link to the portal shows is for the head of its own page.
@@ -118,10 +120,14 @@ export const load: PageServerLoad = async (event) => {
     headNote: hold ? undefined : buildHeadNote(offer),
     /** Which payment is in dispute, for somebody it holds back; else null. */
     disputeHold: hold,
-    // Risk-reversal fine print authored on the invite section (else undefined).
-    priceNote: invite ? asString(invite.props, 'priceNote') : undefined,
-    // Social proof — the first testimonial, or null (renders conditionally).
-    testimonial: testimonials[0] ?? null,
+    // Risk-reversal fine print: a portal's from the maker, or authored on the
+    // invite section (else undefined).
+    priceNote:
+      coursePage.payNote ??
+      (invite ? asString(invite.props, 'priceNote') : undefined),
+    // Social proof — the first testimonial, or null (renders conditionally). One
+    // that a drawn page skips keeps its place there, and is none here.
+    testimonial: testimonials.find(({ quote }) => quote.trim()) ?? null,
     // Already holds access ⇒ nothing to buy; the CTA re-targets to the journey.
     enrolled: standing.is === 'theirs',
     // Labels the pay CTA honestly for an anonymous buyer ("Sign in to continue").

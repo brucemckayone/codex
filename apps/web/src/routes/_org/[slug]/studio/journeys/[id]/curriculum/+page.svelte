@@ -17,7 +17,7 @@
 <script lang="ts">
   import { STAGE_ABOUT_MAX_LENGTH } from '@codex/validation/pure';
   import { getThumbnailUrl } from '$lib/utils/image';
-  import { beforeNavigate } from '$app/navigation';
+  import { beforeNavigate, goto } from '$app/navigation';
   import { page } from '$app/state';
   import type { CurriculumContentOption, EditorCurriculum, JourneyContentType } from '$lib/page-builder';
   import { toast } from '$lib/components/ui/Toast/toast-store';
@@ -28,6 +28,7 @@
   } from '$lib/components/studio/curriculum/leaving-library';
   import PictureBox from '$lib/components/studio/portal-picture/PictureBox.svelte';
   import { mayChooseLook } from '$lib/look/look';
+  import { portalHref } from '$lib/portal-maker/row-words';
   import * as m from '$paraglide/messages';
   import {
     ChevronUpIcon,
@@ -140,7 +141,8 @@
   // edits are never clobbered; navigating to another journey reseeds.
   $effect(() => {
     const curr = curriculumQuery.current;
-    if (curr && loadedForPage !== pageId) {
+    if (curr?.inMaker) void goto(portalHref(pageId), { replaceState: true });
+    else if (curr && loadedForPage !== pageId) {
       seed(curr);
       loadedForPage = pageId;
     }
@@ -480,7 +482,7 @@
     <p class="ce__leaving" id="ce-leaving" role="status">{leaving}</p>
   </header>
 
-  {#if !seeded && curriculumQuery.loading}
+  {#if !seeded && (curriculumQuery.loading || curriculumQuery.current?.inMaker)}
     <div class="ce__loading" aria-hidden="true">
       <div class="ce__skeleton"></div>
       <div class="ce__skeleton"></div>

@@ -33,6 +33,7 @@ import {
   standardDatabaseCheck,
 } from '@codex/worker-utils';
 import { dispatchScheduled } from './handlers/agreement-expiring-sweep';
+import { handleEmailEvents } from './handlers/email-events';
 // Import route modules
 import internalRoutes from './routes/internal';
 import previewRoutes from './routes/preview';
@@ -74,6 +75,8 @@ app.use(
       'FROM_NAME',
       'USE_MOCK_EMAIL',
       'RESEND_API_KEY',
+      'EMAIL_SERVICE',
+      'EMAIL_TRY_CLOUDFLARE',
       'MAILHOG_URL',
     ],
   })
@@ -163,5 +166,8 @@ export default {
     // (weekly digest, etc.) get added to the array and discriminated
     // by `controller.cron` inside dispatchScheduled.
     dispatchScheduled(controller, env, ctx);
+  },
+  queue(batch: MessageBatch<unknown>, env: Bindings): Promise<void> {
+    return handleEmailEvents(batch, env);
   },
 };

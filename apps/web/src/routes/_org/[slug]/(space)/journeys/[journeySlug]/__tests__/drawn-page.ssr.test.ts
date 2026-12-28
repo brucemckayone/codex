@@ -12,6 +12,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { drawnSalesPage } from '$lib/components/portal-page/drawn';
 import { samplePage } from '$lib/page-builder/kit/model/sample';
 import { PORTALS } from '$lib/portals/sales/__fixtures__/portals';
+import { OFF_SALE } from '$lib/portals/sales/facts';
 
 const { urlRef } = vi.hoisted(() => ({
   urlRef: { current: null as URL | null },
@@ -45,13 +46,14 @@ const drawn = await drawnSalesPage(
 );
 const { full } = PORTALS;
 
-function open(over: Record<string, unknown> = {}) {
+function open({ offSale, ...over }: Record<string, unknown> = {}) {
   const data = {
     coursePage: {
       page: { id: 'page-1', slug: 'the-descent', sections: [] },
       course: { id: 'course-1', slug: 'the-descent', ...full.course },
       stages: full.stages,
       testimonials: [],
+      ...(offSale ? { offSale } : {}),
     },
     kitPage: { ...samplePage('bold', ['hero', 'pricing']) },
     offer: full.offer,
@@ -115,6 +117,17 @@ describe('what the route says is the same for both', () => {
     }
     expect(one.told()).toEqual(other.told());
     expect(one.told()).toHaveLength(4);
+  });
+
+  it('sells nothing off sale, there or to a search engine, whatever offer is kept', () => {
+    for (const page of [{}, { drawn: null }]) {
+      const { document, told, count } = open({ ...page, offSale: true });
+      expect(document.body.textContent).toContain(OFF_SALE);
+      expect(document.body.textContent).not.toContain('£');
+      expect(count('form[action*="/checkout"], a[href*="/checkout"]')).toBe(0);
+      expect(count('meta[property^="product:price"]')).toBe(0);
+      expect(told()).toEqual([]);
+    }
   });
 
   it('and every price it tells a search engine is on the page', () => {

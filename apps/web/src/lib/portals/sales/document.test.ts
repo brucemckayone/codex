@@ -364,6 +364,19 @@ describe('the ways in', () => {
     expect(waysOf(offer())).toBe('closed');
   });
 
+  it('one taken off sale is closed, whatever offer is kept or was not read', () => {
+    const open = offer({ paths: ['purchase'], purchase: { priceCents: 6900 } });
+    for (const kept of [open, null])
+      expect(read([], { offer: kept, offSale: true }).offer).toEqual({
+        state: 'closed',
+        offSale: true,
+      });
+    expect(read([], { offer: open, offSale: false }).offer.state).toBe('open');
+    // Somebody who has it hears of their payment first.
+    const held = read([], { offSale: true, hold: 'purchase_dispute' });
+    expect(held.offer.state).toBe('paused');
+  });
+
   it('nobody with a disputed payment is offered it again, whatever is open', () => {
     for (const hold of ['purchase_dispute', 'subscription_dispute'] as const) {
       const doc = read([], { hold });

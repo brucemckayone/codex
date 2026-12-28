@@ -51,6 +51,7 @@ import {
   OrphanedFileService,
 } from '@codex/image-processing';
 import {
+  cloudflareRoute,
   createEmailProvider,
   NotificationPreferencesService,
   NotificationsService,
@@ -1568,6 +1569,9 @@ export async function createServiceRegistry(
         _notifications = new NotificationsService({
           db: getSharedDb(),
           emailProvider,
+          // Never beside a stand-in sender: this one sends real email.
+          cloudflare:
+            useMock || env.MAILHOG_URL ? undefined : cloudflareRoute(env),
           fromEmail: env.FROM_EMAIL || 'noreply@example.com',
           fromName: env.FROM_NAME || PLATFORM_NAME,
           environment: getEnvironment(),
