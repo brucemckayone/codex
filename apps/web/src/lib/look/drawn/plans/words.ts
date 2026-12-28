@@ -251,7 +251,8 @@ export function actWords(
         press: only ? m.membership_become() : m.drawn_plans_join({ plan }),
       };
     case 'reactivate':
-      return { press: m.pricing_reactivate_plan() };
+      // The same name as on Your membership and For you: it is one thing.
+      return { press: m.membership_keep() };
     case 'update-payment':
       return { press: m.pricing_update_payment() };
     case 'resume':
@@ -271,7 +272,7 @@ export function actWords(
             : m.pricing_change_title_switch({ plan }),
       };
     case 'reactivate-first':
-      return { said: m.pricing_reactivate_to_change() };
+      return { said: m.drawn_plans_keep_first() };
     case 'blocked':
       return { said: m.drawn_plans_blocked() };
     // Its label says so already, and from when.

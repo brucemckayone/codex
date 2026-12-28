@@ -71,10 +71,16 @@ export const libraryCollection = browser
     )
   : undefined;
 
+/** Moves when this browser forgets a person: a read begun for them is not kept. */
+let person = 0;
+
 // Codex-1g5lh.17 — THIS user's owned content. `clearUserScopedState()`
 // removes the localStorage key; this drops the in-memory rows, which is
 // what readers actually consult. See collections/purge-collection.ts.
-registerUserScopedReset(() => purgeLocalCollection(libraryCollection));
+registerUserScopedReset(() => {
+  person += 1;
+  purgeLocalCollection(libraryCollection);
+});
 
 /**
  * Largest page the API will serve (`paginationSchema.limit.max`). Asking for
@@ -133,9 +139,10 @@ async function fetchEntireLibrary(): Promise<LibraryItem[]> {
 
 /**
  * Whether this device has sent playback since the library was last read
- * (Codex-4mxee.10.10): the one change to it this device makes that the
- * store does not take at once (a dismissal or a finish is written into the
- * store as it is made; a purchase or a plan reads the store again). A
+ * (Codex-4mxee.10.10): the store has the play itself at once
+ * (`updateProgress`), and this is how the server's word on it follows. A
+ * dismissal is written into the store as it is made, too; a purchase or a
+ * plan reads the store again. A
  * change made elsewhere moves the library's version, which the org's frame
  * checks on arrival, on a return to the tab and on a move after five
  * minutes.
@@ -175,7 +182,9 @@ export async function loadLibraryFromServer(): Promise<boolean> {
     // be in its answer, so it marks the store again.
     sentSinceRead = false;
     const startedAt = Date.now();
+    const readFor = person;
     const freshItems = await fetchEntireLibrary();
+    if (readFor !== person) return false;
 
     // Track existing keys to detect removals (access revoked, etc.)
     const existingKeys = new Set<string>();
@@ -230,10 +239,14 @@ export async function loadLibraryFromServer(): Promise<boolean> {
 }
 
 /**
- * Update playback progress (optimistic local update)
+ * Write a play on the piece's library row as it is made, so Carry on and
+ * Finished have it at the first look, before the server has heard of it.
+ * Called by the progress store's `updateLocalProgress`, which also sends it.
  *
- * Writes to localStorage immediately — no network call.
- * Server sync is handled by progressCollection + progress-sync.ts.
+ * It keeps the server's rule for a save (`savePlaybackProgress`): the place
+ * only goes forward, and what was finished stays finished. Starting again is
+ * `markStartedAgain`. A piece with no row is left alone: only the server can
+ * say how it is had (`libraryLacksAPlay`).
  *
  * @param contentId - The content ID
  * @param positionSeconds - Current playback position in seconds
@@ -244,21 +257,21 @@ export function updateProgress(
   positionSeconds: number,
   durationSeconds: number
 ): void {
-  if (!libraryCollection) return;
-  const completed =
-    durationSeconds > 0 &&
-    positionSeconds / durationSeconds >= VIDEO_PROGRESS.COMPLETION_THRESHOLD;
-  const percentComplete =
-    durationSeconds > 0
-      ? Math.round((positionSeconds / durationSeconds) * 100)
-      : 0;
+  // Opened and not played is not a play.
+  if (positionSeconds <= 0) return;
+  if (!libraryCollection?.state.has(contentId)) return;
 
   libraryCollection.update(contentId, (draft) => {
+    const before = draft.progress;
+    const place = Math.max(before?.positionSeconds ?? 0, positionSeconds);
+    const share = durationSeconds > 0 ? place / durationSeconds : 0;
     draft.progress = {
-      positionSeconds,
+      positionSeconds: place,
       durationSeconds,
-      completed,
-      percentComplete,
+      completed:
+        before?.completed === true ||
+        share >= VIDEO_PROGRESS.COMPLETION_THRESHOLD,
+      percentComplete: Math.min(100, Math.round(share * 100)),
       updatedAt: new Date().toISOString(),
       // A practice marked done stays done: playback never unmarks it.
       practiceCompletedAt: tickedAt(draft),

@@ -28,6 +28,10 @@ import {
   useLiveQuery,
 } from '$lib/collections';
 import { libraryNeedsRead } from '$lib/collections/library';
+import {
+  libraryLacksAPlay,
+  syncProgressToServer,
+} from '$lib/collections/progress';
 import { loadSavedFromServer, savedCollection } from '$lib/collections/saved';
 import { type FrameSets, placeSets } from '$lib/org-copy/place-sets';
 import { libraryPageOf } from '$lib/org-copy/views/library';
@@ -98,17 +102,26 @@ export function createLibraryPage(
    * cannot be trusted yet, and Saved; a failed one, on Try again).
    */
   async function readStores() {
-    if (libraryRead === 'loading' && !libraryNeedsRead()) libraryRead = 'ok';
+    // A free piece played for the first time: only the server can make its
+    // row, so what is on its way there arrives before the library is asked.
+    const lacks = libraryLacksAPlay();
+    if (libraryRead === 'loading' && !lacks && !libraryNeedsRead())
+      libraryRead = 'ok';
     const library = libraryRead !== 'ok';
     const save = savedRead !== 'ok';
     if (library) libraryRead = 'loading';
     if (save) savedRead = 'loading';
     const [libraryOk, savedOk] = await Promise.all([
-      library ? loadLibraryFromServer() : Promise.resolve(true),
+      library ? readLibrary(lacks) : Promise.resolve(true),
       save ? loadSavedFromServer() : Promise.resolve(true),
     ]);
     libraryRead = libraryOk ? 'ok' : 'failed';
     savedRead = savedOk ? 'ok' : 'failed';
+  }
+
+  async function readLibrary(afterSending: boolean): Promise<boolean> {
+    if (afterSending) await syncProgressToServer();
+    return loadLibraryFromServer();
   }
 
   onMount(() => {

@@ -68,7 +68,10 @@ vi.mock('$lib/collections/saved', () => ({
 }));
 // The store is read on mount here, as on a first visit (Codex-4mxee.10.10:
 // a move reads it only when it cannot be trusted yet).
-vi.mock('$lib/collections/library', () => ({ libraryNeedsRead: () => true }));
+vi.mock('$lib/collections/library', () => ({
+  libraryNeedsRead: () => true,
+  onLibraryRead: () => {},
+}));
 // Your portals and the topics come from the org's sets: the frame's, here.
 vi.mock('$lib/org-copy/org-copy.svelte', () => ({
   orgCopy: {

@@ -198,6 +198,12 @@ describe('the words on its button', () => {
     });
   });
 
+  it('keeps a plan that was cancelled by the name Your membership has for it', () => {
+    expect(words({ kind: 'reactivate' })).toEqual({
+      press: m.membership_keep(),
+    });
+  });
+
   it('is called as the dialog it opens', () => {
     expect(words({ kind: 'switch', way: 'up' })).toEqual({
       press: m.pricing_change_title_upgrade({ plan: 'Soul Path' }),
@@ -213,7 +219,7 @@ describe('the words on its button', () => {
   });
 
   it.each([
-    [{ kind: 'reactivate-first' }, m.pricing_reactivate_to_change()],
+    [{ kind: 'reactivate-first' }, m.drawn_plans_keep_first()],
     [{ kind: 'blocked' }, m.drawn_plans_blocked()],
   ] as [
     PlanAct,

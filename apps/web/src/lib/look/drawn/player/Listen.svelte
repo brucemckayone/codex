@@ -331,8 +331,7 @@
       <p class="listen__l" aria-hidden="true"><Skeleton words={30} order={1} /></p>
     {:else if !begun || lined}
       <p class="listen__l" data-gone={begun ? '' : undefined} inert={begun}>
-        <b>{start.words}.</b>
-        {start.line}
+        <span class="listen__said"><b>{start.words}.</b> {start.line}</span>
         {#if start.again}<button type="button" class="ink-under" onclick={() => onplay(0)}>{start.again}</button>
         {:else if start.after}<a class="ink-under" href={start.after.href}>{start.after.words}</a>{/if}
       </p>

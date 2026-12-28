@@ -14,8 +14,10 @@ describe('formatDurationHuman', () => {
   it('says minutes as H does: "N min"', () => {
     expect(formatDurationHuman(60)).toBe('1 min');
     expect(formatDurationHuman(600)).toBe('10 min');
-    expect(formatDurationHuman(22 * 60 + 59)).toBe('22 min');
-    expect(formatDurationHuman(3599)).toBe('59 min');
+    // To the nearest minute, as a portal's own page counts its practices.
+    expect(formatDurationHuman(3 * 60 + 48)).toBe('4 min');
+    expect(formatDurationHuman(22 * 60 + 20)).toBe('22 min');
+    expect(formatDurationHuman(3599)).toBe('1h 0m');
   });
 
   it('keeps seconds under a minute and hours past one', () => {

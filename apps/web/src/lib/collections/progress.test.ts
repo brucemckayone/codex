@@ -11,6 +11,7 @@ import {
   getProgress,
   getUnsyncedCompletions,
   isPracticeComplete,
+  libraryLacksAPlay,
   loadCourseCompletionsFromServer,
   markFinished as markFinishedNow,
   markPracticeComplete,
@@ -108,21 +109,31 @@ vi.mock('$lib/remote/journeys.remote', () => ({
 
 // The library store is its own collection; here only the call into it is
 // checked (library.test.ts covers what it writes).
-const { markPracticeDone, markDismissed, markFinished, undoLibrary } =
-  vi.hoisted(() => {
-    // Each library mark answers its undo; one spy, so a test can see it ran.
-    const undoLibrary = vi.fn();
-    return {
-      markPracticeDone: vi.fn(),
-      markDismissed: vi.fn(() => undoLibrary),
-      markFinished: vi.fn(() => undoLibrary),
-      undoLibrary,
-    };
-  });
+const {
+  markPracticeDone,
+  markDismissed,
+  markFinished,
+  undoLibrary,
+  updateProgress,
+  libraryRows,
+} = vi.hoisted(() => {
+  // Each library mark answers its undo; one spy, so a test can see it ran.
+  const undoLibrary = vi.fn();
+  return {
+    markPracticeDone: vi.fn(),
+    markDismissed: vi.fn(() => undoLibrary),
+    markFinished: vi.fn(() => undoLibrary),
+    undoLibrary,
+    updateProgress: vi.fn(),
+    libraryRows: new Map<string, unknown>(),
+  };
+});
 vi.mock('./library', () => ({
   markPracticeDone,
   markDismissed,
   markFinished,
+  updateProgress,
+  libraryCollection: { state: libraryRows },
   markLibrarySent: vi.fn(),
   onLibraryRead: vi.fn(),
 }));
@@ -158,6 +169,56 @@ describe('collections/progress', () => {
 
     it('accepts contentId, positionSeconds, and durationSeconds', () => {
       expect(updateLocalProgress.length).toBe(3);
+    });
+
+    it("writes the place on the library's own row too, so Finished has it at the first look", () => {
+      updateLocalProgress('played-1', 227.6, 228.1);
+      expect(updateProgress).toHaveBeenCalledWith('played-1', 228, 228);
+    });
+  });
+
+  describe('a play the library has no row for', () => {
+    beforeEach(() => {
+      mockCollection.state.clear();
+      libraryRows.clear();
+      savePlaybackProgress.mockClear();
+    });
+
+    it('is one the server has not heard of, until it is sent', async () => {
+      expect(libraryLacksAPlay()).toBe(false);
+      updateLocalProgress('free-1', 15, 15);
+      expect(libraryLacksAPlay()).toBe(true);
+      await syncProgressToServer();
+      expect(libraryLacksAPlay()).toBe(false);
+    });
+
+    it('is not one that has its row, nor one that never began', () => {
+      libraryRows.set('bought-1', {});
+      updateLocalProgress('bought-1', 40, 228);
+      updateLocalProgress('opened-1', 0, 2180);
+      expect(libraryLacksAPlay()).toBe(false);
+    });
+
+    it('is sent once when two ask at the same time, and both wait for the answer', async () => {
+      let answer = () => {};
+      savePlaybackProgress.mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            answer = () => resolve({});
+          })
+      );
+      updateLocalProgress('free-1', 15, 15);
+      const leaving = syncProgressToServer();
+      let read = false;
+      const library = syncProgressToServer().then(() => {
+        read = true;
+      });
+      await Promise.resolve();
+      expect(savePlaybackProgress).toHaveBeenCalledTimes(1);
+      expect(read).toBe(false);
+      answer();
+      await Promise.all([leaving, library]);
+      expect(savePlaybackProgress).toHaveBeenCalledTimes(1);
     });
   });
 

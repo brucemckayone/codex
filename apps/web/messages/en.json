@@ -6217,6 +6217,7 @@
   "drawn_topics_late": "The topics are not in yet.",
   "drawn_plans_gives_counted": "{held}, for as long as you stay.",
   "drawn_plans_disputed": "A payment for your plan is being looked into. Until that is settled, it cannot be changed.",
+  "drawn_plans_keep_first": "Keep your membership to change plan",
   "drawn_plans_disputed_short": "Not while a payment is looked into",
   "drawn_player_choice": "Choose for this one",
   "drawn_people_many": "It begins with {count} people.",

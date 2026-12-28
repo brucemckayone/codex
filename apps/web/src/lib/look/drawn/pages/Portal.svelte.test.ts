@@ -730,10 +730,10 @@ describe('a read in a portal', () => {
 
   it('says over it where they came in, and not each step on from there', async () => {
     await open(['film'], 0, { nextRead: Promise.resolve(text(150)) });
-    expect(words(one('.pa-k'))).toBe('Read, 5 min. 2 min left');
+    expect(words(one('.pa-k'))).toBe('Read, 5 min. 3 min left');
     rows = [...rows, { contentId: 'read', positionSeconds: 240 }];
     await settle();
-    expect(words(one('.pa-k'))).toBe('Read, 5 min. 2 min left');
+    expect(words(one('.pa-k'))).toBe('Read, 5 min. 3 min left');
     // The path beside it goes on with them.
     expect(words(one('.pw-p[data-n="1"] .pw-m'))).toContain('1 min left');
   });
