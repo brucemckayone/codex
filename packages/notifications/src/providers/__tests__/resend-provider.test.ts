@@ -43,6 +43,15 @@ describe('ResendProvider', () => {
     );
   });
 
+  it('passes the headers on', async () => {
+    send.mockResolvedValue({ data: { id: 'r1' }, error: null });
+    const headers = { 'X-Entity-Ref-ID': 'log-row-1' };
+
+    await provider.send({ ...MESSAGE, headers }, FROM, 'log-row-1');
+
+    expect(send.mock.calls[0]?.[0]).toMatchObject({ headers });
+  });
+
   it.each<[string, SendFailureKind]>([
     ['rate_limit_exceeded', 'busy'],
     ['daily_quota_exceeded', 'service'],
