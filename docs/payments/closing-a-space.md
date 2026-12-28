@@ -60,6 +60,12 @@ Who set a portal's plan to end is read from Stripe before it is ended: the
 off-sale job writes a comment, and for older ones the dates are compared
 (`isSetToEndByMember`). Where neither can say, the plan is paid back.
 
+- **Never more than a bill took.** Moving from monthly to yearly made the yearly
+  bill smaller by what was left of the month. Closed soon after that, a member
+  gets a little less than the unused days are worth: £98.39 and not £98.63, for
+  £10 a month, £100 a year after 11 days, and closed 5 days later. The older bill
+  isn't asked for the rest: each refund stands on its own, which is what lets a
+  closing start again safely.
 - **Known gap:** a creator who came back clears their portals' `off_sale_at`. A
   plan set to end before the comment existed then counts as its member's choice.
 

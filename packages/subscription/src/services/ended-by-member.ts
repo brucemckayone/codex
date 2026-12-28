@@ -88,7 +88,7 @@ export async function endNow(
 }
 
 /** Its bills that can still be paid: also one Stripe has given up on. */
-async function unpaidBills(
+export async function unpaidBills(
   stripe: Stripe,
   stripeSubscriptionId: string
 ): Promise<string[]> {

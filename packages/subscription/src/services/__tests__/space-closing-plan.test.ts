@@ -27,7 +27,7 @@ type Refund = {
 };
 interface Bill {
   id: string;
-  status: 'paid' | 'open' | 'void';
+  status: 'paid' | 'open' | 'uncollectible' | 'void';
   lines: ReadonlyArray<readonly [cents: number, start: string, end: string]>;
   paid: number;
   credit?: number;
@@ -246,6 +246,12 @@ describe('what a member gets back', () => {
       [[], []],
     ],
     [
+      'a payment was due and Stripe has given up on it: its page can still be paid',
+      [month({ id: 'in_2', status: 'uncollectible', paid: 0 })],
+      { money: 'due_dropped', refundCents: 0, refundParts: [] },
+      [[]],
+    ],
+    [
       'half of it given back before: never more than is left of it',
       [
         month({
@@ -293,9 +299,35 @@ describe('what a member gets back', () => {
       expect.objectContaining({ ...told, endedAt: new Date(NOON) }),
     ]);
     expect(w.refunded()).toEqual(refunded);
-    expect(bills.some((b) => b.status === 'open')).toBe(false);
+    // None is left that could still be paid.
+    expect(
+      bills.filter((b) => b.status !== 'paid' && b.status !== 'void')
+    ).toEqual([]);
     // Support hears of credit, which nobody gives back by itself.
     expect(w.alerts).toHaveBeenCalledTimes(told.money === 'credit' ? 1 : 0);
+  });
+
+  // The figures of docs/payments/closing-a-space.md, "What is paid back".
+  it('moved to a year five days ago: never more than the yearly bill took', async () => {
+    const moved = '2027-01-08T09:00:00Z';
+    const w = world([
+      month({
+        id: 'in_year',
+        lines: [
+          [-645, ...MOVED],
+          [10_000, moved, '2028-01-08T09:00:00Z'],
+        ],
+        paid: 9355,
+      }),
+      month(),
+    ]);
+    w.now.at = at('2027-01-13T09:00:00Z');
+    await w.run();
+    expect(w.letters[0]).toMatchObject({
+      refundCents: 9839,
+      refundParts: [9355, 484],
+      daysLeft: 360,
+    });
   });
 
   it('ended already, a while ago: its days are counted from then', async () => {

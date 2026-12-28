@@ -18,6 +18,7 @@ import { InternalServiceError } from '@codex/service-errors';
 import type Stripe from 'stripe';
 import { OFF_SALE_COMMENT } from './course-billing-wait';
 import { creditCoveredCents } from './credit-paid-invoice';
+import { unpaidBills } from './ended-by-member';
 import { cancelNow } from './plan-for-nobody';
 import type { PaidBack } from './space-closing-words';
 import { type BoughtDays, unusedOf } from './unused-days';
@@ -85,7 +86,7 @@ export async function closePlan(
       ending = await endAtStripe(deps.stripe, line);
       await deps.ledger.ended(line.id, ending);
     }
-    const isDueDropped = await dropOpenBills(deps.stripe, line);
+    const isDueDropped = await dropUnpaidBills(deps.stripe, line);
     const paid = await payBack(deps, line, ending);
     if (paid.money === 'nothing' && isDueDropped) paid.money = 'due_dropped';
     await deps.ledger.paidBack(line.id, paid);
@@ -136,27 +137,22 @@ async function endAtStripe(stripe: Stripe, line: ClosingLine): Promise<Ending> {
  * A bill that was due stays open when its plan is cancelled: Stripe stops
  * collecting it by itself, and a draft one too
  * (https://docs.stripe.com/billing/subscriptions/cancel), but its page can
- * still be paid. One whose payment is under way refuses this, and the line is
- * tried again. Says whether there was one.
+ * still be paid, also that of one Stripe has given up on. One whose payment is
+ * under way refuses this, and the line is tried again. Says whether there was one.
  */
-async function dropOpenBills(
+async function dropUnpaidBills(
   stripe: Stripe,
   line: ClosingLine
 ): Promise<boolean> {
-  const open = await stripe.invoices.list({
-    subscription: line.stripeSubscriptionId,
-    status: 'open',
-    limit: 100,
-  });
-  for (const { id } of open.data) {
-    if (!id) continue;
+  const due = await unpaidBills(stripe, line.stripeSubscriptionId);
+  for (const id of due) {
     await stripe.invoices.voidInvoice(
       id,
       {},
       { idempotencyKey: `space_closing_void_${id}` }
     );
   }
-  return open.data.length > 0;
+  return due.length > 0;
 }
 
 /** The days a bill bought, all of its lines. */
