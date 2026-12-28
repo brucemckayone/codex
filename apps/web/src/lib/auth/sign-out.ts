@@ -2,19 +2,19 @@
  * Sign out, from any control that offers it (Codex-4mxee.10.9).
  *
  * Signing out clears what THIS origin holds for the person before the
- * sign-out leaves it. `/logout` always lands on the platform's login page,
- * whose `?logout=1` clear runs on the platform origin only, and localStorage is
- * kept per origin: an org's `{slug}.` origin kept the person's standing,
- * library, progress and dismissals after they signed out. The root layout's
- * owner check cannot catch that, as a null user is not a sign-out signal
- * (`reconcileStateOwner` in `$lib/client/user-scoped-state.ts`). The press is
- * the signal, so the clear happens here, before the form posts, and once more
- * as the page goes: the answer takes a moment, and a read that lands in it
- * (Saved, your plans) would write the person's things back after the clear.
+ * sign-out leaves the page. localStorage is kept per origin, and `/logout`
+ * lands on this same origin only in a space; from the creators' pages it lands
+ * on the platform's login page, whose `?logout=1` clear reaches the platform's
+ * origin and no other. The root layout's owner check cannot catch what stays,
+ * as a null user is not a sign-out signal (`reconcileStateOwner` in
+ * `$lib/client/user-scoped-state.ts`). The press is the signal, so the clear
+ * happens here, before the form posts, and once more as the page goes: the
+ * answer takes a moment, and a read that lands in it (Saved, your plans) would
+ * write the person's things back after the clear.
  *
- * An org origin visited earlier in the session and not signed out from keeps
- * its copy until the next user's first visit there clears it (the `switched`
- * branch of `reconcileStateOwner`).
+ * Any other origin visited earlier in the session (another space, or the
+ * platform when they sign out in a space) keeps its copy until the next user's
+ * first visit there clears it (the `switched` branch of `reconcileStateOwner`).
  */
 
 import { clearUserScopedState } from '$lib/client/user-scoped-state';
