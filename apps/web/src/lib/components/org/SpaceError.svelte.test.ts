@@ -3,7 +3,7 @@
  * with the look; every other space has today's, as it was. What it says goes
  * by the status, and the load's own message is never shown in the look.
  */
-import { afterEach, describe, expect, test, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import * as m from '$paraglide/messages';
 import {
   flushSync,
@@ -16,11 +16,17 @@ const state = vi.hoisted(() => ({
     status: 404,
     error: { message: 'Course not found' } as { message: string } | null,
     url: new URL('http://of-blood-and-bones.lvh.me:3000/content/gone?from=x'),
-    params: { slug: 'of-blood-and-bones' },
+    params: { slug: 'of-blood-and-bones' } as Record<string, string>,
     data: {} as Record<string, unknown>,
   },
+  /** What the screen does once a move has ended here. */
+  arrived: [] as ((move: { type: string }) => void)[],
 }));
-vi.mock('$app/state', () => state);
+vi.mock('$app/state', () => ({ page: state.page }));
+vi.mock('$app/navigation', () => ({
+  afterNavigate: (then: (move: { type: string }) => void) =>
+    state.arrived.push(then),
+}));
 vi.mock('$app/environment', () => ({ browser: true }));
 
 import Lost from '$lib/look/drawn/parts/Lost.svelte';
@@ -38,6 +44,8 @@ afterEach(() => {
   component = null;
   document.body.innerHTML = '';
   connected = true;
+  state.arrived = [];
+  state.page.params = { slug: 'of-blood-and-bones' };
 });
 
 function open(status: number, data: Record<string, unknown> = {}) {
@@ -141,5 +149,51 @@ describe('everywhere else', () => {
     );
     expect(document.querySelector('.ow')).toBeNull();
     expect(document.title).toMatch(/ \| Of Blood and Bones$/);
+  });
+});
+
+// The server's hook leads an old address of a portal on, and only a whole load
+// comes by there.
+describe('a portal that is not at this address', () => {
+  const reload = vi.fn();
+  beforeEach(() => {
+    reload.mockReset();
+    vi.stubGlobal('location', { ...location, reload });
+  });
+  afterEach(() => vi.unstubAllGlobals());
+
+  function come(type: string, status = 404, params = { journeySlug: 'old' }) {
+    state.page.params = { slug: 'of-blood-and-bones', ...params };
+    open(status);
+    for (const then of state.arrived) then({ type });
+  }
+
+  test.each([
+    'link',
+    'goto',
+    'popstate',
+  ])('reached by a move inside the app (%s), is loaded whole', (type) => {
+    come(type);
+    expect(reload).toHaveBeenCalledTimes(1);
+  });
+
+  test('is never loaded a second time: a whole load is not a move inside the app', () => {
+    come('enter');
+    expect(reload).not.toHaveBeenCalled();
+  });
+
+  test('is left alone with no connection', () => {
+    connected = false;
+    come('link');
+    expect(reload).not.toHaveBeenCalled();
+  });
+
+  test('no other page, and no other failure, is loaded again', () => {
+    come('link', 404, {} as { journeySlug: string });
+    if (component) unmount(component);
+    come('link', 500);
+    if (component) unmount(component);
+    come('link', 403);
+    expect(reload).not.toHaveBeenCalled();
   });
 });

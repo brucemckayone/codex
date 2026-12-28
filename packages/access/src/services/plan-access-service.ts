@@ -269,6 +269,7 @@ export class PlanAccessService extends BaseService {
               and(
                 inArray(courseTierAccess.courseId, remove.courseIds),
                 eq(courseTierAccess.organizationId, orgId),
+                isNull(courseTierAccess.removedAt),
                 ne(courseTierAccess.tierId, tierId)
               )
             )
@@ -328,6 +329,7 @@ export class PlanAccessService extends BaseService {
           .where(
             and(
               eq(courseTierAccess.organizationId, orgId),
+              isNull(courseTierAccess.removedAt),
               eq(courses.organizationId, orgId),
               isNull(courses.deletedAt)
             )
@@ -434,7 +436,7 @@ export class PlanAccessService extends BaseService {
               WHERE o.content_id = ${content.id} AND o.tier_id <> ${tierId})`
           : sql`EXISTS (SELECT 1 FROM course_tier_access o
               INNER JOIN subscription_tiers ot ON ot.id = o.tier_id AND ot.deleted_at IS NULL
-              WHERE o.course_id = ${courses.id} AND o.tier_id <> ${tierId})`;
+              WHERE o.course_id = ${courses.id} AND o.tier_id <> ${tierId} AND o.removed_at IS NULL)`;
 
       const [subs, films, courseRows] = await Promise.all([
         // The same rows `TierService.deleteTier` refuses on: on the tier, and
@@ -488,6 +490,7 @@ export class PlanAccessService extends BaseService {
             and(
               eq(courseTierAccess.tierId, tierId),
               eq(courseTierAccess.organizationId, orgId),
+              isNull(courseTierAccess.removedAt),
               isNull(courses.deletedAt)
             )
           )
@@ -582,16 +585,16 @@ export class PlanAccessService extends BaseService {
         UNION ALL
         SELECT 'course'::text, co.id, co.title, NULL, co.status, 'course', TRUE,
                EXISTS (SELECT 1 FROM course_tier_access t
-                        WHERE t.course_id = co.id AND t.tier_id = ${tierId}),
+                        WHERE t.course_id = co.id AND t.tier_id = ${tierId} AND t.removed_at IS NULL),
                EXISTS (SELECT 1 FROM course_tier_access t
-                        WHERE t.course_id = co.id AND t.tier_id = ${cheaper}),
+                        WHERE t.course_id = co.id AND t.tier_id = ${cheaper} AND t.removed_at IS NULL),
                COALESCE((SELECT array_agg(t.tier_id::text ORDER BY st.sort_order)
                            FROM course_tier_access t
                            INNER JOIN subscription_tiers st ON st.id = t.tier_id AND st.deleted_at IS NULL
-                          WHERE t.course_id = co.id AND t.tier_id <> ${tierId}), '{}'),
+                          WHERE t.course_id = co.id AND t.tier_id <> ${tierId} AND t.removed_at IS NULL), '{}'),
                NULL::int,
                (SELECT count(*)::int FROM course_stages s
-                 WHERE s.course_id = co.id AND s.deleted_at IS NULL),
+                 WHERE s.course_id = co.id AND s.deleted_at IS NULL AND s.retired_at IS NULL),
                NULLIF(co.price_cents, 0),
                1
           FROM courses co
@@ -807,6 +810,7 @@ export class PlanAccessService extends BaseService {
                   .where(
                     and(
                       eq(courseTierAccess.tierId, tierId),
+                      isNull(courseTierAccess.removedAt),
                       inArray(courseTierAccess.courseId, delta.add.courseIds)
                     )
                   )
@@ -904,7 +908,11 @@ export class PlanAccessService extends BaseService {
                 organizationId: orgId,
               }))
             )
-            .onConflictDoNothing();
+            // One that was taken off, and is still there for those who had it.
+            .onConflictDoUpdate({
+              target: [courseTierAccess.courseId, courseTierAccess.tierId],
+              set: { removedAt: null },
+            });
         }
         if (delta.remove.courseIds.length > 0) {
           await tx
@@ -913,6 +921,7 @@ export class PlanAccessService extends BaseService {
               and(
                 eq(courseTierAccess.tierId, tierId),
                 eq(courseTierAccess.organizationId, orgId),
+                isNull(courseTierAccess.removedAt),
                 inArray(courseTierAccess.courseId, delta.remove.courseIds)
               )
             );
@@ -953,7 +962,8 @@ export class PlanAccessService extends BaseService {
             (SELECT count(*)::int FROM ${courseTierAccess}
                INNER JOIN ${courses} ON ${courses.id} = ${courseTierAccess.courseId}
                 AND ${courses.deletedAt} IS NULL
-              WHERE ${courseTierAccess.tierId} = ${tierId}) AS courses`
+              WHERE ${courseTierAccess.tierId} = ${tierId}
+                AND ${courseTierAccess.removedAt} IS NULL) AS courses`
           )
           .then((r) => r.rows);
 

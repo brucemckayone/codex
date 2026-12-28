@@ -14,6 +14,7 @@ import {
   CourseJourneyService,
   EntitlementsService,
   PlanAccessService,
+  PortalMakerService,
 } from '@codex/access';
 import {
   AdminAnalyticsService,
@@ -492,6 +493,7 @@ export async function createServiceRegistry(
   let _planAccess: PlanAccessService | undefined;
   let _courseJourney: CourseJourneyService | undefined;
   let _courseInsights: CourseInsightsService | undefined;
+  let _portalMaker: PortalMakerService | undefined;
   let _agreements: AgreementService | undefined;
 
   // Shared per-request DB client (for services needing transactions).
@@ -1356,6 +1358,29 @@ export async function createServiceRegistry(
         });
       }
       return _courseInsights;
+    },
+
+    get portalMaker() {
+      if (!_portalMaker) {
+        _portalMaker = new PortalMakerService({
+          db: getSharedDb(),
+          environment: getEnvironment(),
+          orphanedFileService: getOrphanedFileService(),
+          // Both are the same for a sale once and one by the month.
+          feeFor: async (organizationId, creatorId) => {
+            const fees = await registry.feeConfig.getFeesForCreator(
+              organizationId,
+              creatorId,
+              'one_off'
+            );
+            return {
+              percent: fees.platformFeePercent,
+              least: fees.minPlatformFeeCents,
+            };
+          },
+        });
+      }
+      return _portalMaker;
     },
 
     // ========================================================================

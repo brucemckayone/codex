@@ -141,6 +141,38 @@ export type {
   PurchaseReceipt,
   WaitingPlanBilling,
 } from './membership-billing';
+// The portal maker: its document, and what each request answers
+export type {
+  OldPortalPage,
+  OpenPortal,
+  PortalChangedElsewhere,
+  PortalChoice,
+  PortalDoc,
+  PortalDocPrice,
+  PortalDocStage,
+  PortalDraftSaved,
+  PortalEarnings,
+  PortalFee,
+  PortalFilmNamed,
+  PortalInside,
+  PortalMade,
+  PortalMembership,
+  PortalNeed,
+  PortalOldWords,
+  PortalPart,
+  PortalPayWords,
+  PortalPeople,
+  PortalPicture,
+  PortalPictureKept,
+  PortalPictureSizes,
+  PortalPiece,
+  PortalPieceNamed,
+  PortalRow,
+  PortalState,
+  PortalWords,
+  PublishedPortal,
+  StoredPortal,
+} from './portals';
 
 // Studio UI filter primitives (lookback windows, etc.)
 export type { DateRange } from './studio-filters';

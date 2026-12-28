@@ -52,13 +52,15 @@ export async function followUpMemberDeparture(
   deps: MemberDepartureDeps,
   departure: MemberDeparture
 ): Promise<void> {
-  const { contentIds, courseIds } = departure.catalogue;
+  const { contentIds, courseIds, endedPlanCourseIds } = departure.catalogue;
+  // Those taken off sale before, and still paid for by the month, end too.
+  const plansEnd = [...courseIds, ...endedPlanCourseIds];
 
   let courseSubscriptionsEnding = 0;
-  if (courseIds.length > 0) {
+  if (plansEnd.length > 0) {
     try {
       const result = await deps.cancelCourseSubscriptions({
-        courseIds,
+        courseIds: plansEnd,
         limit: DEPARTURE_COURSE_CANCEL_LIMIT,
       });
       // `remaining` still counts the failed ones: they stay eligible.
@@ -67,20 +69,20 @@ export async function followUpMemberDeparture(
       deps.obs.error('Departure course subscription cancel failed', {
         organizationId: departure.organizationId,
         creatorId: departure.creatorId,
-        courseIds: courseIds.length,
+        courseIds: plansEnd.length,
         error: error instanceof Error ? error.message : String(error),
       });
     }
   }
 
-  if (deps.cache && (contentIds.length > 0 || courseIds.length > 0)) {
+  if (deps.cache && (contentIds.length > 0 || plansEnd.length > 0)) {
     await clearDepartureCaches(deps, deps.cache, departure);
   }
 
   const somethingEnded =
     departure.endedAgreements.length > 0 ||
     contentIds.length > 0 ||
-    courseIds.length > 0;
+    plansEnd.length > 0;
   if (somethingEnded && deps.sendEmail) {
     await sendRemovalEmail(deps, deps.sendEmail, departure, {
       courseSubscriptionsEnding,

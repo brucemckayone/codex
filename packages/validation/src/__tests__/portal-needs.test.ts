@@ -1,0 +1,167 @@
+import type { PortalDoc } from '@codex/shared-types';
+import { describe, expect, it } from 'vitest';
+import {
+  type PortalAround,
+  portalNeeds,
+  priceFaults,
+} from '../pure/portal-needs';
+
+const stage = (...pieces: string[]): PortalDoc['stages'][number] => ({
+  id: 's',
+  name: '',
+  gloss: '',
+  about: '',
+  picture: null,
+  practices: pieces.map((content) => ({ content, tryIt: false })),
+});
+type Price = PortalDoc['price'];
+const NO_PRICE: Price = {
+  once: null,
+  monthly: null,
+  yearly: null,
+  memberships: [],
+};
+const doc = (over: Partial<PortalDoc> = {}, price: Partial<Price> = {}) =>
+  ({
+    title: 'Quiet water',
+    film: null,
+    stages: [stage('a')],
+    price: { ...NO_PRICE, once: 4900, ...price },
+    ...over,
+  }) as PortalDoc;
+const around = (over: Partial<PortalAround> = {}): PortalAround => ({
+  there: new Set(['a', 'b', 'f']),
+  open: new Set(['a']),
+  memberships: new Set(['t']),
+  payoutsReady: true,
+  pageLacks: [],
+  ...over,
+});
+
+describe('a portal that can go on sale', () => {
+  it('needs nothing', () => {
+    expect(portalNeeds(doc(), around())).toEqual([]);
+    expect(
+      portalNeeds(doc({}, { monthly: 1000, yearly: 12_000 }), around())
+    ).toEqual([]);
+  });
+
+  it('may be opened by a membership alone', () => {
+    const price = { ...NO_PRICE, memberships: ['t'] };
+    expect(portalNeeds(doc({ price }), around())).toEqual([]);
+  });
+});
+
+describe('what a portal needs', () => {
+  it('is said in one order: what was deleted, then as the steps go, then its page', () => {
+    const bare = doc({
+      title: '  ',
+      film: 'gone-film',
+      stages: [stage('b', 'gone-piece'), stage('gone-piece')],
+      price: { ...NO_PRICE, once: 50 },
+    });
+    expect(
+      portalNeeds(bare, around({ payoutsReady: false, pageLacks: ['guide'] }))
+    ).toEqual([
+      'gone:gone-film',
+      'gone:gone-piece',
+      'name',
+      'practice',
+      'price',
+      'payouts',
+      'page:guide',
+    ]);
+  });
+
+  it('is a practice people can open: none, one not published, and one deleted are not', () => {
+    for (const stages of [[], [stage()], [stage('b')]])
+      expect(portalNeeds(doc({ stages }), around())).toEqual(['practice']);
+    // Published once, and deleted since.
+    expect(
+      portalNeeds(
+        doc({ stages: [stage('x')] }),
+        around({ open: new Set(['x']) })
+      )
+    ).toEqual(['gone:x', 'practice']);
+  });
+
+  it('is a way in, or its price put right, and never both', () => {
+    expect(portalNeeds(doc({ price: NO_PRICE }), around())).toEqual(['way_in']);
+    for (const price of [
+      { once: 0 },
+      { once: 99 },
+      { monthly: 1000 },
+      { yearly: 9000 },
+      { monthly: 1000, yearly: 12_001 },
+      { monthly: 50, yearly: 500 },
+    ])
+      expect(
+        portalNeeds(doc({ price: { ...NO_PRICE, ...price } }), around()),
+        JSON.stringify(price)
+      ).toEqual(['price']);
+    expect(portalNeeds(doc({}, { once: 100 }), around())).toEqual([]);
+  });
+
+  it('is a way in when the only one was a membership that is gone', () => {
+    const gone = { ...NO_PRICE, memberships: ['gone'] };
+    const none = around({ payoutsReady: false });
+    expect(portalNeeds(doc({ price: gone }), around())).toEqual(['way_in']);
+    // Nothing is sold by it either.
+    expect(portalNeeds(doc({ price: gone }), none)).toEqual(['way_in']);
+    // Beside another way in it is only left out, as the page leaves it out.
+    for (const price of [
+      { ...gone, once: 4900 },
+      { ...gone, memberships: ['gone', 't'] },
+    ])
+      expect(portalNeeds(doc({ price }), around())).toEqual([]);
+  });
+
+  it('is payouts, sold in whichever way, and only where it is sold', () => {
+    const none = around({ payoutsReady: false });
+    for (const price of [
+      { once: 4900 },
+      { monthly: 1000, yearly: 10_000 },
+      { memberships: ['t'] },
+    ])
+      expect(
+        portalNeeds(doc({ price: { ...NO_PRICE, ...price } }), none),
+        JSON.stringify(price)
+      ).toEqual(['payouts']);
+    expect(portalNeeds(doc({ price: NO_PRICE }), none)).toEqual(['way_in']);
+  });
+});
+
+describe('what is wrong with a price', () => {
+  const faults = (price: Partial<Price>) =>
+    priceFaults({ ...NO_PRICE, ...price }).map((f) => `${f.price} ${f.why}`);
+
+  it.each<[string, Partial<Price>, string[]]>([
+    ['none is set', {}, []],
+    ['each is right', { once: 100, monthly: 100, yearly: 1200 }, []],
+    ['a year is the same as a month', { monthly: 500, yearly: 500 }, []],
+    ['one is emptied, or too low', { once: 0 }, ['once low']],
+    [
+      'both are too low, which is said and not that one is too much',
+      { monthly: 50, yearly: 99 },
+      ['monthly low', 'yearly low'],
+    ],
+    ['there is no price for a year', { monthly: 500 }, ['yearly missing']],
+    ['there is none for a month', { yearly: 500 }, ['monthly missing']],
+    [
+      'a year is more than twelve months',
+      { monthly: 500, yearly: 6001 },
+      ['yearly over_months'],
+    ],
+    [
+      'a year is less than a month',
+      { monthly: 500, yearly: 499 },
+      ['yearly under_month'],
+    ],
+  ])('when %s', (_, price, said) => {
+    expect(faults(price)).toEqual(said);
+    // And the portal wants its price put right exactly then.
+    expect(
+      portalNeeds(doc({}, { once: 4900, ...price }), around()).includes('price')
+    ).toBe(said.length > 0);
+  });
+});

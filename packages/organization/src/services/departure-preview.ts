@@ -70,6 +70,17 @@ export async function countDepartureEffects(
     eq(courses.status, 'published'),
     isNull(courses.deletedAt)
   );
+  // Every course of theirs, on sale or not: a monthly plan of one taken off
+  // sale ends with them as well (`withdrawCatalogueOnDeparture`).
+  const theirCourseIds = db
+    .select({ id: courses.id })
+    .from(courses)
+    .where(
+      and(
+        eq(courses.organizationId, organizationId),
+        eq(courses.creatorId, creatorId)
+      )
+    );
   const courseIdsOnSale = db
     .select({ id: courses.id })
     .from(courses)
@@ -105,7 +116,12 @@ export async function countDepartureEffects(
   const tiersUnlockingTheirCourses = db
     .select({ tierId: courseTierAccess.tierId })
     .from(courseTierAccess)
-    .where(inArray(courseTierAccess.courseId, courseIdsOnSale));
+    .where(
+      and(
+        inArray(courseTierAccess.courseId, courseIdsOnSale),
+        isNull(courseTierAccess.removedAt)
+      )
+    );
 
   const [row] = await db
     .select({
@@ -122,7 +138,7 @@ export async function countDepartureEffects(
       courseSubscriptions: db.$count(
         courseSubscriptions,
         and(
-          inArray(courseSubscriptions.courseId, courseIdsOnSale),
+          inArray(courseSubscriptions.courseId, theirCourseIds),
           inArray(courseSubscriptions.status, [
             ...OFF_SALE_CANCELLABLE_COURSE_SUBSCRIPTION_STATUSES,
           ]),

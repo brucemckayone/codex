@@ -47,6 +47,7 @@ import {
 } from '@codex/validation';
 import {
   isCoverEngravingReferenced,
+  isKeptByDraft,
   isStillFolderReferenced,
   type OrphanedFileService,
 } from './orphaned-file-service';
@@ -271,13 +272,31 @@ export class ImageProcessingService extends BaseService {
     return { folder, keys };
   }
 
-  /** Delete a folder's files; a failed delete is recorded, never thrown. */
-  private deleteStill(
+  /**
+   * Delete a folder's files; a failed delete is recorded, never thrown. One
+   * that a portal's draft names stays: the row lets go of it here, and the
+   * draft may put it back. It is recorded then, so that it goes when the last
+   * draft lets go of it. Where that can't be asked, the sweep asks again.
+   */
+  private async deleteStill(
     folder: string,
     target: StillOrphanTarget,
     context: string
   ): Promise<void> {
-    return deleteStillFiles({
+    try {
+      if (await isKeptByDraft(this.db, target.imageType, folder)) {
+        // Not one from before sized folders: the sweep can't place those.
+        if (readStillFolderName(folder.slice(folder.lastIndexOf('/') + 1)))
+          await this.orphanedFileService?.recordForDraft(
+            stillFileList(folder).map((r2Key) => ({ r2Key, ...target }))
+          );
+        return;
+      }
+    } catch (error) {
+      await this.leaveToTheSweep([folder], target, context, error);
+      return;
+    }
+    await deleteStillFiles({
       keys: stillFileList(folder),
       target,
       r2: this.r2Service,
@@ -890,6 +909,11 @@ export class ImageProcessingService extends BaseService {
     return word;
   }
 
+  /** Whether the files of a still are there: its folder's key, as stored. */
+  async hasStill(key: string): Promise<boolean> {
+    return (await this.r2Service.head(stillVariantKeys(key).md)) !== null;
+  }
+
   /**
    * Delete a pair of drawings, unless its portal still names it. The one way a
    * drawing is ever deleted: after a new pair, a new or cleared cover, and a
@@ -911,7 +935,13 @@ export class ImageProcessingService extends BaseService {
         r2Key: keys[0] ?? '',
         originalEntityId: courseId,
       });
-      if (named) return;
+      if (named) {
+        // By a draft, it may be: then it goes when the draft lets go of it.
+        await this.orphanedFileService?.recordForDraft(
+          keys.map((r2Key) => ({ r2Key, ...target }))
+        );
+        return;
+      }
     } catch (error) {
       this.obs.warn('Cover drawing left to the sweep; its row was not read', {
         context,

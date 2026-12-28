@@ -40,6 +40,7 @@ import { logger } from '$lib/observability';
 import { createServerApi } from '$lib/server/api';
 import { isPublicCdnHost } from '$lib/server/cdn-proxy';
 import { FRONT_BUILD_HEADER } from '$lib/server/front-copy';
+import { PORTAL_ROUTE } from '$lib/server/journeys/moved-portal';
 import {
   handle,
   handleError,
@@ -57,6 +58,11 @@ vi.mock('$app/environment', () => ({
   dev: false,
   building: false,
   version,
+}));
+
+// Where a portal that has left its address is now: a worker's answer.
+vi.mock('$lib/server/journeys/round-d-seam', () => ({
+  resolveMovedPortal: async () => 'new-name',
 }));
 
 // The real `sequence()` enters SvelteKit's per-request tracing store, which
@@ -495,6 +501,31 @@ describe('handle — the page script list goes in its head, not the Link header'
     ]);
     // The stylesheet's head link is the page's own; none is added for it.
     expect(html).not.toContain('0.css');
+  });
+});
+
+// The rules are in `$lib/server/journeys/moved-portal.test.ts`; this holds that
+// the hook is in the sequence, and that its own answer gets what every page gets.
+describe('handle — a portal’s old address leads on', () => {
+  it('with the headers and the request id of a page', async () => {
+    const { input, event } = makeSequenceInput({
+      host: 'studio-alpha.revelations.studio',
+      path: '/journeys/old-name/checkout?path=purchase',
+      routed: () => new Response('Nothing here', { status: 404 }),
+    });
+    Object.assign(event, {
+      route: { id: `${PORTAL_ROUTE}/checkout` },
+      params: { slug: 'studio-alpha', journeySlug: 'old-name' },
+    });
+
+    const response = await handle(input);
+
+    expect(response.status).toBe(302);
+    expect(response.headers.get('location')).toBe(
+      '/journeys/new-name/checkout?path=purchase'
+    );
+    expect(response.headers.get('x-frame-options')).toBe('SAMEORIGIN');
+    expect(response.headers.get('x-request-id')).toBe(event.locals.requestId);
   });
 });
 
