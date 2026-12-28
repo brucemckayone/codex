@@ -1102,9 +1102,11 @@ it. An account already back on both settings is listed as
 Continuous integration should exercise the money paths end to end, delivering
 signed webhook events (the scheme above) so the handlers run for real.
 
-**What CI proves today** (`e2e/tests/12-purchase-refund-round-trip.test.ts`,
-in the E2E API job; owner decision 2026-10-27, "Purchases and refunds"). The
-PaymentIntent, its charge and the refunds are real test-mode objects, tagged
+**What CI proves today** (`e2e/tests/12-purchase-refund-round-trip.test.ts`
+and `e2e/tests/13-plan-round-trip.test.ts`, in the E2E API job; owner decisions
+2026-10-27, "Purchases and refunds", and 2026-12-28, a test plan, a test member
+and a disputed test payment). The PaymentIntents, their charges, the refunds,
+the disputes and the plan are real test-mode objects, tagged
 `codex_env: test` so production ignores their events. Each event is signed
 with the secret of the route production uses. The expected amounts are this
 spec's, to the penny:
@@ -1117,7 +1119,14 @@ spec's, to the penny:
   purchase `refunded` and ends access. It cancels the unpaid slices and retains
   the platform fee;
 - **a partial refund**: access stays, and each slice is reduced by its share,
-  rounded down, with the rounding left to the platform.
+  rounded down, with the rounding left to the platform;
+- **a portal bought once**: the practice in it opens, and shuts after a refund;
+- **a dispute**: `charge.dispute.created` on `/webhooks/stripe/dispute` ends
+  access. Lost, the purchase is `refunded` and its unpaid slices are cancelled;
+  won, access comes back and the slices go on waiting;
+- **a plan**: joined, its renewal refused, given up on and then paid, paused,
+  resumed, cancelled and ended, on `/webhooks/stripe/subscription`. After each
+  event the member's stream and saved progress open or shut as this spec says.
 
 The creator's Connect account cannot take charges, so the slices are pending:
 no transfer is made and none is reversed. A paid slice and its transfer
@@ -1127,8 +1136,7 @@ write no payout rows.
 
 Still **gap** (`Codex-2hxff.25`, later batches):
 
-- a dispute opened and closed;
-- subscription created, renewed, cancelled, and its payment failing;
+- what a plan's invoices pay out, slice by slice;
 - pending payouts drained when a Connect account becomes payable;
 - an agreement changing a split;
 - a support grant giving access.

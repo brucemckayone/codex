@@ -449,6 +449,27 @@ describe('plan access — decision, library, checklist (Codex-2hxff.91)', () => 
     expect(granted).toBe(3 * 4 * 2);
   });
 
+  // ── two spaces ─────────────────────────────────────────────────────────
+
+  it("a member of one space gets nothing of another's: not its plan's piece, nor its followers'", async () => {
+    const [mine, theirs] = [await org('mine'), await org('theirs')];
+    // The same place on both ladders, so only the space can tell them apart.
+    const [myPlan, theirPlan] = [await tier(mine, 1), await tier(theirs, 1)];
+    const pieces = async (orgId: string, planId: string) => [
+      await film(orgId, { tierIds: [planId] }),
+      await film(orgId, { isFree: false, isFollowerGated: true }),
+    ];
+    const here = await pieces(mine, myPlan);
+    const there = await pieces(theirs, theirPlan);
+    const member = await subscriber(mine, myPlan);
+
+    const opens = (ids: string[]) =>
+      Promise.all(ids.map((id) => access.canView(member, id)));
+    expect(await opens(here)).toEqual([true, true]);
+    expect(await opens(there)).toEqual([false, false]);
+    expect(await libraryIds(member, theirs)).toEqual([]);
+  });
+
   // ── §2.4 #8 the FKs and the org-change trigger ─────────────────────────
 
   describe('the composite FKs (§2.4 #8)', () => {

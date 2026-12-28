@@ -50,3 +50,28 @@ it('says which space the password was changed on', async () => {
   expect(address).toMatch(/\/api\/auth\/change-password$/);
   expect(new Headers(init.headers).get('X-Joined-From')).toBe(`${SPACE}/`);
 });
+
+it.each([
+  ['ticked', true, true],
+  ['not ticked', false, false],
+  ['not sent at all, as a browser does with an empty box', undefined, false],
+])('"sign out my other devices" %s', async (_, signOutOthers, asks) => {
+  const asked = vi.fn(async () => new Response('{}'));
+  vi.stubGlobal('fetch', asked);
+  const { changeYourPassword } = (await import(
+    './you-profile.remote'
+  )) as unknown as { changeYourPassword: (data: unknown) => Promise<unknown> };
+
+  await changeYourPassword({
+    _currentPassword: 'old',
+    _newPassword: 'new',
+    signOutOthers,
+  });
+
+  const [, init] = asked.mock.calls[0] as unknown as [string, RequestInit];
+  expect(JSON.parse(String(init.body))).toEqual({
+    currentPassword: 'old',
+    newPassword: 'new',
+    revokeOtherSessions: asks,
+  });
+});

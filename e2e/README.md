@@ -33,6 +33,10 @@ STRIPE_SECRET_KEY=sk_test_...
 STRIPE_WEBHOOK_SECRET_BOOKING=whsec_...
 # Signs charge.refunded for /webhooks/stripe/payment (test 12)
 STRIPE_WEBHOOK_SECRET_PAYMENT=whsec_...
+# Signs charge.dispute.* for /webhooks/stripe/dispute (test 12)
+STRIPE_WEBHOOK_SECRET_DISPUTE=whsec_...
+# Signs a plan's events for /webhooks/stripe/subscription (test 13)
+STRIPE_WEBHOOK_SECRET_SUBSCRIPTION=whsec_...
 ```
 
 Each secret must match the one in `workers/ecom-api/.dev.vars.test`: the
@@ -106,11 +110,29 @@ id is null and the payouts ledger is skipped, so they write no payout rows.
 - A full refund and a partial refund, each made in Stripe, each on its own
   purchase, delivered as a signed `charge.refunded` to `/webhooks/stripe/payment`:
   the purchase, the access and every slice's reversal step, to the penny
+- A portal bought once opens the practice in it, and shuts after its refund
+- A disputed payment (`pm_card_createDispute`), decided in Stripe by its test
+  evidence: the buyer is shut out when it opens and stays out when it is lost;
+  a won one, on the portal, lets them back in, and the pay goes on waiting. What
+  a lost dispute takes from the shared test balance is paid back into it
 - The expected amounts come from `docs/payments/` (fees-and-splits.md,
   purchases.md "Refunds"), never from the code
 - Every Stripe object is tagged `codex_env: test`, so production, which shares
   the sandbox, ignores its events. The creator's Connect account is real and
   deleted in `afterAll`. Helpers: `helpers/stripe-test-mode.ts`
+
+### 13. A plan's round trip (`13-plan-round-trip.test.ts`)
+One plan at Stripe, one member, and each event Stripe sends for it in turn:
+joined, a renewal refused, given up on, paid after all, paused, taken up again,
+cancelled, ended. After each one it asks what the member can do: watch a video
+of the plan, and have their place in it remembered.
+- An event of another environment, and an old one that comes late, change nothing
+- A renewal is a real one: the member has a clock at Stripe, which is moved a
+  month on (up to two minutes). From there the plan's dates are a month ahead
+- The states a test cannot bring about at Stripe in seconds (`unpaid`, `paused`)
+  are written into the event; everything else in it is what Stripe answered
+- The plan, its prices, its subscription and the clock go in `afterAll`, also when
+  the test fails halfway. Helpers: `helpers/selling-space.ts`
 
 ## Architecture
 
@@ -168,9 +190,10 @@ const response = await httpClient.post(url, { body, headers });
 ## Test Data Management
 
 - **Unique emails**: `test-${Date.now()}-${Math.random()}@example.com`
-- **Rows are left behind**: the files do not delete what they create, and test
-  09 calls `cleanupDatabase`, which deletes every user, organisation and item
-  of content in the database. CI gives the job a fresh service database
+- **Rows are left behind**: the files do not delete what they create. CI gives
+  the job a fresh service database
+- **Never empty the database** (`cleanupDatabase`): two files run at a time, and
+  the other one loses its people and spaces half-way. Make rows of your own
 - **Database**: never run the suite, or a file that writes payouts (11, 12),
   against a local database other sessions use. Give it a database of its own
   on the local server instead: create it, migrate it with

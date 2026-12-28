@@ -22,6 +22,9 @@ const calls = vi.hoisted(() => ({
   goto: vi.fn(),
   clearHistory: vi.fn(async (_org: string) => true),
   library: vi.fn(async () => true),
+  needs: vi.fn(() => true),
+  lacks: vi.fn(() => false),
+  sent: vi.fn(async () => {}),
   saved: vi.fn(async () => true),
   save: vi.fn(),
   unsave: vi.fn(),
@@ -72,10 +75,15 @@ vi.mock('$lib/collections', () => ({
   },
 }));
 vi.mock('$lib/collections/library', () => ({
-  libraryNeedsRead: () => true,
+  libraryNeedsRead: calls.needs,
   // What a card's menu asks of where they are in a piece (`parts/place`).
   libraryCollection: { state: new Map() },
   onLibraryRead: () => {},
+}));
+vi.mock('$lib/collections/progress', async (real) => ({
+  ...(await real<typeof import('$lib/collections/progress')>()),
+  libraryLacksAPlay: calls.lacks,
+  syncProgressToServer: calls.sent,
 }));
 vi.mock('$lib/collections/saved', () => ({
   savedCollection: { state: new Map() },
@@ -201,6 +209,9 @@ beforeEach(() => {
   calls.moved.length = 0;
   for (const fn of [calls.library, calls.saved, calls.clearHistory])
     fn.mockResolvedValue(true);
+  calls.needs.mockReturnValue(true);
+  calls.lacks.mockReturnValue(false);
+  calls.sent.mockResolvedValue(undefined);
   vi.stubGlobal('matchMedia', (media: string) => ({
     matches: media.includes('min-width: 64rem'),
     media,
@@ -440,7 +451,32 @@ describe('three answers for each read', () => {
     expect(every('.dr-wait.lib__part').length).toBeGreaterThan(2);
     expect(one('.tr')?.dataset.rings).toBeUndefined();
     expect(one('.lib__none')).toBeNull();
-    expect(one('.lib__not')?.textContent ?? '').not.toContain('Carry on');
+    // Their portals are read already and are none: still nothing is said to be
+    // missing while the rest is on its way.
+    expect(one('.lib__not')).toBeNull();
+  });
+
+  it('a first play still on its way is waited for, and only then is the library read', async () => {
+    let heard = () => {};
+    calls.lacks.mockReturnValue(true);
+    calls.sent.mockReturnValue(
+      new Promise<void>((resolve) => {
+        heard = resolve;
+      })
+    );
+    calls.needs.mockReturnValue(false);
+    draw();
+    await settle();
+    expect(calls.library).not.toHaveBeenCalled();
+    expect(one('.lib__none')).toBeNull();
+    calls.library.mockImplementation(async () => {
+      live.items = [finished('first', 18)];
+      return true;
+    });
+    heard();
+    await vi.waitFor(() => expect(calls.library).toHaveBeenCalledTimes(1));
+    await settle();
+    expect(partsShown()).toContain('finished');
   });
 
   it('held on this device, it is drawn at once', () => {

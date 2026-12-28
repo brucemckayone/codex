@@ -99,18 +99,53 @@ describe('collections/library', () => {
     });
   });
 
+  // The server's own rule for a save (`savePlaybackProgress`): the place only
+  // goes forward, and what was finished stays finished.
   describe('updateProgress', () => {
-    it('is defined and callable', async () => {
+    const ID = 'aaaaaaaa-0000-4000-8000-000000000009';
+    const played = async (progress: object | null, at: number) => {
       const { updateProgress } = await import('./library');
+      mockCollection.state.set(ID, { content: { id: ID }, progress });
+      updateProgress(ID, at, 228);
+      return mockCollection.state.get(ID).progress;
+    };
 
-      expect(updateProgress).toBeDefined();
-      expect(typeof updateProgress).toBe('function');
+    beforeEach(() => {
+      mockCollection.state.clear();
+      mockCollection.update.mockClear();
+      mockCollection.update.mockImplementation(
+        (key: string, updater: (draft: Record<string, unknown>) => void) => {
+          const draft = structuredClone(mockCollection.state.get(key));
+          updater(draft);
+          mockCollection.state.set(key, draft);
+        }
+      );
     });
 
-    it('accepts contentId, positionSeconds, and durationSeconds', async () => {
+    it('a piece bought and never played is finished once it has played to its end', async () => {
+      const progress = await played(null, 228);
+      expect(progress).toMatchObject({
+        positionSeconds: 228,
+        completed: true,
+        percentComplete: 100,
+      });
+    });
+
+    it('a finished piece played again stays finished, and its place never goes back', async () => {
+      const done = await played(null, 228);
+      const again = await played(done, 12);
+      expect(again).toMatchObject({
+        positionSeconds: 228,
+        completed: true,
+        percentComplete: 100,
+      });
+    });
+
+    it('makes up no row for a piece the library does not hold', async () => {
       const { updateProgress } = await import('./library');
-      // Function signature check - it should accept 3 parameters
-      expect(updateProgress.length).toBe(3);
+      updateProgress(ID, 228, 228);
+      expect(mockCollection.update).not.toHaveBeenCalled();
+      expect(mockCollection.state.has(ID)).toBe(false);
     });
   });
 

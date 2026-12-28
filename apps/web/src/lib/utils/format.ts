@@ -61,16 +61,19 @@ export function formatFileSize(bytes: number | null | undefined): string {
 /**
  * Format seconds as a length in prototype H's words: `3s`, `5 min`, `1h 5m`.
  * The cards' one formatter, so a length reads "22 min" and a piece under way
- * "10 min left" (the owner's pick over "12m left", Codex-4mxee.5). Returns an
- * empty string for falsy input.
+ * "10 min left" (the owner's pick over "12m left", Codex-4mxee.5). To the
+ * nearest minute, the rule a portal's own page counts by: cut off instead, one
+ * recording of 3:48 was "3 min" here and "4 min" there. Returns an empty string
+ * for falsy input.
  */
 export function formatDurationHuman(
   seconds: number | null | undefined
 ): string {
   if (!seconds) return '';
   if (seconds < 60) return `${seconds}s`;
-  if (seconds < 3600) return `${Math.floor(seconds / 60)} min`;
-  return `${Math.floor(seconds / 3600)}h ${Math.floor((seconds % 3600) / 60)}m`;
+  const minutes = Math.round(seconds / 60);
+  if (minutes < 60) return `${minutes} min`;
+  return `${Math.floor(minutes / 60)}h ${minutes % 60}m`;
 }
 
 /** Format an ISO date string as `1 Jan 2026`. */

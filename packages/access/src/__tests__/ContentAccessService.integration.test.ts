@@ -38,6 +38,7 @@ import {
   subscriptionTiers,
 } from '@codex/database/schema';
 import type { PurchaseService } from '@codex/purchase';
+import { ForbiddenError } from '@codex/service-errors';
 import {
   createTestConnectAccountInput,
   createTestSubscriptionInput,
@@ -2066,69 +2067,104 @@ describe('ContentAccessService Integration', () => {
     });
 
     describe('Subscription Access', () => {
-      // NOTE: Subscription access checks are handled at the service layer
-      // via ContentAccessService.getStreamingUrl which checks subscriptions table.
-      // These tests document the expected behavior — full integration requires
-      // subscription records in the DB.
-
-      it('should grant access for sufficient subscription tier', async () => {
-        // Subscription access is checked after purchase check fails.
-        // If user has an active subscription to the org with sufficient tier,
-        // access is granted. This test documents the expected flow.
-        // Full integration would require subscription + tier setup.
-        mockPurchaseService.verifyPurchase.mockClear();
+      it('a cancelled plan opens its piece to the last day, and not a day longer', async () => {
         mockPurchaseService.verifyPurchase.mockResolvedValue(false);
-
-        // For now, verify the denial path works without subscription
-        const [freshUserId] = await seedTestUsers(db, 1);
+        const [memberId] = (await seedTestUsers(db, 1)) as [string];
+        const [plan] = await db
+          .insert(subscriptionTiers)
+          .values(
+            createTestTierInput(organizationId, {
+              name: 'Last Day',
+              sortOrder: 90,
+            })
+          )
+          .returning();
+        if (!plan) throw new Error('Failed to create the plan');
         const media = await mediaService.create(
           {
-            title: 'Sub Access Video',
+            title: 'Last Day Video',
             mediaType: 'video',
             mimeType: 'video/mp4',
-            r2Key: getOriginalKey(
-              userId,
-              crypto.randomUUID(),
-              'sub-access.mp4'
-            ),
+            r2Key: getOriginalKey(userId, crypto.randomUUID(), 'last-day.mp4'),
             fileSizeBytes: 1024,
           },
           userId
         );
-
         await mediaService.markAsReady(
           media.id,
           {
-            hlsMasterPlaylistKey: 'hls/sub-access/master.m3u8',
-            thumbnailKey: 'thumbnails/sub-access.jpg',
-            durationSeconds: 120,
+            hlsMasterPlaylistKey: 'hls/last-day/master.m3u8',
+            thumbnailKey: 'thumbnails/last-day.jpg',
+            durationSeconds: 600,
           },
           userId
         );
-
-        const content = await contentService.create(
+        const piece = await contentService.create(
           {
             organizationId,
-            title: 'Sub Access Content',
-            slug: createUniqueSlug('sub-access'),
+            title: 'Only For The Plan',
+            slug: createUniqueSlug('last-day'),
             contentType: 'video',
             mediaItemId: media.id,
-            isPurchasable: true,
-            priceCents: 999,
+            isTierGated: true,
+            includedInTierIds: [plan.id],
             tags: [],
           },
           userId
         );
+        await contentService.publish(piece.id, userId);
 
-        await contentService.publish(content.id, userId);
-
-        // Without subscription or purchase, should be denied
-        await expect(
-          accessService.getStreamingUrl(freshUserId, {
-            contentId: content.id,
+        const opens = () =>
+          accessService.getStreamingUrl(memberId, {
+            contentId: piece.id,
             expirySeconds: 3600,
+          });
+        const save = (positionSeconds: number) =>
+          accessService.savePlaybackProgress(memberId, {
+            contentId: piece.id,
+            positionSeconds,
+            durationSeconds: 600,
+            completed: false,
+          });
+        const place = async () =>
+          (
+            await accessService.getPlaybackProgress(memberId, {
+              contentId: piece.id,
+            })
+          )?.positionSeconds;
+        await expect(opens()).rejects.toThrow(AccessDeniedError);
+
+        // Cancelled on day 29 of 30. Stripe's word that it ended comes only
+        // after the end, and can be late, so the date alone must decide.
+        const DAY = 24 * 60 * 60 * 1000;
+        const [cancelled] = await db
+          .insert(subscriptions)
+          .values(
+            createTestSubscriptionInput(memberId, organizationId, plan.id, {
+              status: 'cancelling',
+              cancelledAt: new Date(),
+              currentPeriodStart: new Date(Date.now() - 29 * DAY),
+              currentPeriodEnd: new Date(Date.now() + DAY),
+            })
+          )
+          .returning();
+        if (!cancelled) throw new Error('Failed to create the subscription');
+        await expect(opens()).resolves.toBeDefined();
+        await save(120);
+        expect(await place()).toBe(120);
+
+        // Two days on.
+        await db
+          .update(subscriptions)
+          .set({
+            currentPeriodStart: new Date(Date.now() - 31 * DAY),
+            currentPeriodEnd: new Date(Date.now() - DAY),
           })
-        ).rejects.toThrow(AccessDeniedError);
+          .where(eq(subscriptions.id, cancelled.id));
+        await expect(opens()).rejects.toThrow(AccessDeniedError);
+        await expect(save(240)).rejects.toThrow(ForbiddenError);
+        // Their place is still there, should they come back.
+        expect(await place()).toBe(120);
       });
     });
 

@@ -645,7 +645,8 @@
             {/if}
           {/each}
           {@const gone = LIB_PARTS.filter((p) => p !== 'history' && known.has(p) && !some.includes(p))}
-          {#if gone.length > 0}
+          <!-- While a part is still being read, nothing is said to be missing. -->
+          {#if gone.length > 0 && reading.length === 0}
             <p class="lib__not">
               {m.yl_not_yet()}
               {#each gone as p, i (p)}<a class="ink-under" href={partHref(p)} onclick={() => (into = true)}>{PART[p]()}</a>{i < gone.length - 1 ? ', ' : '.'}{/each}

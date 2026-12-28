@@ -1065,13 +1065,18 @@ jobs:
           STRIPE_SECRET_KEY: ${{ secrets.STRIPE_SECRET_KEY }}
           STRIPE_WEBHOOK_SECRET_BOOKING: ${{ secrets.STRIPE_WEBHOOK_SECRET_BOOKING }}
           # 12-purchase-refund-round-trip signs charge.refunded with it, for
-          # /webhooks/stripe/payment (Codex-2hxff.25).
+          # /webhooks/stripe/payment (Codex-2hxff.25), and charge.dispute.*
+          # with DISPUTE; 13-plan-round-trip a plan's events with SUBSCRIPTION.
           STRIPE_WEBHOOK_SECRET_PAYMENT: ${{ secrets.STRIPE_WEBHOOK_SECRET_PAYMENT }}
+          STRIPE_WEBHOOK_SECRET_DISPUTE: ${{ secrets.STRIPE_WEBHOOK_SECRET_DISPUTE }}
+          STRIPE_WEBHOOK_SECRET_SUBSCRIPTION: ${{ secrets.STRIPE_WEBHOOK_SECRET_SUBSCRIPTION }}
           TURBO_TOKEN: ${{ secrets.TURBO_TOKEN }}
           TURBO_TEAM: ${{ vars.TURBO_TEAM }}
         run: |
           echo "::add-mask::$STRIPE_SECRET_KEY"
           echo "::add-mask::$STRIPE_WEBHOOK_SECRET_PAYMENT"
+          echo "::add-mask::$STRIPE_WEBHOOK_SECRET_DISPUTE"
+          echo "::add-mask::$STRIPE_WEBHOOK_SECRET_SUBSCRIPTION"
           pnpm test:e2e:api
         continue-on-error: true
 

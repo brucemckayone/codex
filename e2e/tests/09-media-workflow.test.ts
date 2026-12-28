@@ -1,10 +1,9 @@
 import { closeDbPool, dbHttp, dbWs, schema } from '@codex/database';
-import { cleanupDatabase, createUniqueSlug } from '@codex/test-utils';
+import { createUniqueSlug } from '@codex/test-utils';
 import { authFixture, httpClient } from '@codex/test-utils/e2e';
 import type { RegisteredUser } from '@codex/test-utils/e2e/helpers/types';
 import { eq } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { setupDatabaseFixture } from '../fixtures/database.fixture';
 import { WORKER_URLS } from '../helpers/worker-urls';
 
 // For HMAC signature generation
@@ -15,12 +14,9 @@ describe('Media Workflow (Content-API <-> Media-API)', () => {
   let creator: RegisteredUser;
 
   beforeAll(async () => {
-    const fixture = await setupDatabaseFixture();
-
-    // CRITICAL: Clean the database to avoid side effects from previous runs
-    // This is essential when using hardcoded job IDs or reusable slugs
-    await cleanupDatabase(fixture.db);
-
+    // A person, items and job ids of its own, so what other files and earlier
+    // runs left is never in the way. It must not empty the database: another
+    // file is running beside it, and would lose its people half-way.
     creator = await authFixture.registerUser({
       email: `creator-${createUniqueSlug()}@example.com`,
       password: 'Password123!',
