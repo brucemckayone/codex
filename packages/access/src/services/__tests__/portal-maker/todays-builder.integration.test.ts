@@ -273,6 +273,16 @@ it('says whose it is as it is opened, so the builder is never drawn for it', asy
     expect(one).toMatchObject({ inMaker: true });
 });
 
+it('says it in the studio’s list too, of that one and no other', async () => {
+  const inMaker = async () =>
+    (await journey.listJourneysForOrg(org)).flatMap((one) =>
+      'inMaker' in one ? [one.id] : []
+    );
+  expect(await inMaker()).toEqual([]);
+  await publish();
+  expect(await inMaker()).toEqual([await pageOf(live)]);
+});
+
 it('refuses an old tab for that, not for being behind', async () => {
   const page = await pageOf(live);
   const tab = await journey.getJourneyForBuilder(org, page);

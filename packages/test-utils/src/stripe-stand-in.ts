@@ -3,8 +3,8 @@
  *
  * - a key that comes again gives the first answer, also a stored failure; the
  *   same key with other values is refused; a key is forgotten after a day;
- * - no price is made on a product that is put away, and nothing is bought with
- *   what is put away.
+ * - no price is made on a product that is put away, and no checkout is opened
+ *   with what is put away.
  *
  * It can fail at the n-th call: refused with nothing done, no answer with
  * nothing done, or no answer and done all the same.
@@ -27,11 +27,18 @@ interface Price extends Thing {
   unit_amount: number;
   recurring: { interval: string };
 }
+interface Session {
+  id: string;
+  url: string;
+  status: 'open' | 'expired';
+  price: string;
+}
 const DAY = 86_400_000;
 
 export function stripeStandIn() {
   const products = new Map<string, Product>();
   const prices = new Map<string, Price>();
+  const sessions = new Map<string, Session>();
   const answers = new Map<
     string,
     { sent: string; at: number; answer?: unknown; error?: unknown }
@@ -89,8 +96,47 @@ export function stripeStandIn() {
     if (!it) throw refuse(`No such thing: ${id}`);
     return Object.assign(it, to);
   };
+  /** Whether somebody can begin to pay this price. */
+  const canBeBought = (id: string | null) =>
+    !!id &&
+    !!prices.get(id)?.active &&
+    !!products.get(prices.get(id)?.product ?? '')?.active;
   type Options = { idempotencyKey?: string };
   const stripe = {
+    customers: {
+      list: () => call('customers', {}, undefined, () => ({ data: [] })),
+      create: (sent: object, o?: Options) =>
+        call('customer', sent, o?.idempotencyKey, () => ({
+          metadata: {},
+          ...sent,
+          id: `cus_${++n}`,
+          created: Math.floor(Date.now() / 1000),
+        })),
+    },
+    checkout: {
+      sessions: {
+        create: (sent: { line_items: { price: string }[] }, o?: Options) =>
+          call('checkout', sent, o?.idempotencyKey, () => {
+            const price = sent.line_items[0]?.price ?? '';
+            if (!canBeBought(price)) throw refuse('This price is put away');
+            const id = `cs_${++n}`;
+            const it: Session = {
+              id,
+              url: `https://pay.test/${id}`,
+              status: 'open',
+              price,
+            };
+            sessions.set(id, it);
+            return it;
+          }),
+        expire: (id: string) =>
+          call('checkout off', { id }, undefined, () => {
+            const it = sessions.get(id);
+            if (it?.status !== 'open') throw refuse('It is not open');
+            return Object.assign(it, { status: 'expired' as const });
+          }),
+      },
+    },
     products: {
       create: (
         sent: { name: string; metadata?: Record<string, string> },
@@ -131,6 +177,7 @@ export function stripeStandIn() {
     stripe: stripe as unknown as Stripe,
     products,
     prices,
+    sessions,
     /** What was asked of it, in order. */
     calls,
     /** From now on, the n-th call fails so. */
@@ -140,10 +187,6 @@ export function stripeStandIn() {
     works() {
       failAt = null;
     },
-    /** Whether somebody can begin to pay this price. */
-    canBeBought: (id: string | null) =>
-      !!id &&
-      !!prices.get(id)?.active &&
-      !!products.get(prices.get(id)?.product ?? '')?.active,
+    canBeBought,
   };
 }

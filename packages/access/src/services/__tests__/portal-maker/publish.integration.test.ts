@@ -60,12 +60,14 @@ import { asSeen } from '../../portal-maker/visitor';
 import { resolveCourseFilm } from '../../sales-films';
 import {
   canBePaid,
+  dbWith,
   docOf,
   makerIs,
   makerOn,
   meanwhile,
   PICTURES,
   stageOf,
+  stopsAt,
   type TestTx,
 } from '../helpers/portal-maker';
 
@@ -124,17 +126,6 @@ const put = async (doc: PortalDoc, id = live) => {
   const { rev } = await save(doc, (await open(id)).rev, id);
   return publish(rev, id);
 };
-
-type Work = (tx: unknown) => Promise<unknown>;
-/** The database, with transactions of another kind. */
-const dbWith = (transaction: (work: Work) => Promise<unknown>) =>
-  new Proxy(db, {
-    get(target, name) {
-      if (name === 'transaction') return transaction;
-      const has = Reflect.get(target, name);
-      return typeof has === 'function' ? has.bind(target) : has;
-    },
-  }) as typeof db;
 
 /** What the live portal is sold for, as it is. */
 const asSold = () => ({
@@ -1534,7 +1525,7 @@ describe('two people', () => {
       db,
       (tx) =>
         makerOn(
-          dbWith((work) => work(tx)),
+          dbWith(db, (work) => work(tx)),
           { orphanedFileService }
         ).publish(world.orgId, live, me, { rev, liveRev }),
       press
@@ -1744,25 +1735,6 @@ describe('two people', () => {
   });
 });
 
-/** The database, whose nth write in a transaction never comes back. */
-const stopsAt = (n: number, count: { writes: number }) =>
-  dbWith((work) =>
-    db.transaction((tx) =>
-      work(
-        new Proxy(tx, {
-          get(target, name) {
-            if (name === 'update' || name === 'insert' || name === 'delete') {
-              count.writes += 1;
-              if (count.writes === n) throw new Error(`stopped at ${n}`);
-            }
-            const has = Reflect.get(target, name);
-            return typeof has === 'function' ? has.bind(target) : has;
-          },
-        })
-      )
-    )
-  );
-
 describe('a publish that breaks', () => {
   it('at any of its writes has changed nothing, and says so', async () => {
     const { rev } = await save(full());
@@ -1772,7 +1744,7 @@ describe('a publish that breaks', () => {
     for (let n = 1; ; n++) {
       const count = { writes: 0 };
       const went = await wentLive(
-        makerOn(stopsAt(n, count), { orphanedFileService }),
+        makerOn(stopsAt(db, n, count), { orphanedFileService }),
         { rev, liveRev }
       ).catch((error) => error);
       if (count.writes < n) {
@@ -1795,7 +1767,7 @@ describe('a publish that breaks', () => {
   /** Its first answer is lost: with the work done, or with none of it. */
   const losesAnswer = (done: boolean, then?: () => never) => {
     let calls = 0;
-    return dbWith(async (work) => {
+    return dbWith(db, async (work) => {
       calls += 1;
       if (calls > 1) return then ? then() : db.transaction(work as never);
       if (done) await db.transaction(work as never);

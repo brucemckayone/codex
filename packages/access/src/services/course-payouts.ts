@@ -108,7 +108,7 @@ export async function spacePayeeOf(
 export const spaceIsReady = (
   { userId, canBePaid }: SpacePayee,
   creatorId: string | null
-): boolean => canBePaid || (userId !== undefined && userId === creatorId);
+): boolean => canBePaid || userId === creatorId;
 
 /**
  * Throw unless a course's creator can be paid ({@link creatorCanBePaid}).

@@ -3,10 +3,7 @@
  * and who pays that. The plan's row stays when a price is taken away, for those
  * who go on paying it, and keeps the last price.
  */
-import {
-  CHECKOUT_SESSION_KIND,
-  CHECKOUT_SESSION_STATUS,
-} from '@codex/constants';
+import { CHECKOUT_SESSION_STATUS } from '@codex/constants';
 import type { DatabaseClient } from '@codex/database';
 import {
   checkoutSessions,
@@ -126,7 +123,7 @@ export async function atCheckoutWithTheOld(
     .where(
       and(
         beingPaid(courseId),
-        eq(checkoutSessions.kind, CHECKOUT_SESSION_KIND.SUBSCRIPTION),
+        // Only a checkout of a plan names one.
         inArray(checkoutSessions.stripePriceId, old)
       )
     )

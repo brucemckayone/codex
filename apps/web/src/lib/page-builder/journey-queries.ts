@@ -316,6 +316,8 @@ export interface JourneyListItem {
   coverImageUrl?: string | null;
   /** That cover drawn as an engraving, or null. OPTIONAL-additive. */
   coverEngraving?: CoverEngraving | null;
+  /** Published from the portal maker, which alone changes it. */
+  inMaker?: true;
 }
 
 /**

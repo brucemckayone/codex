@@ -193,7 +193,7 @@ and again when moving to live mode.
 | Area | Setting |
 |---|---|
 | Webhook endpoints | Exactly the endpoints and events above; connect as a connected-accounts endpoint |
-| Billing customer portal | A configuration with cancelling, plan switching, pausing and profile edits **off**: `bpc_1UQ9QH7wyGmo4sh6hXwkCS1s` (created 2026-10-13; deliberately not the account default). Its id goes in `STRIPE_PORTAL_CONFIGURATION_ID`. The account default still allows cancelling, so every portal session passes the id |
+| Billing customer portal | A configuration with cancelling, plan switching, pausing and profile edits **off**: `bpc_1UQ9QH7wyGmo4sh6hXwkCS1s` (created 2026-10-13; deliberately not the account default). Its id goes in `STRIPE_PORTAL_CONFIGURATION_ID`. The account default still allows cancelling, so every portal session passes the id. **Plan switching must stay off:** Prices that are not sold any more stay active at Stripe for those who pay them ([subscriptions.md](subscriptions.md#a-portal-published-from-the-portal-maker)), and switching would offer them |
 | Billing → Subscriptions → Manage disputed payments | **Do nothing** (Stripe's default). Our dispute webhook pauses billing while a chargeback is open and cancels on a loss; if Stripe cancelled on a dispute instead, a won dispute could not restore the subscription ([subscription-disputes.md](subscription-disputes.md)) |
 | Billing → Subscriptions and emails → Manage failed payments | The retry schedule Stripe follows while a subscriber is `past_due`, with "If all retries for a payment fail" set to **cancel the subscription**, so access ends when retries run out (owner decision P-3). `past_due` keeps access, so "leave as past-due" would keep it for ever. Found set to "leave as past-due" on 2026-10-20; the owner set it to "cancel the subscription" the same day. Check each test-mode account matches |
 | Connect Express Dashboard features | Creators can change their payout bank account (Stripe's default) but **not** their payout schedule: payout-schedule editing, self-serve manual payouts and Instant Payouts all **off** (owner decision "Bank account only"; `Codex-2hxff.29`). No API can check these: after changing them, log in to one test Express account and look. The schedule itself is set per account by our code: manual payouts, paid by the daily bank payout job 14 days after each sale, with bank debit off ([Payout timing](connect-and-payouts.md#payout-timing)). Editing either on an account in the Stripe Dashboard takes it off the daily payout, with an alert: [heal](#payout-schedule-backfill) |
@@ -202,6 +202,17 @@ and again when moving to live mode.
 If a creator cannot pass Stripe's check when changing bank details, the platform
 can generate an external-account update code from the connected account's page
 (live mode only; the platform takes on liability for the change).
+
+### Prices made by the portal maker
+
+A Product or Price made by a publish from the portal maker carries
+`codex_organization_id`, `codex_course_id`, `codex_type` and
+`codex_portal_draft` (the course and the number of the draft), besides the
+environment's tag. The plan's row names the ones that are sold; any other is
+left from an earlier price, or from a publish that failed after it was made, and
+harms nothing. Without `STRIPE_SECRET_KEY` a publish that would set another
+price is refused. A local or preview stack that holds a key makes real objects
+in that account: don't publish a price from one that isn't meant for it.
 
 ## Scheduled jobs
 

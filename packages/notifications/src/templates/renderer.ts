@@ -432,6 +432,12 @@ const TEMPLATE_TOKENS: Record<string, string[]> = {
     'accessUntil',
     'manageUrl',
   ],
+  'course-subscription-ended': [
+    'userName',
+    'courseTitle',
+    'orgName',
+    'spaceUrl',
+  ],
   'agreement-terminated': [
     'recipientName',
     'orgName',
@@ -537,6 +543,7 @@ const TRANSACTIONAL_TEMPLATES = new Set([
   // Removal from an organisation (Codex-2hxff.64): what it ended.
   'removed-from-organisation',
   'course-no-longer-offered',
+  'course-subscription-ended',
   // Ownership transfer (Codex-2hxff.2): who receives the org's money.
   'ownership-offered',
   'ownership-transferred',

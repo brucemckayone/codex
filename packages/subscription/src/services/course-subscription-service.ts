@@ -122,12 +122,14 @@ import {
   SubscriptionCheckoutError,
 } from '../errors';
 import { cancelCourseSubscriptionAtPeriodEnd } from './course-billing-wait';
+import { courseEmailContext, endedForGood } from './course-plan-emails';
 import {
   builderSetsPrices,
   builderWritesPrices,
   stillSoldAt,
   undoPlanPrices,
 } from './course-plan-prices';
+import { portalIsGone, rowFromStripe, whyItEnds } from './course-plan-recorded';
 import {
   courseOwnedBy,
   courseSubscriptionNotFound,
@@ -1634,56 +1636,6 @@ export class CourseSubscriptionService extends BaseService {
   }
 
   /**
-   * The row a Stripe subscription describes, from its course metadata and
-   * first item. Null, logged, when the metadata is missing.
-   */
-  private rowFromStripe(
-    stripeSub: Stripe.Subscription
-  ): typeof courseSubscriptions.$inferInsert | null {
-    const metadata = stripeSub.metadata ?? {};
-    const userId = metadata.codex_user_id;
-    const courseId = metadata.codex_course_id;
-    const planId = metadata.codex_plan_id;
-    const organizationId = metadata.codex_organization_id;
-    if (!userId || !courseId || !planId || !organizationId) {
-      this.obs.warn('Course subscription webhook missing metadata', {
-        stripeSubscriptionId: stripeSub.id,
-        metadata,
-      });
-      return null;
-    }
-
-    const item = stripeSub.items.data[0];
-    const periodStart = item?.current_period_start ?? 0;
-    const periodEnd = item?.current_period_end ?? 0;
-    return {
-      userId,
-      courseId,
-      planId,
-      organizationId,
-      stripeSubscriptionId: stripeSub.id,
-      stripeCustomerId:
-        typeof stripeSub.customer === 'string'
-          ? stripeSub.customer
-          : stripeSub.customer.id,
-      status: resolveStatus(
-        stripeSub.status,
-        stripeSub.cancel_at_period_end ?? false,
-        'active'
-      ),
-      billingInterval:
-        item?.price?.recurring?.interval === 'year'
-          ? BILLING_INTERVAL.YEAR
-          : BILLING_INTERVAL.MONTH,
-      currentPeriodStart: new Date(periodStart * 1000),
-      currentPeriodEnd: new Date(periodEnd * 1000),
-      cancelAtPeriodEnd: stripeSub.cancel_at_period_end ?? false,
-      // What it bills each period, for the account card (Codex-2hxff.52).
-      amountCents: item?.price?.unit_amount ?? null,
-    };
-  }
-
-  /**
    * Ensure the `course_subscriptions` row exists (self-heal on webhook-ordering
    * races, mirroring `ensureSubscriptionDataPresent`). Returns null when the
    * subscription lacks course metadata.
@@ -1693,7 +1645,7 @@ export class CourseSubscriptionService extends BaseService {
   ): Promise<{ row: CourseSubscription; justInserted: boolean } | null> {
     const existing = await this.findByStripeId(stripeSub.id);
     if (existing) return { row: existing, justInserted: false };
-    const values = this.rowFromStripe(stripeSub);
+    const values = rowFromStripe(stripeSub, this.obs);
     return values ? this.recordUnderLock(values) : null;
   }
 
@@ -1740,6 +1692,18 @@ export class CourseSubscriptionService extends BaseService {
       )
       .limit(1);
     return live;
+  }
+
+  /**
+   * What a subscription that would be live has to give way to: a newer one that
+   * is, or that its portal was deleted while it wasn't. Inside the lock.
+   */
+  private async givesWayTo(
+    tx: Tx,
+    row: CourseSubscription
+  ): Promise<string | undefined> {
+    const newer = await this.liveRow(tx, row, row.id);
+    return newer?.id ?? portalIsGone(tx, row.courseId);
   }
 
   /**
@@ -2102,7 +2066,8 @@ export class CourseSubscriptionService extends BaseService {
   /**
    * An old subscription paid back to life (an `unpaid` one whose open invoice
    * was paid) while the buyer holds a newer live one to the course (owner
-   * decision 7, "Cancel old, refund it"). The newer one stays.
+   * decision 7, "Cancel old, refund it"). The newer one stays. And one that is
+   * live for a portal that was deleted ({@link givesWayTo}).
    *
    * Stripe first, each step idempotent, in this order:
    * 1. ONLY the invoice that revived it is refunded — earlier invoices really
@@ -2162,7 +2127,7 @@ export class CourseSubscriptionService extends BaseService {
           {
             prorate: false,
             cancellation_details: {
-              comment: 'Revived next to a newer subscription to the course',
+              comment: whyItEnds(supersededById),
             },
           },
           { idempotencyKey: `revived_cancel_${row.stripeSubscriptionId}` }
@@ -2249,6 +2214,16 @@ export class CourseSubscriptionService extends BaseService {
     const { row } = presence;
     if (isDuplicateSubscription(row)) {
       await this.settleDuplicate(row);
+      return;
+    }
+    // Paid in the last minute of its checkout, and the portal deleted before
+    // Stripe told us: nobody can open that, so it is ended and paid back.
+    const isGone =
+      !row.endedAt && subscriptionStatusGrantsAccess(row.status)
+        ? await portalIsGone(this.db, row.courseId)
+        : undefined;
+    if (isGone) {
+      await this.endRevived(row, isGone, stripeSub.latest_invoice ?? null);
       return;
     }
     const granted = await this.withCourseLock(row, (tx) =>
@@ -2355,9 +2330,9 @@ export class CourseSubscriptionService extends BaseService {
         row,
         async (tx) => {
           const newer = subscriptionStatusGrantsAccess(status)
-            ? await this.liveRow(tx, row, row.id)
+            ? await this.givesWayTo(tx, row)
             : undefined;
-          if (newer) return { supersededBy: newer.id, renewed: false };
+          if (newer) return { supersededBy: newer, renewed: false };
           const written = await tx
             .update(courseSubscriptions)
             .set({
@@ -2543,9 +2518,9 @@ export class CourseSubscriptionService extends BaseService {
     // Under the lock, and only while the row has not ended, as for invoices.
     const supersededBy = await this.withCourseLock(row, async (tx) => {
       const newer = subscriptionStatusGrantsAccess(status)
-        ? await this.liveRow(tx, row, row.id)
+        ? await this.givesWayTo(tx, row)
         : undefined;
-      if (newer) return newer.id;
+      if (newer) return newer;
       await tx
         .update(courseSubscriptions)
         .set({
@@ -2593,7 +2568,7 @@ export class CourseSubscriptionService extends BaseService {
     if (!row) {
       const tagged =
         stripeSub.metadata?.[STRIPE_ENV_METADATA_KEY] === this.environment;
-      const values = tagged ? this.rowFromStripe(stripeSub) : null;
+      const values = tagged ? rowFromStripe(stripeSub, this.obs) : null;
       if (!values) {
         this.obs.warn(
           'Course subscription deleted before it was recorded; no tombstone',
@@ -2656,7 +2631,7 @@ export class CourseSubscriptionService extends BaseService {
     const nextAttempt = stripeInvoice.next_payment_attempt;
     if (!nextAttempt) return skipped('no_retry_left');
 
-    const context = await this.courseEmailContext(row.id);
+    const context = await courseEmailContext(this.db, row.id);
     if (!context) return skipped('no_address');
     return {
       userId: row.userId,
@@ -2688,7 +2663,7 @@ export class CourseSubscriptionService extends BaseService {
     row: CourseSubscription,
     stripeSub: Stripe.Subscription
   ): Promise<WebhookEmailPayload | null> {
-    const context = await this.courseEmailContext(row.id);
+    const context = await courseEmailContext(this.db, row.id);
     if (!context) return null;
     const item = stripeSub.items.data[0];
     return {
@@ -2717,7 +2692,7 @@ export class CourseSubscriptionService extends BaseService {
     stripeInvoice: Stripe.Invoice,
     nextPeriodEnd: Date
   ): Promise<WebhookEmailPayload | null> {
-    const context = await this.courseEmailContext(row.id);
+    const context = await courseEmailContext(this.db, row.id);
     if (!context) return null;
     return {
       to: context.to,
@@ -2744,14 +2719,14 @@ export class CourseSubscriptionService extends BaseService {
    * `subscription-cancelled`, on the subscription's first end. Not when the
    * course is off sale: the off-sale sweep already sent
    * `course-no-longer-offered`, so nobody is told twice. Resubscribe goes to
-   * the course's own page, where its plan is sold, or the organisation's
-   * home when the course is gone or its creator took it off sale.
+   * the course's own page, where its plan is sold; where it isn't any more,
+   * another email goes, with nothing to resubscribe to.
    */
   private async buildCourseCancelledEmail(
     row: CourseSubscription,
     stripeSub: Stripe.Subscription
   ): Promise<WebhookEmailPayload | null> {
-    const context = await this.courseEmailContext(row.id);
+    const context = await courseEmailContext(this.db, row.id);
     if (!context) return null;
     if (context.offSale) {
       this.obs.info(
@@ -2762,6 +2737,10 @@ export class CourseSubscriptionService extends BaseService {
         }
       );
       return null;
+    }
+    if (!context.isSoldSo) {
+      const home = this.coursePageUrl({ ...context, courseGone: true });
+      return endedForGood(row.userId, context, home);
     }
     return {
       to: context.to,
@@ -2775,57 +2754,8 @@ export class CourseSubscriptionService extends BaseService {
         accessEndDate: stripeSub.cancel_at
           ? new Date(stripeSub.cancel_at * 1000).toLocaleDateString('en-GB')
           : 'Immediately',
-        resubscribeUrl: this.coursePageUrl({
-          ...context,
-          courseGone: context.courseGone || context.saleEnded,
-        }),
+        resubscribeUrl: this.coursePageUrl(context),
       },
-    };
-  }
-
-  /**
-   * Who a course subscription's email goes to and what it names, or null
-   * with no address. Ids in, never an address out to a log.
-   */
-  private async courseEmailContext(courseSubscriptionId: string): Promise<{
-    to: string;
-    toName?: string;
-    userName: string;
-    courseTitle: string;
-    courseSlug: string;
-    courseGone: boolean;
-    offSale: boolean;
-    saleEnded: boolean;
-    orgSlug: string | null;
-  } | null> {
-    const [found] = await this.db
-      .select({
-        email: users.email,
-        name: users.name,
-        courseTitle: courses.title,
-        courseSlug: courses.slug,
-        offSaleAt: courses.offSaleAt,
-        saleEndedAt: courses.saleEndedAt,
-        deletedAt: courses.deletedAt,
-        orgSlug: organizations.slug,
-      })
-      .from(courseSubscriptions)
-      .innerJoin(users, eq(users.id, courseSubscriptions.userId))
-      .innerJoin(courses, eq(courses.id, courseSubscriptions.courseId))
-      .leftJoin(organizations, eq(organizations.id, courses.organizationId))
-      .where(eq(courseSubscriptions.id, courseSubscriptionId))
-      .limit(1);
-    if (!found?.email) return null;
-    return {
-      to: found.email,
-      toName: found.name || undefined,
-      userName: found.name || 'there',
-      courseTitle: found.courseTitle,
-      courseSlug: found.courseSlug,
-      courseGone: found.deletedAt !== null,
-      offSale: found.offSaleAt !== null,
-      saleEnded: found.saleEndedAt !== null,
-      orgSlug: found.orgSlug,
     };
   }
 

@@ -1295,6 +1295,8 @@ export interface JourneyListItem {
   coverImageUrl?: string | null;
   /** The cover drawn as an engraving ({@link CoverEngraving}). OPTIONAL-additive. */
   coverEngraving?: CoverEngraving | null;
+  /** As {@link JourneyPageRecord.inMaker}. */
+  inMaker?: true;
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
