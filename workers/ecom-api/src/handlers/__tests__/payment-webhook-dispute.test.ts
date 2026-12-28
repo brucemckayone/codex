@@ -1167,6 +1167,7 @@ describe('handlePaymentWebhook — disputes', () => {
           templateName: 'purchase-access-restored',
           category: 'transactional',
           userId: 'user_late',
+          organizationId: 'org_late',
           data: {
             userName: 'Ellen Marsh',
             contentTitle: 'Winter Light',

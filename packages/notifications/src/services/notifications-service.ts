@@ -4,10 +4,6 @@ import {
   PLATFORM_SUPPORT_EMAIL,
 } from '@codex/constants';
 import { schema, TEST_SEND_METADATA } from '@codex/database';
-import {
-  BrandingSettingsService,
-  ContactSettingsService,
-} from '@codex/platform-settings';
 import { BaseService, describeThrown } from '@codex/service-errors';
 import { z } from '@codex/validation';
 import { eq } from 'drizzle-orm';
@@ -17,12 +13,14 @@ import {
   ValidationError,
 } from '../errors';
 import type {
+  EmailFrom,
   EmailMessage,
   EmailProvider,
   SendResult,
 } from '../providers/types';
 import { TemplateRepository } from '../repositories/template-repository';
 import {
+  emptyPicturesToWords,
   getAllowedTokens,
   getTokensThatMayRenderBlank,
   renderTemplate,
@@ -33,7 +31,7 @@ import type {
   TemplateData,
 } from '../types';
 import { validateTemplateData } from '../validation/template-validation';
-import { BrandingCache } from './branding-cache';
+import { Letterheads } from './letterhead';
 import { NotificationPreferencesService } from './notification-preferences-service';
 
 interface RetryConfig {
@@ -89,12 +87,8 @@ export class NotificationsService extends BaseService {
   private readonly emailProvider: EmailProvider;
   private readonly templateRepository: TemplateRepository;
   private readonly preferencesService: NotificationPreferencesService;
-  private readonly defaultFrom: { email: string; name?: string };
-  private readonly brandDefaults: Required<
-    NonNullable<NotificationsServiceConfig['defaults']>
-  >;
-  private readonly brandingCache: BrandingCache;
-  private readonly brandTokenResolver?: NotificationsServiceConfig['brandTokenResolver'];
+  private readonly defaultFrom: EmailFrom;
+  private readonly letterheads: Letterheads;
 
   constructor(config: NotificationsServiceConfig) {
     super(config);
@@ -103,15 +97,18 @@ export class NotificationsService extends BaseService {
       db: this.db,
       environment: this.environment,
     });
-    this.brandingCache = new BrandingCache(); // 5 minute TTL by default
-    this.brandTokenResolver = config.brandTokenResolver;
-    this.brandDefaults = {
-      platformName: config.defaults?.platformName || PLATFORM_NAME,
-      primaryColor: config.defaults?.primaryColor || '#000000',
-      secondaryColor: config.defaults?.secondaryColor || '#ffffff',
-      supportEmail: config.defaults?.supportEmail || PLATFORM_SUPPORT_EMAIL,
-      logoUrl: config.defaults?.logoUrl || '',
-    };
+    this.letterheads = new Letterheads({
+      db: this.db,
+      obs: this.obs,
+      contentApiUrl: config.contentApiUrl ?? '',
+      defaults: {
+        platformName: config.defaults?.platformName || PLATFORM_NAME,
+        primaryColor: config.defaults?.primaryColor || '#000000',
+        secondaryColor: config.defaults?.secondaryColor || '#ffffff',
+        supportEmail: config.defaults?.supportEmail || PLATFORM_SUPPORT_EMAIL,
+        logoUrl: config.defaults?.logoUrl || '',
+      },
+    });
 
     if (!config.emailProvider) {
       throw new ValidationError('EmailProvider is required', {
@@ -124,79 +121,6 @@ export class NotificationsService extends BaseService {
       email: config.fromEmail || 'noreply@revelations.studio',
       name: config.fromName || PLATFORM_NAME,
     };
-  }
-
-  /**
-   * Resolve brand tokens for an organization.
-   * Uses cache to avoid repeated service instantiation.
-   */
-  private async resolveBrandTokens(
-    organizationId: string
-  ): Promise<Record<string, string>> {
-    // Check cache first
-    const cached = this.brandingCache.get(organizationId);
-    if (cached) {
-      return cached;
-    }
-
-    try {
-      let primaryColor: string;
-      let logoUrl: string;
-      let supportEmail: string;
-
-      if (this.brandTokenResolver) {
-        // Use injected resolver (preferred — controlled by service registry)
-        const resolved = await this.brandTokenResolver(organizationId);
-        primaryColor =
-          resolved?.primaryColor ?? this.brandDefaults.primaryColor;
-        logoUrl = resolved?.logoUrl ?? this.brandDefaults.logoUrl;
-        supportEmail =
-          resolved?.supportEmail ?? this.brandDefaults.supportEmail;
-      } else {
-        // Fallback: create org-scoped settings services ad-hoc
-        const brandingService = new BrandingSettingsService({
-          db: this.db,
-          environment: this.environment,
-          organizationId,
-        });
-        const contactService = new ContactSettingsService({
-          db: this.db,
-          environment: this.environment,
-          organizationId,
-        });
-
-        const [branding, contact] = await Promise.all([
-          brandingService.get(),
-          contactService.get(),
-        ]);
-
-        primaryColor =
-          branding.primaryColorHex ?? this.brandDefaults.primaryColor;
-        logoUrl = branding.logoUrl ?? this.brandDefaults.logoUrl;
-        supportEmail = contact.supportEmail ?? this.brandDefaults.supportEmail;
-      }
-
-      const tokens = {
-        platformName: this.brandDefaults.platformName,
-        primaryColor,
-        secondaryColor: this.brandDefaults.secondaryColor,
-        logoUrl,
-        supportEmail,
-        contactUrl: supportEmail ? `mailto:${supportEmail}` : '',
-      };
-
-      // Cache the result
-      this.brandingCache.set(organizationId, tokens);
-      return tokens;
-    } catch (error) {
-      this.obs.warn('Failed to load branding', { organizationId, error });
-      return {
-        ...this.brandDefaults,
-        contactUrl: this.brandDefaults.supportEmail
-          ? `mailto:${this.brandDefaults.supportEmail}`
-          : '',
-      };
-    }
   }
 
   /**
@@ -280,18 +204,11 @@ export class NotificationsService extends BaseService {
     // 2. Validate template data
     const validatedData = validateTemplateData(template.name, data);
 
-    // 3. Resolve Branding (if organization context exists)
-    const brandTokens = organizationId
-      ? await this.resolveBrandTokens(organizationId)
-      : {
-          ...this.brandDefaults,
-          contactUrl: this.brandDefaults.supportEmail
-            ? `mailto:${this.brandDefaults.supportEmail}`
-            : '',
-        };
+    // 3. Who it is from, and how it looks
+    const letterhead = await this.letterheads.of(template.name, organizationId);
 
     // 4. Render Template
-    const mergedData = { ...brandTokens, ...validatedData };
+    const mergedData = { ...letterhead.tokens, ...validatedData };
     const allowedTokens = getAllowedTokens(template.name);
 
     const subjectResult = renderTemplate({
@@ -350,8 +267,12 @@ export class NotificationsService extends BaseService {
           to,
           toName,
           subject: subjectResult.content,
-          html: htmlResult.content,
+          html: emptyPicturesToWords(htmlResult.content),
           text: textResult.content,
+        },
+        {
+          ...this.defaultFrom,
+          name: letterhead.fromName ?? this.defaultFrom.name,
         },
         { templateName, organizationId: organizationId || 'none' }
       );
@@ -391,6 +312,7 @@ export class NotificationsService extends BaseService {
    */
   private async sendWithRetry(
     message: EmailMessage,
+    from: EmailFrom,
     context: { templateName: string; organizationId: string }
   ): Promise<SendResult> {
     const { maxRetries, initialBackoffMs } = DEFAULT_RETRY_CONFIG;
@@ -410,7 +332,7 @@ export class NotificationsService extends BaseService {
           await new Promise((resolve) => setTimeout(resolve, backoffMs));
         }
 
-        const result = await this.emailProvider.send(message, this.defaultFrom);
+        const result = await this.emailProvider.send(message, from);
 
         // A provider reports failure by RETURNING, not throwing —
         // ResendProvider catches everything and yields
@@ -501,12 +423,9 @@ export class NotificationsService extends BaseService {
       throw new TemplateNotFoundError(templateName);
     }
 
-    // Resolve branding
-    const brandTokens = organizationId
-      ? await this.resolveBrandTokens(organizationId)
-      : { ...this.brandDefaults };
+    const { tokens } = await this.letterheads.of(template.name, organizationId);
 
-    const mergedData = { ...brandTokens, ...data };
+    const mergedData = { ...tokens, ...data };
     const allowedTokens = getAllowedTokens(template.name);
 
     const subject = renderTemplate({
@@ -535,7 +454,7 @@ export class NotificationsService extends BaseService {
 
     return {
       subject: subject.content,
-      html: html.content,
+      html: emptyPicturesToWords(html.content),
       text: text.content,
     };
   }

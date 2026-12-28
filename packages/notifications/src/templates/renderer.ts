@@ -115,6 +115,18 @@ export function renderTemplate(options: RenderOptions): RenderResult {
 }
 
 /**
+ * A picture with nothing to show becomes its own words, if it has any. A space
+ * without a logo gives `{{logoUrl}}` nothing to say, and a mail program draws
+ * an `<img src="">` as a broken picture.
+ */
+export function emptyPicturesToWords(html: string): string {
+  return html.replace(
+    /<img\b[^>]*\ssrc=""[^>]*>/g,
+    (picture) => /\salt="([^"]*)"/.exec(picture)?.[1] ?? ''
+  );
+}
+
+/**
  * Render both HTML and text versions of a template
  */
 export function renderEmailTemplate(options: {
@@ -157,6 +169,20 @@ const TEMPLATE_TOKENS: Record<string, string[]> = {
     'secondaryColor',
     'supportEmail',
     'contactUrl',
+    // "Powered by …" under a letter that is a space's own; else nothing.
+    'poweredBy',
+    // How the letter looks (`letterDress`), by day and in the dark.
+    'lookFont',
+    'lookWeight',
+    ...[
+      'lookPaper',
+      'lookInk',
+      'lookSoft',
+      'lookLine',
+      'lookHeading',
+      'lookButton',
+      'lookButtonInk',
+    ].flatMap((token) => [token, `${token}Dark`]),
   ],
 
   // Unsubscribe tokens (injected for non-transactional templates)

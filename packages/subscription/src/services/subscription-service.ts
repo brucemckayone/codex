@@ -193,10 +193,12 @@ import {
   runPriceMoveStep,
 } from './price-moves-sweep';
 import { calculateRevenueSplit } from './revenue-split';
+import { type SpaceLinks, spaceLinks } from './space-links';
 import {
   mapStripeSubscriptionStatus,
   resolveStatus,
 } from './stripe-status-mapper';
+import { spaceOfPayment } from './subscription-charge';
 import {
   cancelLostDisputeSubscription,
   type DisputedSubscription,
@@ -1069,16 +1071,6 @@ interface SubscriptionServiceConfig extends ServiceConfig {
    */
   mailer: PriceChangeNoticeMailer;
   /**
-   * Optional base URL used to construct the subscription management link
-   * embedded in the price-change notice. Webhook handlers already accept
-   * a `webAppUrl` argument per method — surfacing it on config here is
-   * cleaner for the hourly price-moves step, which has no request. When
-   * absent, the template falls back to a relative `/account/subscriptions`
-   * path so the email still renders; operator review can fix the absolute
-   * URL without needing to re-send.
-   */
-  webAppUrl?: string;
-  /**
    * DB-configurable fee resolver (Codex-m644n). Required (Codex-2hxff.55,
    * docs/payments/architecture.md rule A4): there is no constant fallback.
    *
@@ -1122,7 +1114,6 @@ export class SubscriptionService extends BaseService {
   private readonly waitUntil: WaitUntilFn | undefined;
   private readonly mailer: PriceChangeNoticeMailer;
   private readonly payoutMailer: PayoutReleasedMailer;
-  private readonly webAppUrl: string | undefined;
   private readonly feeConfig: FeeResolver;
   private readonly checkoutReservations: CheckoutReservations;
 
@@ -1133,7 +1124,6 @@ export class SubscriptionService extends BaseService {
     this.waitUntil = config.waitUntil;
     this.mailer = config.mailer;
     this.payoutMailer = config.payoutMailer;
-    this.webAppUrl = config.webAppUrl;
     this.feeConfig = config.feeConfig;
     this.checkoutReservations = new CheckoutReservations(
       this.db,
@@ -2333,11 +2323,9 @@ export class SubscriptionService extends BaseService {
    * (Codex-257ia, Layer D).
    *
    * @param stripeSubscription The Stripe subscription object
-   * @param webAppUrl The web app base URL for email links (optional)
    */
   async handleSubscriptionCreated(
-    stripeSubscription: Stripe.Subscription,
-    webAppUrl?: string
+    stripeSubscription: Stripe.Subscription
   ): Promise<WebhookHandlerResult | undefined> {
     const stripeSubId = stripeSubscription.id;
     const metadata = stripeSubscription.metadata ?? {};
@@ -2380,10 +2368,10 @@ export class SubscriptionService extends BaseService {
 
     const email = await this.buildSubscriptionCreatedEmail(
       userId,
+      orgId,
       tierId,
       stripeSubscription,
-      amountCents,
-      webAppUrl
+      amountCents
     );
 
     // Orchestrator hook: bump per-user library + per-org subscription
@@ -2393,16 +2381,21 @@ export class SubscriptionService extends BaseService {
     return { userId, orgId, email: email ?? undefined };
   }
 
+  /** Where the emails about a membership lead: in its own space. */
+  private linksOf(organizationId: string): Promise<SpaceLinks> {
+    return spaceLinks(this.db, this.environment, organizationId);
+  }
+
   /**
    * Build the subscription-created email payload.
    * Looks up tier name and user email from DB.
    */
   private async buildSubscriptionCreatedEmail(
     userId: string,
+    orgId: string,
     tierId: string,
     stripeSubscription: Stripe.Subscription,
-    amountCents: number,
-    webAppUrl?: string
+    amountCents: number
   ): Promise<WebhookEmailPayload | null> {
     // Look up user email
     const [user] = await this.db
@@ -2441,7 +2434,7 @@ export class SubscriptionService extends BaseService {
               stripeSubscription.billing_cycle_anchor * 1000
             ).toLocaleDateString('en-GB')
           : 'See account page',
-        manageUrl: `${webAppUrl || ''}/account/subscriptions`,
+        manageUrl: (await this.linksOf(orgId)).manage,
       },
     };
   }
@@ -2454,11 +2447,9 @@ export class SubscriptionService extends BaseService {
    * - email payload for the subscription-renewed notification (only for renewal invoices)
    *
    * @param stripeInvoice The Stripe invoice object
-   * @param webAppUrl The web app base URL for email links (optional)
    */
   async handleInvoicePaymentSucceeded(
-    stripeInvoice: Stripe.Invoice,
-    webAppUrl?: string
+    stripeInvoice: Stripe.Invoice
   ): Promise<WebhookHandlerResult | undefined> {
     // Stripe v19+: subscription ID is in parent.subscription_details
     const subDetails = stripeInvoice.parent?.subscription_details;
@@ -2549,6 +2540,9 @@ export class SubscriptionService extends BaseService {
       await this.alertUnreturnedCredit(sub, stripeInvoice, 'duplicate');
       return sourceTransaction ? {} : undefined;
     }
+
+    // For the receipt. Before any money moves: nothing may fail after it.
+    const { manage } = await this.linksOf(sub.organizationId);
 
     // Fetch the Stripe subscription for period dates (v19+: on items)
     const stripeSub = await this.stripe.subscriptions.retrieve(stripeSubId);
@@ -2651,7 +2645,7 @@ export class SubscriptionService extends BaseService {
     if (!sourceTransaction) {
       return ended
         ? {}
-        : this.renewalResult(sub, stripeInvoice, subItem, webAppUrl);
+        : this.renewalResult(sub, stripeInvoice, subItem, manage);
     }
     if (
       (ended || !isLiveStatus(status)) &&
@@ -2699,7 +2693,7 @@ export class SubscriptionService extends BaseService {
     // No renewal email and no access cleared for an ended subscription.
     if (ended) return finish({});
 
-    return finish(this.renewalResult(sub, stripeInvoice, subItem, webAppUrl));
+    return finish(this.renewalResult(sub, stripeInvoice, subItem, manage));
   }
 
   /**
@@ -2711,7 +2705,7 @@ export class SubscriptionService extends BaseService {
     sub: Subscription,
     stripeInvoice: Stripe.Invoice,
     subItem: Stripe.SubscriptionItem | undefined,
-    webAppUrl?: string
+    manageUrl: string
   ): WebhookHandlerResult {
     let email: WebhookEmailPayload | undefined;
     if (
@@ -2739,7 +2733,7 @@ export class SubscriptionService extends BaseService {
           priceFormatted: `£${((stripeInvoice.total ?? stripeInvoice.amount_paid ?? 0) / 100).toFixed(2)}`,
           billingDate: new Date().toLocaleDateString('en-GB'),
           nextBillingDate,
-          manageUrl: `${webAppUrl || ''}/account/subscriptions`,
+          manageUrl,
         },
       };
     }
@@ -2764,11 +2758,9 @@ export class SubscriptionService extends BaseService {
    * notification.
    *
    * @param stripeInvoice The Stripe invoice object
-   * @param webAppUrl The web app base URL for email links (optional)
    */
   async handleInvoicePaymentFailed(
-    stripeInvoice: Stripe.Invoice,
-    webAppUrl?: string
+    stripeInvoice: Stripe.Invoice
   ): Promise<WebhookHandlerResult | undefined> {
     // Stripe v19+: subscription ID is in parent.subscription_details
     const subDetails = stripeInvoice.parent?.subscription_details;
@@ -2845,6 +2837,12 @@ export class SubscriptionService extends BaseService {
           stripeSubscriptionId: stripeSubId,
         }
       );
+    } else if (!orgId) {
+      // Not one of ours, or not recorded: there is no card to change anywhere.
+      this.obs.info(
+        'Payment failed on a subscription not recorded: no payment-failed email',
+        { invoiceId: stripeInvoice.id, stripeSubscriptionId: stripeSubId }
+      );
     } else if (stripeInvoice.customer_email) {
       email = {
         to: stripeInvoice.customer_email,
@@ -2856,7 +2854,7 @@ export class SubscriptionService extends BaseService {
           planName: stripeInvoice.lines.data[0]?.description || 'Subscription',
           priceFormatted: `£${((stripeInvoice.amount_due ?? 0) / 100).toFixed(2)}`,
           retryDate: new Date(nextAttempt * 1000).toLocaleDateString('en-GB'),
-          updatePaymentUrl: `${webAppUrl || ''}/account/subscriptions`,
+          updatePaymentUrl: (await this.linksOf(orgId)).manage,
         },
       };
     }
@@ -2894,8 +2892,7 @@ export class SubscriptionService extends BaseService {
    * a no-op and still returns 200 to Stripe.
    */
   async handleTrialWillEnd(
-    stripeSubscription: Stripe.Subscription,
-    webAppUrl?: string
+    stripeSubscription: Stripe.Subscription
   ): Promise<(WebhookHandlerResult & { trialEndAt: Date }) | undefined> {
     const stripeSubId = stripeSubscription.id;
     const metadata = stripeSubscription.metadata ?? {};
@@ -2937,9 +2934,9 @@ export class SubscriptionService extends BaseService {
     // this handler still returns successfully.
     const email = await this.buildTrialEndingSoonEmail(
       userId,
+      orgId,
       stripeSubscription,
-      trialEndAt,
-      webAppUrl
+      trialEndAt
     );
 
     // NO cache invalidation — access is unchanged. This is a deliberate
@@ -2955,9 +2952,9 @@ export class SubscriptionService extends BaseService {
    */
   private async buildTrialEndingSoonEmail(
     userId: string,
+    orgId: string,
     stripeSubscription: Stripe.Subscription,
-    trialEndAt: Date,
-    webAppUrl?: string
+    trialEndAt: Date
   ): Promise<WebhookEmailPayload | null> {
     const [user] = await this.db
       .select({ email: users.email, name: users.name })
@@ -2988,7 +2985,7 @@ export class SubscriptionService extends BaseService {
         userName: user.name || 'there',
         planName,
         trialEndDate: trialEndAt.toLocaleDateString('en-GB'),
-        manageUrl: `${webAppUrl || ''}/account/subscriptions`,
+        manageUrl: (await this.linksOf(orgId)).manage,
       },
     };
   }
@@ -3244,11 +3241,9 @@ export class SubscriptionService extends BaseService {
    * redelivery returns an inert `{}`.
    *
    * @param stripeSubscription The Stripe subscription object
-   * @param webAppUrl The web app base URL for email links (optional)
    */
   async handleSubscriptionDeleted(
-    stripeSubscription: Stripe.Subscription,
-    webAppUrl?: string
+    stripeSubscription: Stripe.Subscription
   ): Promise<WebhookHandlerResult> {
     const row =
       (await this.findByStripeId(stripeSubscription.id)) ??
@@ -3268,7 +3263,7 @@ export class SubscriptionService extends BaseService {
       return {};
     }
 
-    return this.endSubscription(row, stripeSubscription, webAppUrl);
+    return this.endSubscription(row, stripeSubscription);
   }
 
   /**
@@ -3281,10 +3276,12 @@ export class SubscriptionService extends BaseService {
    */
   private async endSubscription(
     row: Subscription,
-    stripeSubscription: Stripe.Subscription,
-    webAppUrl?: string
+    stripeSubscription: Stripe.Subscription
   ): Promise<WebhookHandlerResult> {
     const { userId, organizationId: orgId } = row;
+    // For the email. Before the end is written: a redelivery finds it ended
+    // and does nothing, so what fails after it is never tried again.
+    const { plans } = await this.linksOf(orgId);
 
     // Atomic: subscription end + membership demotion commit together.
     // A DB hiccup between these two writes previously left the
@@ -3341,7 +3338,7 @@ export class SubscriptionService extends BaseService {
     const email = await this.buildSubscriptionCancelledEmail(
       userId,
       stripeSubscription,
-      webAppUrl
+      plans
     );
 
     // Orchestrator hook: deletion is access-reducing — bump both caches
@@ -3640,7 +3637,7 @@ export class SubscriptionService extends BaseService {
   private async buildSubscriptionCancelledEmail(
     userId: string,
     stripeSubscription: Stripe.Subscription,
-    webAppUrl?: string
+    plansUrl: string
   ): Promise<WebhookEmailPayload | null> {
     const [user] = await this.db
       .select({ email: users.email, name: users.name })
@@ -3675,7 +3672,8 @@ export class SubscriptionService extends BaseService {
               'en-GB'
             )
           : 'Immediately',
-        resubscribeUrl: `${webAppUrl || ''}/account/subscriptions`,
+        // Nothing is left to look after: the plans, which ask for no sign-in.
+        resubscribeUrl: plansUrl,
       },
     };
   }
@@ -6133,7 +6131,7 @@ export class SubscriptionService extends BaseService {
         stripe: this.stripe,
         mailer: this.mailer,
         obs: this.obs,
-        webAppUrl: this.webAppUrl,
+        environment: this.environment,
         onMoverScheduled: ({ userId, organizationId }) =>
           this.invalidateIfConfigured(
             userId,
@@ -8367,17 +8365,16 @@ export class SubscriptionService extends BaseService {
 
   // ── Refunds (Codex-2hxff.10; docs/payments/subscriptions.md#refunds) ──
 
-  /**
-   * A full refund of the latest payment: the subscription cancelled at Stripe
-   * (owner decision P-4). The caller then applies the cancellation as for
-   * `customer.subscription.deleted`, so access ends now rather than when that
-   * event lands. Undefined for a partial refund, a purchase, or an earlier
-   * payment. Tier and course subscriptions alike.
-   */
-  async cancelForFullRefund(
+  /** The latest payment refunded in full: cancelled at Stripe (P-4). The caller ends access. */
+  cancelForFullRefund(
     charge: RefundedCharge
   ): Promise<RefundCancellation | undefined> {
     return cancelForFullRefund(this.disputeDeps(), charge);
+  }
+
+  /** The space a subscription's payment was to, for its refund's email. */
+  spaceOfPayment(chargeId: string, paymentIntentId: string | null) {
+    return spaceOfPayment(this.disputeDeps(), chargeId, paymentIntentId);
   }
 
   private disputeDeps() {

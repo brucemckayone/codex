@@ -58,7 +58,7 @@ Logo R2 key: `logos/{orgId}/logo.{ext}` — ONE object per org, and `cacheContro
    --brand-primary-color: #hex;
    --brand-density-scale: 1.0;
    ```
-4. **Notifications** injects `logoUrl` and `primaryColor` into email templates via `brandTokenResolver` in the service registry
+4. **Notifications** reads name, colours, logo and contact address itself (`Letterheads`)
 
 ## Strict Rules
 

@@ -35,7 +35,6 @@ import { ServiceError } from '@codex/service-errors';
 import type {
   CourseSubscriptionWebhookResult,
   SubscriptionService,
-  WebhookEmailPayload,
   WebhookHandlerResult,
 } from '@codex/subscription';
 import {
@@ -55,6 +54,7 @@ import {
   rethrowIfTransient,
   settleAfterCommit,
 } from '../utils/error-classification';
+import { mailOf } from '../utils/space-mail';
 
 /**
  * Swap a due pending price in (Codex-2hxff.3) without letting a permanent
@@ -257,11 +257,10 @@ function clearAccess(
  */
 function dispatchEmail(
   c: Context<StripeWebhookEnv>,
-  result: { email?: WebhookEmailPayload } | undefined
+  result: Parameters<typeof mailOf>[0]
 ): void {
-  if (result?.email) {
-    sendEmailToWorker(c.env, c.executionCtx, result.email);
-  }
+  const mail = mailOf(result);
+  if (mail) sendEmailToWorker(c.env, c.executionCtx, mail);
 }
 
 export async function handleSubscriptionWebhook(
@@ -270,7 +269,6 @@ export async function handleSubscriptionWebhook(
   c: Context<StripeWebhookEnv>
 ) {
   const obs = c.get('obs');
-  const webAppUrl = c.env.WEB_APP_URL || '';
 
   // The registry's services, as routes get them (Codex-2hxff.54):
   // SubscriptionService with fee config, its mailers and its cache hooks, so
@@ -408,10 +406,7 @@ export async function handleSubscriptionWebhook(
 
         // `handleSubscriptionCreated` owns its own cache invalidation via
         // the orchestrator hook inside SubscriptionService.
-        const result = await service.handleSubscriptionCreated(
-          subscription,
-          webAppUrl
-        );
+        const result = await service.handleSubscriptionCreated(subscription);
 
         dispatchEmail(c, result);
         // The buyer's open checkout for the org is paid, so a new one is
@@ -537,10 +532,7 @@ export async function handleSubscriptionWebhook(
 
         // `handleSubscriptionDeleted` owns its own cache invalidation via
         // the orchestrator hook inside SubscriptionService.
-        const result = await service.handleSubscriptionDeleted(
-          subscription,
-          webAppUrl
-        );
+        const result = await service.handleSubscriptionDeleted(subscription);
 
         // Revocation list write: no new stream link from now on. A link
         // already issued plays to its expiry (DEFAULT_STREAMING_URL_TTL_SECONDS
@@ -645,7 +637,7 @@ export async function handleSubscriptionWebhook(
         // transient one is rethrown before the renewal email, which the
         // redelivery sends once, any other after it: see settleAfterCommit.
         const { value: result, failure } = await settleAfterCommit(() =>
-          service.handleInvoicePaymentSucceeded(invoice, webAppUrl)
+          service.handleInvoicePaymentSucceeded(invoice)
         );
 
         // Access-RESTORING: a successful payment confirms the invoice is
@@ -675,10 +667,7 @@ export async function handleSubscriptionWebhook(
         //     are unchanged, so other devices have nothing to re-fetch)
         //   - ONLY dispatches a `trial-ending-soon` email
         // See `SubscriptionService.handleTrialWillEnd` for the rationale.
-        const result = await service.handleTrialWillEnd(
-          subscription,
-          webAppUrl
-        );
+        const result = await service.handleTrialWillEnd(subscription);
 
         dispatchEmail(c, result);
 
@@ -771,10 +760,7 @@ export async function handleSubscriptionWebhook(
         // via the orchestrator hook inside SubscriptionService. The
         // PAST_DUE flip bumps both per-user version keys from inside
         // the service.
-        const result = await service.handleInvoicePaymentFailed(
-          invoice,
-          webAppUrl
-        );
+        const result = await service.handleInvoicePaymentFailed(invoice);
 
         // No streaming block: a failed renewal KEEPS access while Stripe
         // retries the card (owner decision P-3). Access ends when Stripe

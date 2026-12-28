@@ -20,7 +20,7 @@ import {
   takeFirst,
   teardownTestDatabase,
 } from '@codex/test-utils';
-import { DEFAULT_BRANDING } from '@codex/validation';
+import { DEFAULT_BRANDING, emailLogoKey } from '@codex/validation';
 import { eq, sql } from 'drizzle-orm';
 import {
   afterAll,
@@ -605,7 +605,8 @@ describe('BrandingSettingsService', () => {
     // ── Upload/delete round-trip (Codex-z520h) ──────────────────────────────
     //
     // THE INVARIANT: `deleteLogo()` removes EXACTLY the set of R2 objects
-    // `uploadLogo()` wrote, for every MIME branch. It holds today only because
+    // `uploadLogo()` wrote, for every MIME branch, and the one small copy that
+    // `ImageProcessingService.emailLogo` makes of a logo. It holds today only because
     // `uploadLogo` writes ONE object per org and stores that whole key in
     // `logoR2Path`, so `r2.delete(logoR2Path)` is complete — and nothing said
     // so. `r2.delete` is a SINGLE-object delete with no prefix form, so the day
@@ -634,7 +635,30 @@ describe('BrandingSettingsService', () => {
       await service.deleteLogo();
 
       const removed = mockR2.delete.mock.calls.map((call) => call[0] as string);
-      expect([...removed].sort()).toEqual([...written].sort());
+      expect([...removed].sort()).toEqual(
+        [...written, emailLogoKey(organizationId)].sort()
+      );
+    });
+
+    it('a new logo takes the small copy of the last one with it, and a first has none', async () => {
+      const mockR2 = createMockR2();
+      const service = createService(mockR2);
+      const upload = () =>
+        service.uploadLogo({
+          buffer: createValidImageBuffer(MIME_TYPES.IMAGE.PNG, 256),
+          mimeType: MIME_TYPES.IMAGE.PNG,
+          size: 256,
+        });
+      await upload();
+      expect(mockR2.delete).not.toHaveBeenCalled();
+      await upload();
+      expect(mockR2.delete.mock.calls).toEqual([
+        [emailLogoKey(organizationId)],
+      ]);
+
+      // It is never served once the logo has changed, so it stops nothing.
+      mockR2.delete.mockRejectedValue(new Error('R2 error'));
+      expect((await upload()).logoUrl).toContain('/logo.png');
     });
 
     it('should continue if R2 delete fails', async () => {

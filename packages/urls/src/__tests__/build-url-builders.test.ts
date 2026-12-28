@@ -21,6 +21,7 @@ import {
   buildCreatorContentUrl,
   buildCreatorsUrl,
   buildJourneyUrl,
+  buildOrgManageUrl,
   buildOrgUrl,
   buildOrgUrlFromEnv,
   buildPlatformUrl,
@@ -84,6 +85,26 @@ describe('buildOrgUrl (URL-based)', () => {
         '/studio'
       )
     ).toBe('http://other-org.localhost:3000/studio');
+  });
+});
+
+describe('buildOrgManageUrl (an email about something of a space)', () => {
+  it.each([
+    ['production', 'https://yoga.revelations.studio/account/subscriptions'],
+    [
+      'staging',
+      'https://yoga-staging.revelations.studio/account/subscriptions',
+    ],
+    ['dev', 'https://yoga.dev.revelations.studio/account/subscriptions'],
+    ['development', 'http://yoga.lvh.me:3000/account/subscriptions'],
+  ])("%s: the space's own address", (env, url) => {
+    expect(buildOrgManageUrl(env, 'yoga')).toBe(url);
+  });
+
+  it('is a whole address where the environment is not one we know', () => {
+    expect(buildOrgManageUrl('', 'yoga')).toBe(
+      'https://yoga.revelations.studio/account/subscriptions'
+    );
   });
 });
 
