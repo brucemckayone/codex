@@ -1509,7 +1509,7 @@ describe('the piece look (Codex-4mxee.9.2; prototype H, kit/piece.js)', () => {
       'Morning Somatic Flow'
     );
     expect(document.querySelector('.pc-meta')?.textContent).toContain(
-      'Video, 12 min'
+      'Video, 13 min'
     );
     // No Saved (signed out) and nothing to play yet: Share alone.
     expect(actionNames()).toEqual(['Share']);
@@ -1613,7 +1613,7 @@ describe('the piece look (Codex-4mxee.9.2; prototype H, kit/piece.js)', () => {
       journeyLink: { title: 'Bone Deep', salesHref: '/journeys/bone-deep' },
     });
     expect(words('.pc-crumb')).toBe('Bone Deep › Video');
-    expect(words('.pc-meta')).toContain('Video, 12 min, in Ritual');
+    expect(words('.pc-meta')).toContain('Video, 13 min, in Ritual');
     expect(
       document
         .querySelector('.pc-meta a[data-pc="topic"]')
