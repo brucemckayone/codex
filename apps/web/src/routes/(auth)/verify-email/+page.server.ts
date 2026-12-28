@@ -9,7 +9,12 @@ import {
   extractSessionToken,
   extractSessionTokenFromBody,
 } from '$lib/server/auth-utils';
-import { followThisSpace, homeOf, withReturn } from '$lib/server/joining';
+import {
+  confirmedAt,
+  followThisSpace,
+  homeOf,
+  withReturn,
+} from '$lib/server/joining';
 import type { PageServerLoad } from './$types';
 
 /**
@@ -45,7 +50,7 @@ export const load: PageServerLoad = async ({
     return { status: 'pending' as const, email, redirect: back };
   }
 
-  const answer = await confirm(token, platform);
+  const answer = await confirm(token, url, platform);
   if (typeof answer === 'string') {
     return { status: 'error' as const, why: answer, email, redirect: back };
   }
@@ -80,6 +85,7 @@ export const load: PageServerLoad = async ({
 /** Ask the auth worker. A session comes only with the first confirmation. */
 async function confirm(
   token: string,
+  url: URL,
   platform: App.Platform | undefined
 ): Promise<{ sessionToken: string | null } | 'expired' | 'failed'> {
   try {
@@ -90,7 +96,10 @@ async function confirm(
       `${getServiceUrl('auth', platform?.env)}/api/auth/verify-email`
     );
     verifyUrl.searchParams.set('token', token);
-    const res = await fetch(verifyUrl.toString(), { redirect: 'manual' });
+    const res = await fetch(verifyUrl.toString(), {
+      redirect: 'manual',
+      headers: confirmedAt(url),
+    });
 
     // It refuses a link with a 401 or a 400. Anything else that is not a yes
     // (too many requests, a worker that is down) says nothing about the link.

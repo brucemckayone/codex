@@ -3,8 +3,9 @@ import { parseHost, safeReturnPath } from '@codex/urls';
 
 /**
  * The links in our emails that ask for something: confirm your email, choose a
- * new password. Each opens a page of the web app, on the space the person
- * asked from, so that it works on another phone, where a cookie would not.
+ * new password; and the welcome's. Each opens a page of the web app, on the
+ * space the person asked from, so that it works on another phone, where a
+ * cookie would not.
  *
  * The web app says where that is in a header (`HEADERS.JOINED_FROM`), beside
  * the request that sends the email. Anybody can send that, so nothing in it is
@@ -39,6 +40,22 @@ export function newPasswordLink(
   request: Request | undefined
 ): string {
   return linkTo('/reset-password', webAppUrl, token, request).link.href;
+}
+
+/**
+ * The welcome's two links, for somebody whose email is now confirmed: the
+ * space they confirmed it on, where they joined, or the platform.
+ */
+export function welcomeLinks(
+  webAppUrl: string,
+  request: Request | undefined
+): { loginUrl: string; exploreUrl: string } {
+  // No address of ours to go by, as in a worker that was never given one.
+  if (!webAppUrl) return { loginUrl: '/login', exploreUrl: '' };
+  const platform = new URL(webAppUrl);
+  const { origin } =
+    askedFrom(request?.headers.get(HEADERS.JOINED_FROM), platform) ?? platform;
+  return { loginUrl: `${origin}/login`, exploreUrl: origin };
 }
 
 /** `path` with the token, where it was asked for, or on the platform. */

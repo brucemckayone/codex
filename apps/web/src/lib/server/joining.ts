@@ -39,6 +39,10 @@ export function joinedFrom(
   return opensHere(url, withReturn('/verify-email', page));
 }
 
+/** For the request that confirms an email: the welcome it sends leads here. */
+export const confirmedAt = (url: URL): Record<string, string> =>
+  opensHere(url, '/');
+
 /** For the request that sends the link for a new password. */
 export const forgottenFrom = (url: URL): Record<string, string> =>
   opensHere(url, '/reset-password');

@@ -193,13 +193,15 @@ export function createAuthInstance(options: AuthConfigOptions) {
       // The send itself is fire-and-forget via waitUntil and never blocks.
       // ALL errors are caught — a thrown error here would propagate out of BetterAuth's
       // handler and turn a successful verification into a 500.
-      afterEmailVerification: async (user) => {
+      afterEmailVerification: async (user, request?: Request) => {
         try {
           if (await wasWelcomeEmailSent(db, user.email)) return;
-          sendWelcomeEmail(env, executionCtx, {
-            name: user.name,
-            email: user.email,
-          });
+          sendWelcomeEmail(
+            env,
+            executionCtx,
+            { name: user.name, email: user.email },
+            request
+          );
         } catch {
           // Never let welcome-email plumbing fail a successful verification.
         }

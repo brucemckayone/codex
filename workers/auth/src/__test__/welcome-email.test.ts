@@ -54,6 +54,24 @@ describe('sendWelcomeEmail', () => {
     });
   });
 
+  it('leads to the space the address was confirmed on', () => {
+    const space = 'https://yoga-studio.revelations.studio';
+    sendWelcomeEmail(
+      { ...mockEnv, WEB_APP_URL: 'https://revelations.studio' },
+      mockExecutionCtx,
+      { name: 'Alice', email: 'alice@example.com' },
+      new Request('https://auth.revelations.studio/api/auth/verify-email', {
+        headers: { 'X-Joined-From': `${space}/` },
+      })
+    );
+
+    expect(vi.mocked(sendEmailToWorker).mock.calls[0]?.[2]?.data).toEqual({
+      userName: 'Alice',
+      loginUrl: `${space}/login`,
+      exploreUrl: space,
+    });
+  });
+
   it("falls back to userName='there' when name is null", () => {
     sendWelcomeEmail(mockEnv, mockExecutionCtx, {
       name: null,

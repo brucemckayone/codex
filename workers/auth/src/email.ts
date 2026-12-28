@@ -13,7 +13,11 @@ import { and, type Database, eq, notATestSend, schema } from '@codex/database';
 import { workerFetch } from '@codex/security';
 import { buildServiceUrl as getServiceUrl } from '@codex/urls';
 import { sendEmailToWorker } from '@codex/worker-utils';
-import { confirmationLink, newPasswordLink } from './emailed-links';
+import {
+  confirmationLink,
+  newPasswordLink,
+  welcomeLinks,
+} from './emailed-links';
 import { LINK_HOURS } from './link-hours';
 import type { AuthBindings } from './types';
 
@@ -118,7 +122,8 @@ export async function sendPasswordChangedEmail(
 }
 
 /**
- * Send a welcome email after first-time email verification.
+ * Send a welcome email after first-time email verification. `request` is the
+ * one that confirmed the address: it says which space they did it on.
  *
  * Fires-and-forgets via executionCtx.waitUntil so the verification response
  * is not delayed by the email send. Caller is responsible for the
@@ -127,10 +132,9 @@ export async function sendPasswordChangedEmail(
 export function sendWelcomeEmail(
   env: AuthBindings,
   executionCtx: ExecutionContext,
-  user: { name?: string | null; email: string }
+  user: { name?: string | null; email: string },
+  request?: Request
 ): void {
-  const webAppUrl = env.WEB_APP_URL || '';
-
   sendEmailToWorker(env, executionCtx, {
     to: user.email,
     toName: user.name ?? undefined,
@@ -138,8 +142,7 @@ export function sendWelcomeEmail(
     category: 'transactional',
     data: {
       userName: user.name || 'there',
-      loginUrl: `${webAppUrl}/login`,
-      exploreUrl: webAppUrl,
+      ...welcomeLinks(env.WEB_APP_URL ?? '', request),
     },
   });
 }
