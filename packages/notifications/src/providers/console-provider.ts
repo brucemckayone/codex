@@ -1,3 +1,4 @@
+import { mailbox } from './mailbox';
 import type {
   EmailFrom,
   EmailMessage,
@@ -19,12 +20,8 @@ export class ConsoleProvider implements EmailProvider {
     console.log('📧 EMAIL (Console Provider - Not Sent)');
     console.log('═'.repeat(60));
     console.log(`Message ID: ${messageId}`);
-    console.log(
-      `From:       ${from.name ? `${from.name} <${from.email}>` : from.email}`
-    );
-    console.log(
-      `To:         ${message.toName ? `${message.toName} <${message.to}>` : message.to}`
-    );
+    console.log(`From:       ${mailbox(from.email, from.name)}`);
+    console.log(`To:         ${mailbox(message.to, message.toName)}`);
     console.log(`Subject:    ${message.subject}`);
     console.log('─'.repeat(60));
     console.log('HTML Body:');
