@@ -590,22 +590,41 @@ describe('emails about something of a space', () => {
     const sources = readdirSync(dir)
       .filter((file) => file.endsWith('.ts'))
       .map((file) => ({ file, text: readFileSync(join(dir, file), 'utf8') }));
-    const templatesIn = (name: string) =>
-      new Set(
-        [
-          ...(sources
-            .find(({ file }) => file === name)
-            ?.text.matchAll(/^ {6,}templateName: '([a-z-]+)',$/gm) ?? []),
-        ].map(([, template]) => template)
-      );
+    const templatesIn = (isRead: (file: string) => boolean) => {
+      const built = sources
+        .filter(({ file }) => isRead(file))
+        .flatMap(({ text }) => [
+          ...text.matchAll(/^\s+templateName: '([a-z-]+)',$/gm),
+        ]);
+      return [...new Set(built.map(([, template]) => template))].sort();
+    };
     const listed = (of: 'space' | 'portal') =>
       EMAILS.filter((email) => email.of === of).map(({ template }) => template);
-    // `payout-released` goes to a creator, and leads to their studio.
-    expect([...templatesIn('subscription-service.ts')].sort()).toEqual(
-      [...listed('space'), 'payout-released'].sort()
+    // Not above, and why.
+    const toACreator = 'payout-released'; // leads to their studio
+    const toTheSpace = 'course-subscription-ended'; // course-subscription-account.integration.test.ts has its address
+    const toNowhere = 'space-closing'; // the space is gone
+    expect(templatesIn((file) => file === 'subscription-service.ts')).toEqual(
+      [...listed('space'), toACreator].sort()
     );
-    expect([...templatesIn('course-subscription-service.ts')].sort()).toEqual(
-      listed('portal').sort()
+    expect(
+      templatesIn((file) =>
+        ['course-subscription-service.ts', 'course-plan-emails.ts'].includes(
+          file
+        )
+      )
+    ).toEqual([...listed('portal'), toTheSpace].sort());
+    // Whatever file builds it: one that moves can't drop out of this unseen.
+    expect(templatesIn(() => true)).toEqual(
+      [
+        ...new Set([
+          ...listed('space'),
+          ...listed('portal'),
+          toACreator,
+          toTheSpace,
+          toNowhere,
+        ]),
+      ].sort()
     );
     // One place knows the platform's page: for a course that is of no space.
     const code = (text: string) =>

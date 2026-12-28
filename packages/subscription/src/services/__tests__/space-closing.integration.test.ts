@@ -10,11 +10,13 @@ import { randomUUID } from 'node:crypto';
 import { AgreementService } from '@codex/agreements';
 import {
   agreementProposals,
+  checkoutSessions,
   courseSubscriptionPlans,
   courseSubscriptions,
   courses,
   creatorOrganizationAgreements,
   organizationMemberships,
+  organizationOwnershipOffers,
   organizations,
   spaceClosingPlans,
   stripeConnectAccounts,
@@ -274,7 +276,11 @@ describe('Closing a space', () => {
           createTestSubscriptionInput(userId, org.id, tier.id, {
             stripeSubscriptionId,
             status: 'active',
+            // The three shares add up to it: the table insists.
             amountCents: 1000,
+            platformFeeCents: 100,
+            organizationFeeCents: 90,
+            creatorPayoutCents: 810,
             currentPeriodStart: MONTH.start,
             currentPeriodEnd: MONTH.end,
             ...over,
@@ -521,8 +527,92 @@ describe('Closing a space', () => {
         })
         .returning()
     );
+    const proposal = takeFirst(
+      await db
+        .insert(agreementProposals)
+        .values({
+          organizationId: here.org.id,
+          creatorId: members[6] ?? '',
+          revenueType: 'content_purchase',
+          roundNumber: 1,
+          proposedByUserId: ownerId,
+          proposedByRole: 'owner',
+          proposedCreatorSharePercent: 7000,
+          proposedEffectiveFrom: inDays(1),
+          status: 'open',
+        })
+        .returning()
+    );
+    const offer = takeFirst(
+      await db
+        .insert(organizationOwnershipOffers)
+        .values({
+          organizationId: here.org.id,
+          offeredByUserId: ownerId,
+          recipientUserId: creatorId,
+          status: 'open',
+          expiresAt: inDays(7),
+        })
+        .returning()
+    );
+    const portal = takeFirst(
+      await db
+        .insert(courses)
+        .values({
+          organizationId: here.org.id,
+          creatorId,
+          slug: createUniqueSlug('close-open-page'),
+          title: 'Bone Deep',
+          status: 'published',
+        })
+        .returning()
+    );
+    const page = {
+      customerId: members[0] ?? '',
+      amountCents: 1000,
+      expiresAt: inDays(1),
+      url: 'https://checkout.test/pay',
+    };
+    const pages = await db
+      .insert(checkoutSessions)
+      .values([
+        {
+          ...page,
+          kind: 'subscription',
+          organizationId: here.org.id,
+          stripePriceId: 'price_close',
+          stripeSessionId: `cs_close_${randomUUID().slice(0, 12)}`,
+        },
+        {
+          ...page,
+          kind: 'purchase',
+          courseId: portal.id,
+          stripeSessionId: `cs_close_${randomUUID().slice(0, 12)}`,
+        },
+      ])
+      .returning();
     await start(here.org);
     expect(await carryOn(here.org)).toEqual({ done: 0, failed: 0, closed: 1 });
+
+    // Nobody can pay on a page that was still open: here, and at Stripe.
+    expect(
+      (
+        await db
+          .select()
+          .from(checkoutSessions)
+          .where(
+            inArray(
+              checkoutSessions.id,
+              pages.map(({ id }) => id)
+            )
+          )
+      ).map(({ status }) => status)
+    ).toEqual(['expired', 'expired']);
+    expect(
+      asMock(stripe.checkout.sessions.expire)
+        .mock.calls.map(([id]) => id)
+        .sort()
+    ).toEqual(pages.map(({ stripeSessionId }) => stripeSessionId).sort());
 
     const [ended] = await db
       .select()
@@ -540,17 +630,19 @@ describe('Closing a space', () => {
     const statusOf = (id?: string) => places.find((p) => p.id === id)?.status;
     expect(statusOf(invited?.id)).toBe('inactive');
     expect(statusOf(creatorPlace?.id)).toBe('active');
-    expect(
-      await db
-        .select()
-        .from(agreementProposals)
-        .where(
-          and(
-            eq(agreementProposals.organizationId, here.org.id),
-            eq(agreementProposals.status, 'open')
-          )
-        )
-    ).toHaveLength(0);
+    const [answered] = await db
+      .select()
+      .from(agreementProposals)
+      .where(eq(agreementProposals.id, proposal.id));
+    expect(answered?.status).toBe('withdrawn');
+    const [withdrawn] = await db
+      .select()
+      .from(organizationOwnershipOffers)
+      .where(eq(organizationOwnershipOffers.id, offer.id));
+    expect(withdrawn).toMatchObject({
+      status: 'withdrawn',
+      withdrawnReason: 'owner_cancelled',
+    });
   });
 
   describe('meanwhile', () => {

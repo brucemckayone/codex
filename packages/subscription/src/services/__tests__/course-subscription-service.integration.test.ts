@@ -44,6 +44,7 @@ import {
   ConnectAccountNotReadyError,
   SubscriptionCheckoutError,
 } from '../../errors';
+import { OFF_SALE_COMMENT } from '../course-billing-wait';
 import {
   COURSE_SUBSCRIPTION_METADATA_TYPE,
   CourseSubscriptionService,
@@ -796,7 +797,11 @@ describe('CourseSubscriptionService lifecycle (WP-6)', () => {
       expect(stripe.subscriptions.update).toHaveBeenCalledTimes(1);
       expect(stripe.subscriptions.update).toHaveBeenCalledWith(
         offSale.sub.stripeSubscriptionId,
-        { cancel_at_period_end: true },
+        {
+          cancel_at_period_end: true,
+          // What tells a closing space that it was the space's doing.
+          cancellation_details: { comment: OFF_SALE_COMMENT },
+        },
         { idempotencyKey: `course_off_sale_cancel_${offSale.sub.id}` }
       );
       const [after] = await db
