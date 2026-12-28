@@ -23,11 +23,34 @@ vi.mock('$app/environment', () => ({ browser: true, dev: true }));
 vi.mock('$app/state', () => ({
   page: { url: new URL('http://of-blood-and-bones.lvh.me:3000/'), state: {} },
 }));
+const held = vi.hoisted(() => ({
+  library: [] as unknown[],
+  never: vi.fn(() => false),
+  read: vi.fn(async () => true),
+}));
 vi.mock('$lib/collections', () => ({
-  progressCollection: {},
-  useLiveQuery: () => ({ data: [] }),
+  progressCollection: { is: 'progress' },
+  libraryCollection: { is: 'library' },
+  loadLibraryFromServer: held.read,
+  useLiveQuery: (
+    query: (q: { from: (s: { item?: { is?: string } }) => unknown }) => unknown
+  ) => {
+    let of: string | undefined;
+    query({
+      from: (source) => {
+        of = source.item?.is;
+        return {};
+      },
+    });
+    return { data: of === 'library' ? held.library : [] };
+  },
   removeFromContinue: vi.fn(),
   markFinished: vi.fn(),
+}));
+vi.mock('$lib/collections/library', () => ({
+  libraryNeverRead: held.never,
+  libraryCollection: { state: new Map() },
+  onLibraryRead: () => {},
 }));
 vi.mock('$lib/collections/saved', () => ({
   savedCollection: undefined,
@@ -190,6 +213,9 @@ afterEach(() => {
   if (component) unmount(component);
   component = null;
   document.body.innerHTML = '';
+  held.library = [];
+  held.never.mockReturnValue(false);
+  held.read.mockClear();
 });
 
 async function draw(parts: Parts) {
@@ -304,6 +330,33 @@ describe('For you, drawn', () => {
       expect(band()).toContain(m.drawn_portals_closed());
       expect(band()).not.toMatch(/£|membership|get back in/i);
       expect(ways()).toEqual([]);
+    });
+  });
+
+  describe('what they finished in another browser', () => {
+    const done = {
+      content: { id: 'z' },
+      progress: { completed: true, updatedAt: NOW },
+    };
+    const said = (id: string) =>
+      document
+        .querySelector(`[data-id="${id}"]`)
+        ?.textContent?.includes(m.drawn_finished()) ?? null;
+
+    it('is said here too: the library has it', async () => {
+      held.library = [done];
+      await draw(FULL);
+      expect(said('z')).toBe(true);
+      expect(said('p')).toBe(false);
+    });
+
+    it('a browser that never read the library reads it, one that has does not', async () => {
+      await draw(FULL);
+      expect(held.read).not.toHaveBeenCalled();
+      if (component) unmount(component);
+      held.never.mockReturnValue(true);
+      await draw(FULL);
+      expect(held.read).toHaveBeenCalledTimes(1);
     });
   });
 
