@@ -9,6 +9,8 @@
  * to avoid circular dependencies.
  */
 
+// A person's plans, before their account is deleted
+export type { AccountPlan, AccountPlanState } from './account-plans';
 // API response types (generic wrappers and cross-cutting types)
 export type {
   AllSettingsResponse,

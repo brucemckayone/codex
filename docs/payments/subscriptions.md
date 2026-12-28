@@ -188,6 +188,13 @@ Stripe sends `checkout.session.completed` (subscription mode) to
   deleted in the meantime, the subscription is ended at Stripe and what was paid
   for it is refunded, also when the money arrives after that (a direct debit).
   The refund email says that the course is no longer available.
+- **Either, for an account that was deleted in the meantime:** the same
+  (`paidForNobody`). An account is not deleted while a plan of its own would
+  still renew (see [below](#deleting-the-account)), so this is a payment page
+  that was open during the deletion, or an old invoice paid after it. A plan
+  that was set to end before the deletion runs out by itself: what was paid
+  before stands, and only a payment that goes through after is refunded.
+  Nothing is emailed to a deleted account.
 
 The success page waits for our row before confirming
 ([purchases.md](purchases.md#after-payment)). For a duplicate it confirms
@@ -296,12 +303,33 @@ stays silent (`alertCreditNotReturned`, `credit-paid-invoice.ts`).
 
 | Route | Effect |
 |---|---|
-| `POST /subscriptions/cancel` | Cancels at the end of the paid period (`cancel_at_period_end`); status `cancelling`; access continues until then. No streaming block is written — the period is paid for. |
+| `POST /subscriptions/cancel` | Cancels at the end of the paid period (`cancel_at_period_end`); status `cancelling`; access continues until then. No streaming block is written — the period is paid for. A `paused` one ends at once, for a course plan too: Stripe ended its paid period when it was paused, and `cancelling` would open what the pause has shut. |
 | `POST /subscriptions/reactivate` | Undoes a pending cancellation before the period ends |
 | `POST /subscriptions/resume` | Resumes a paused subscription without moving the billing date |
 
-There is no immediate cancellation, except that a full refund ends a
+There is no other immediate cancellation, except that a full refund ends a
 subscription (see [refunds](#refunds)).
+
+`GET /subscriptions/current` and `/subscriptions/mine` list a paused membership
+too, so its member can end or resume it; beside a running one in the same
+organisation the running one is answered. Neither says that it grants access:
+that is the status ([access.md](access.md)).
+
+### Deleting the account
+
+An account is not deleted while a plan of its own, a membership or a course
+plan, would still renew (owner decision 2026-12-28): without it nobody could
+sign in to stop it. `deleteAccount` in `@codex/identity` refuses with
+`ACCOUNT_HAS_RENEWING_PLANS` (422), asked before and again inside its
+transaction. `GET /api/user/account/plans` lists the plans for the account page.
+
+| The plan is | Refused |
+|---|---|
+| Running, or a payment for it is due | Yes |
+| Paused | Yes, it can start again; not beside another membership of the same organisation, since resuming it is refused then |
+| On hold for a dispute | Yes, it goes on if the dispute is won |
+| Set to end (`cancelling`, or `cancel_at_period_end` with any status) | No |
+| Ended, or a duplicate that was refunded | No |
 
 ### Course subscriptions on the account page
 

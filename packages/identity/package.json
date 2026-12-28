@@ -24,6 +24,7 @@
   "dependencies": {
     "@codex/agreements": "workspace:*",
     "@codex/cache": "workspace:*",
+    "@codex/constants": "workspace:*",
     "@codex/database": "workspace:*",
     "@codex/image-processing": "workspace:*",
     "@codex/service-errors": "workspace:*",

@@ -1,5 +1,6 @@
 import {
   EMAIL_SEND_STATUS,
+  isDeletedAccountEmail,
   PLATFORM_NAME,
   PLATFORM_SUPPORT_EMAIL,
 } from '@codex/constants';
@@ -155,6 +156,13 @@ export class NotificationsService extends BaseService {
       throw new ValidationError('Invalid email address', {
         errors: validEmail.error.issues,
       });
+    }
+
+    // Nobody is behind a deleted account's address. What it left running still
+    // ends in its own time, and the letters about that come here all the same.
+    if (isDeletedAccountEmail(to)) {
+      this.obs.info('Email skipped: its account was deleted', { templateName });
+      return { success: false, skipped: 'account_deleted' };
     }
 
     // 0. Check notification preferences (skip for transactional or when userId unknown)

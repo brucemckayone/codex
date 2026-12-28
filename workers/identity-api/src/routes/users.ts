@@ -207,13 +207,29 @@ app.post(
 );
 
 /**
+ * GET /api/user/account/plans
+ * The plans the signed-in user holds, a space's and a portal's: what the
+ * account page lists before it lets them delete the account.
+ */
+app.get(
+  '/account/plans',
+  procedure({
+    policy: { auth: 'required' },
+    handler: async (ctx) => ({
+      plans: await ctx.services.identity.listAccountPlans(ctx.user.id),
+    }),
+  })
+);
+
+/**
  * DELETE /api/user/account
  * Self-service soft-delete of the authenticated user's own account.
  *
  * Security: Authenticated user only; rate limit strict (20/min).
  * Requires an explicit typed confirmation ({ confirmation: 'DELETE' }) so a
  * stray request can never delete an account by accident.
- * Blocks (422) if the user still owns an organization.
+ * Blocks (422) if the user still owns an organization, or while a plan of
+ * theirs would still renew.
  */
 app.delete(
   '/account',

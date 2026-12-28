@@ -2,10 +2,12 @@ import type { R2Service } from '@codex/cloudflare-clients';
 import type { Database } from '@codex/database';
 import {
   agreementProposals,
+  courseSubscriptions,
   creatorOrganizationAgreements,
   organizationMemberships,
   organizationOwnershipOffers,
   sessions,
+  subscriptions,
   users,
 } from '@codex/database/schema';
 import type { ImageProcessingResult } from '@codex/image-processing';
@@ -14,6 +16,7 @@ import { PgDialect } from 'drizzle-orm/pg-core';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   AccountHasContentError,
+  AccountHasRenewingPlansError,
   AccountOwnsOrganizationError,
   UserNotFoundError,
   UsernameTakenError,
@@ -1023,6 +1026,17 @@ describe('IdentityService', () => {
     const mockProposalLock = vi.fn();
     const mockOfferLock = vi.fn();
     const mockAgreementLock = vi.fn();
+    // The plans they hold, a space's and a portal's: joined, then in an order.
+    const mockMemberships = vi.fn();
+    const mockPortalPlans = vi.fn();
+    const plansRead = (rows: ReturnType<typeof vi.fn>) => {
+      const joined = {
+        innerJoin: () => joined,
+        leftJoin: () => joined,
+        where: () => ({ orderBy: rows }),
+      };
+      return joined;
+    };
     const mockInnerJoin = vi.fn(() => ({ where: mockOwnedOrgsWhere }));
     const mockExistsWhere = vi.fn(() => ({ limit: mockExistsLimit }));
     // Dispatch by OBJECT IDENTITY against the imported table, not by sniffing a
@@ -1033,6 +1047,8 @@ describe('IdentityService', () => {
       orderBy: () => ({ for: lock }),
     });
     const SELECT_BY_TABLE = new Map<unknown, unknown>([
+      [subscriptions, plansRead(mockMemberships)],
+      [courseSubscriptions, plansRead(mockPortalPlans)],
       [sessions, { where: mockSessionsWhere }],
       [users, { where: () => ({ for: mockUserFor }) }],
       [agreementProposals, { where: lockedInIdOrder(mockProposalLock) }],
@@ -1073,8 +1089,10 @@ describe('IdentityService', () => {
       mockProposalLock.mockReset().mockResolvedValue([]);
       mockOfferLock.mockReset().mockResolvedValue([]);
       mockAgreementLock.mockReset().mockResolvedValue([]);
-      // Defaults: owns no organizations, has no content/uploads, one session,
-      // no avatar.
+      mockMemberships.mockReset().mockResolvedValue([]);
+      mockPortalPlans.mockReset().mockResolvedValue([]);
+      // Defaults: owns no organizations, has no content/uploads, no plan, one
+      // session, no avatar.
       mockOwnedOrgsWhere.mockResolvedValue([]);
       mockExistsLimit.mockResolvedValue([]);
       mockSessionsWhere.mockResolvedValue([{ token: 'tok-current' }]);
@@ -1651,6 +1669,161 @@ describe('IdentityService', () => {
         AccountHasContentError
       );
       expect(mockDb.update).not.toHaveBeenCalled();
+    });
+
+    describe('while a plan would still renew (owner decision 2026-12-28)', () => {
+      const IN_A_MONTH = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000);
+      const plan = (over: Record<string, unknown> = {}) => ({
+        id: 'plan-1',
+        name: 'Gold',
+        status: 'active',
+        billingInterval: 'month',
+        currentPeriodEnd: IN_A_MONTH,
+        cancelAtPeriodEnd: false,
+        disputedAt: null,
+        organizationId: 'org-1',
+        spaceName: 'Bone Deep',
+        spaceSlug: 'bone-deep',
+        spaceDeletedAt: null,
+        ...over,
+      });
+      const portalPlan = (over: Record<string, unknown> = {}) =>
+        plan({ id: 'plan-2', name: 'The gathering', ...over });
+
+      beforeEach(() => {
+        mockReturning.mockResolvedValue([{ id: userId }]);
+      });
+
+      it.each([
+        ['runs', {}, 'renews'],
+        ['has a payment due', { status: 'past_due' }, 'due'],
+        ['is paused', { status: 'paused' }, 'paused'],
+        ['is on hold for a dispute', { disputedAt: new Date() }, 'held'],
+      ])('refuses, with nothing written, while one %s', async (_, over, state) => {
+        for (const [read, row] of [
+          [mockMemberships, plan(over)],
+          [mockPortalPlans, portalPlan(over)],
+        ] as const) {
+          read.mockResolvedValue([row]);
+
+          await expect(service.deleteAccount(userId)).rejects.toThrow(
+            AccountHasRenewingPlansError
+          );
+          expect(mockDb.update).not.toHaveBeenCalled();
+          expect(await service.listAccountPlans(userId)).toMatchObject([
+            { id: row.id, state, openUntil: null },
+          ]);
+          read.mockResolvedValue([]);
+        }
+      });
+
+      it.each([
+        ['a member ended', { status: 'cancelling' }],
+        ['Stripe says ends', { cancelAtPeriodEnd: true }],
+        [
+          'was ended with a payment due',
+          { status: 'past_due', cancelAtPeriodEnd: true },
+        ],
+        [
+          'was ended while it was paused',
+          { status: 'paused', cancelAtPeriodEnd: true },
+        ],
+        [
+          'was ended while it was on hold',
+          { cancelAtPeriodEnd: true, disputedAt: new Date() },
+        ],
+      ])('lets them go once the plan is one %s', async (_, over) => {
+        mockPortalPlans.mockResolvedValue([portalPlan(over)]);
+
+        await expect(service.deleteAccount(userId)).resolves.toEqual([
+          'tok-current',
+        ]);
+      });
+
+      it('names what is paid for and still open, and only that', async () => {
+        mockMemberships.mockResolvedValue([plan({ status: 'cancelling' })]);
+        mockPortalPlans.mockResolvedValue([
+          portalPlan({ status: 'past_due', cancelAtPeriodEnd: true }),
+          portalPlan({
+            status: 'cancelling',
+            currentPeriodEnd: new Date(Date.now() - 1000),
+          }),
+        ]);
+
+        const plans = await service.listAccountPlans(userId);
+
+        expect(plans.map(({ state }) => state)).toEqual([
+          'ending',
+          'ending',
+          'ending',
+        ]);
+        expect(plans.map(({ openUntil }) => openUntil)).toEqual([
+          IN_A_MONTH.toISOString(),
+          null,
+          null,
+        ]);
+      });
+
+      it('says which plan, and where it is ended', async () => {
+        mockMemberships.mockResolvedValue([plan()]);
+        await expect(service.deleteAccount(userId)).rejects.toThrow(
+          "Your account wasn't deleted. Gold at Bone Deep still renews. End it first, then come back here."
+        );
+
+        mockPortalPlans.mockResolvedValue([
+          portalPlan({ spaceName: null, spaceSlug: null }),
+        ]);
+        await expect(service.deleteAccount(userId)).rejects.toThrow(
+          "Your account wasn't deleted. Gold at Bone Deep and The gathering still renew. End them first, then come back here."
+        );
+      });
+
+      // Its payment page was open during the first ask. A plan's row names the
+      // user, so it has committed once the scrub holds theirs exclusively.
+      it('refuses after the scrub when a plan started after the first ask', async () => {
+        mockMemberships
+          .mockResolvedValueOnce([])
+          .mockResolvedValueOnce([plan()]);
+        const update = mockDb.update as ReturnType<typeof vi.fn>;
+
+        await expect(service.deleteAccount(userId)).rejects.toThrow(
+          AccountHasRenewingPlansError
+        );
+
+        const [scrubbedAt] = update.mock.invocationCallOrder;
+        const secondAskAt = mockMemberships.mock.invocationCallOrder[1];
+        expect(update.mock.calls[0]?.[0]).toBe(users);
+        expect(scrubbedAt).toBeLessThan(secondAskAt ?? 0);
+        // Nothing past the scrub was written, and the throw rolls it back.
+        expect(update).toHaveBeenCalledTimes(1);
+      });
+
+      // Taking it up again is refused while the other runs, so it can't renew;
+      // and its space shows only the other, so nobody could end it there.
+      it('a paused membership left behind another in its space keeps nobody', async () => {
+        mockMemberships.mockResolvedValue([
+          plan({ status: 'cancelling' }),
+          plan({ id: 'plan-0', status: 'paused' }),
+        ]);
+        await expect(service.deleteAccount(userId)).resolves.toBeDefined();
+
+        mockMemberships.mockResolvedValue([
+          plan({ status: 'cancelling' }),
+          plan({ id: 'plan-0', status: 'paused', organizationId: 'org-2' }),
+        ]);
+        await expect(service.deleteAccount(userId)).rejects.toThrow(
+          AccountHasRenewingPlansError
+        );
+      });
+
+      it('a space that is closed is said to be', async () => {
+        mockMemberships.mockResolvedValue([
+          plan({ spaceDeletedAt: new Date() }),
+        ]);
+        expect(await service.listAccountPlans(userId)).toMatchObject([
+          { space: { slug: 'bone-deep', closed: true } },
+        ]);
+      });
     });
 
     it('throws UserNotFoundError when no active user row is updated', async () => {

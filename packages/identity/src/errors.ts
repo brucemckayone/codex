@@ -3,6 +3,7 @@ import {
   ConflictError,
   NotFoundError,
 } from '@codex/service-errors';
+import type { AccountPlan } from '@codex/shared-types';
 
 export class UserNotFoundError extends NotFoundError {
   constructor(userId: string) {
@@ -41,6 +42,26 @@ export class AccountOwnsOrganizationError extends BusinessLogicError {
     super(
       `You still own ${single ? 'an organization' : `${organizationNames.length} organizations`} (${organizationNames.join(', ')}). Transfer ownership or delete ${single ? 'it' : 'them'} before deleting your account.`,
       { organizationNames }
+    );
+  }
+}
+
+const inOneList = new Intl.ListFormat('en-GB', { type: 'conjunction' });
+
+/**
+ * Thrown when a user tries to delete their account while a plan of theirs
+ * would still renew: without the account they could not sign in to stop it.
+ * The message is shown as it is, so it names the plans and says what to do.
+ */
+export class AccountHasRenewingPlansError extends BusinessLogicError {
+  constructor(plans: readonly AccountPlan[]) {
+    const names = plans.map(({ name, space }) =>
+      space ? `${name} at ${space.name}` : name
+    );
+    const isOne = names.length === 1;
+    super(
+      `Your account wasn't deleted. ${inOneList.format(names)} still ${isOne ? 'renews' : 'renew'}. End ${isOne ? 'it' : 'them'} first, then come back here.`,
+      { code: 'ACCOUNT_HAS_RENEWING_PLANS', plans: names }
     );
   }
 }

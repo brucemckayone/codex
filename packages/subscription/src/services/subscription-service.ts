@@ -180,6 +180,13 @@ import {
   alertIfCreditPaid,
 } from './credit-paid-invoice';
 import {
+  isLiveStatus,
+  LIVE_STATUSES,
+  MEMBER_STATUSES,
+  RUNNING_FIRST,
+  revives,
+} from './membership-statuses';
+import {
   addMonthsClamped,
   CLEAR_PENDING_PRICE_METADATA,
   ensurePriceActive,
@@ -187,6 +194,15 @@ import {
   type PriceChangeNoticeMailer,
   rejoinTierPriceChange,
 } from './pending-price-change';
+import {
+  cancelNow,
+  closeSubscriberPlace,
+  endedAtStripeStatus,
+  latestInvoiceId,
+  NO_ACCOUNT,
+  paidForNobody,
+  refundReviving,
+} from './plan-for-nobody';
 import {
   type PriceMoveStepOptions,
   type PriceMoveStepResult,
@@ -244,29 +260,6 @@ type SubscriptionTier = typeof subscriptionTiers.$inferSelect;
 type Tx = Parameters<
   Parameters<typeof import('@codex/database')['dbWs']['transaction']>[0]
 >[0];
-
-/**
- * The statuses of a user's one live subscription to an org: the ones
- * `uq_active_subscription_per_user_org` allows once per user and org.
- */
-const LIVE_STATUSES = [
-  SUBSCRIPTION_STATUS.ACTIVE,
-  SUBSCRIPTION_STATUS.PAST_DUE,
-  SUBSCRIPTION_STATUS.CANCELLING,
-];
-
-/**
- * A write from `from` to `to` would bring a row back to live: an old
- * subscription revived (an `unpaid` one paid), or a first payment completing.
- */
-function revives(from: string, to: string): boolean {
-  return !isLiveStatus(from) && isLiveStatus(to);
-}
-
-function isLiveStatus(status: string): boolean {
-  const live: readonly string[] = LIVE_STATUSES;
-  return live.includes(status);
-}
 
 /** A tier-change preview's `prorationDate` may run ahead of our clock by this much. */
 const PRORATION_DATE_CLOCK_SKEW_MS = 60 * 1000;
@@ -376,15 +369,6 @@ const TIER_MOVE_BACKSTOP_GRACE_MS = TIER_MOVE_HOUR_MS;
  * run, least recently checked first.
  */
 const SWEEP_PAYEE_LIMIT = 50;
-
-/**
- * The subscription has ended at Stripe: `canceled` is terminal
- * (https://docs.stripe.com/billing/subscriptions/overview#subscription-statuses),
- * and an `incomplete_expired` one never started and never will.
- */
-function endedAtStripeStatus(status: Stripe.Subscription.Status): boolean {
-  return status === 'canceled' || status === 'incomplete_expired';
-}
 
 /**
  * The columns a subscriber's own reads ({@link SubscriptionService.getSubscription},
@@ -2001,6 +1985,10 @@ export class SubscriptionService extends BaseService {
    * retryable. The reviving invoice pays no one; the refund's own
    * `charge.refunded` emails the buyer. What customer credit paid of it is
    * not given back: support is told after the Stripe steps (Codex-2hxff.98).
+   *
+   * Also for a plan whose account is gone (`NO_ACCOUNT` as the one kept, see
+   * plan-for-nobody.ts): recording it gave them a place in the space again,
+   * which is closed with it.
    */
   private async retireRevived(
     row: Subscription,
@@ -2018,19 +2006,14 @@ export class SubscriptionService extends BaseService {
       const atStripe =
         live ??
         (await this.stripe.subscriptions.retrieve(row.stripeSubscriptionId));
-      revived = await this.refundReviving(atStripe, reviving);
-      if (!endedAtStripeStatus(atStripe.status)) {
-        await this.stripe.subscriptions.cancel(
-          row.stripeSubscriptionId,
-          {
-            prorate: false,
-            cancellation_details: {
-              comment: 'Revived next to a newer subscription to the same org',
-            },
-          },
-          { idempotencyKey: `revived_cancel_${row.stripeSubscriptionId}` }
-        );
-      }
+      revived = await refundReviving(this.ledger(), atStripe, reviving);
+      await cancelNow(this.stripe, row.stripeSubscriptionId, atStripe, {
+        comment:
+          keptSubscriptionId === NO_ACCOUNT
+            ? 'Its account was deleted before it was recorded'
+            : 'Revived next to a newer subscription to the same org',
+        idempotencyKey: `revived_cancel_${row.stripeSubscriptionId}`,
+      });
     } catch (error) {
       this.obs.error(
         'Revived old subscription could not be cancelled and refunded',
@@ -2066,33 +2049,15 @@ export class SubscriptionService extends BaseService {
             updatedAt: at,
           })
           .where(eq(subscriptions.id, row.id));
+        if (keptSubscriptionId === NO_ACCOUNT) {
+          await closeSubscriberPlace(tx, row);
+        }
       }
     );
     this.obs.warn(
       'Old subscription revived next to a newer one: cancelled, its reviving payment refunded',
       { ...context, refundedInvoiceId: revived.refundedInvoiceId }
     );
-  }
-
-  /**
-   * Refund the card part of the invoice that revived a subscription: the
-   * one the caller names, or (on `updated`) the latest invoice, if paid.
-   * Returns that paid invoice, for the credit alert (Codex-2hxff.98), and
-   * its id when a refund was made.
-   */
-  private async refundReviving(
-    atStripe: Stripe.Subscription,
-    reviving?: { invoice: Stripe.Invoice; chargeId: string }
-  ): Promise<{ paid?: Stripe.Invoice; refundedInvoiceId?: string }> {
-    const paid = reviving ?? (await this.paidLatestInvoice(atStripe));
-    if (!paid?.chargeId) return { paid: paid?.invoice };
-    await issueRefund(this.stripe, {
-      chargeId: paid.chargeId,
-      reason: 'requested_by_customer',
-      idempotencyKey: `refund_revived_${paid.invoice.id}`,
-      environment: this.environment,
-    });
-    return { paid: paid.invoice, refundedInvoiceId: paid.invoice.id };
   }
 
   /** The row as it stands now, read under the per-user, per-org lock. */
@@ -2154,37 +2119,6 @@ export class SubscriptionService extends BaseService {
       charge.refunded ||
       (charge.amount > 0 && charge.amount_refunded >= charge.amount)
     );
-  }
-
-  /** The id of the subscription's latest invoice, expanded or not. */
-  private latestInvoiceId(stripeSub: Stripe.Subscription): string | undefined {
-    const latest = stripeSub.latest_invoice;
-    return typeof latest === 'string' ? latest : (latest?.id ?? undefined);
-  }
-
-  /**
-   * The subscription's latest invoice when it is paid, with its charge: null
-   * when the card paid nothing of it (customer credit paid it all,
-   * Codex-2hxff.98).
-   */
-  private async paidLatestInvoice(
-    stripeSub: Stripe.Subscription
-  ): Promise<{ invoice: Stripe.Invoice; chargeId: string | null } | undefined> {
-    const latest = stripeSub.latest_invoice;
-    const invoice =
-      typeof latest === 'string'
-        ? await this.stripe.invoices.retrieve(latest)
-        : latest;
-    if (!invoice?.id || invoice.status !== 'paid') return undefined;
-    if (invoice.amount_paid <= 0) return { invoice, chargeId: null };
-    const chargeId = await resolveInvoiceCharge(this.stripe, invoice);
-    if (!chargeId) {
-      throw new InternalServiceError(
-        'A paid invoice that revived a subscription has no charge to refund',
-        { invoiceId: invoice.id }
-      );
-    }
-    return { invoice, chargeId };
   }
 
   /** Our row for a Stripe subscription, if we hold one. */
@@ -2350,6 +2284,16 @@ export class SubscriptionService extends BaseService {
     // A duplicate, first delivery or replay, is cancelled and refunded, and
     // one ended at Stripe has nothing to welcome: no email, no cache bump.
     if (await this.isInert(result.subscription)) return {};
+    const nobody = await paidForNobody(this.ledger(), result.subscription);
+    if (nobody) {
+      await this.retireRevived(
+        result.subscription,
+        NO_ACCOUNT,
+        undefined,
+        nobody.live
+      );
+      return {};
+    }
 
     if (!result.justInserted) {
       // Row was pre-inserted by an earlier self-heal or a prior delivery
@@ -2544,6 +2488,20 @@ export class SubscriptionService extends BaseService {
     // For the receipt. Before any money moves: nothing may fail after it.
     const { manage } = await this.linksOf(sub.organizationId);
 
+    // Nobody is there to have it: it ends, and pays no one.
+    const nobody = await paidForNobody(this.ledger(), sub, stripeInvoice);
+    if (nobody) {
+      await this.retireRevived(
+        sub,
+        NO_ACCOUNT,
+        nobody.isInvoiceToo && sourceTransaction
+          ? { invoice: stripeInvoice, chargeId: sourceTransaction }
+          : undefined,
+        nobody.live
+      );
+      if (nobody.isInvoiceToo) return {};
+    }
+
     // Fetch the Stripe subscription for period dates (v19+: on items)
     const stripeSub = await this.stripe.subscriptions.retrieve(stripeSubId);
     const subItem = stripeSub.items.data[0];
@@ -2612,7 +2570,7 @@ export class SubscriptionService extends BaseService {
           // invoice that revived it — its latest — is refunded, and pays no
           // one. An older invoice redelivered now is not refunded and pays
           // out as usual, while the revival is retired all the same.
-          const reviving = this.latestInvoiceId(stripeSub) === stripeInvoice.id;
+          const reviving = latestInvoiceId(stripeSub) === stripeInvoice.id;
           await this.retireRevived(
             sub,
             keptId,
@@ -3309,21 +3267,7 @@ export class SubscriptionService extends BaseService {
 
       if (await this.otherLiveId(tx, row)) return false;
 
-      // BUG-016: Deactivate membership only when the role is 'subscriber'
-      // — preserves the team roles (owner/admin/creator/member).
-      await tx
-        .update(organizationMemberships)
-        .set({
-          status: 'inactive',
-          updatedAt: new Date(),
-        })
-        .where(
-          and(
-            eq(organizationMemberships.organizationId, orgId),
-            eq(organizationMemberships.userId, userId),
-            eq(organizationMemberships.role, 'subscriber')
-          )
-        );
+      await closeSubscriberPlace(tx, row);
       return true;
     });
 
@@ -5029,14 +4973,23 @@ export class SubscriptionService extends BaseService {
     churnReason?: string
   ): Promise<{ userId: string; orgId: string; subscription: Subscription }> {
     try {
-      const sub = await this.getSubscriptionOrThrow(userId, orgId);
+      const sub = await this.getSubscriptionOrThrow(
+        userId,
+        orgId,
+        MEMBER_STATUSES
+      );
+
+      const live = await this.stripe.subscriptions.retrieve(
+        sub.stripeSubscriptionId
+      );
+      if (live.status === 'paused') {
+        await this.endPaused(sub, live, { reason, churnReason });
+        return { userId, orgId, subscription: sub };
+      }
 
       // Stripe refuses `cancel_at_period_end` on a subscription its schedule
       // manages (proof P3). Ours, carrying a waiting change of billing, is let
       // go first; the record stays, so a reactivate sets it again (T4).
-      const live = await this.stripe.subscriptions.retrieve(
-        sub.stripeSubscriptionId
-      );
       const schedule = await this.ourScheduleOrThrow(live, orgId);
       if (schedule) {
         await this.releaseSchedule(
@@ -5079,6 +5032,41 @@ export class SubscriptionService extends BaseService {
   }
 
   /**
+   * End a paused subscription now. Pausing moved the end of its paid period to
+   * the moment it was paused
+   * (https://docs.stripe.com/billing/subscriptions/pause), so there is nothing
+   * left to keep until then; and `cancelling`, which a cancel at the period's
+   * end writes, would open what the pause has shut. The tombstone, the place in
+   * the space and the email follow from `customer.subscription.deleted`.
+   */
+  private async endPaused(
+    sub: Subscription,
+    live: Stripe.Subscription,
+    why: { reason?: string; churnReason?: string }
+  ): Promise<void> {
+    await cancelNow(this.stripe, sub.stripeSubscriptionId, live, {
+      comment: 'Ended by its member while it was paused',
+      idempotencyKey: `paused_cancel_${sub.stripeSubscriptionId}`,
+    });
+    const at = new Date();
+    await this.db
+      .update(subscriptions)
+      .set({
+        status: SUBSCRIPTION_STATUS.CANCELLED,
+        cancelledAt: at,
+        cancelReason: why.reason ?? null,
+        churnReason: why.churnReason ?? null,
+        updatedAt: at,
+      })
+      .where(and(eq(subscriptions.id, sub.id), isNull(subscriptions.endedAt)));
+    this.obs.info('Paused subscription ended by its member', {
+      subscriptionId: sub.id,
+      organizationId: sub.organizationId,
+    });
+    this.invalidateIfConfigured(sub.userId, sub.organizationId, 'cancel');
+  }
+
+  /**
    * Resume a user-initiated PAUSED subscription.
    *
    * Access-RESTORING counterpart to a user pausing via Stripe's billing
@@ -5091,8 +5079,8 @@ export class SubscriptionService extends BaseService {
    * Parallel to `reactivateSubscription` (which handles the
    * `cancelling → active` path). This method handles only the
    * `paused → active` path — which is distinct because:
-   *   - `paused` subscriptions are NOT returned by `getSubscriptionOrThrow`
-   *     (its whitelist excludes PAUSED). We query directly and throw
+   *   - `paused` subscriptions are returned by `getSubscriptionOrThrow` only
+   *     when asked for, as Cancel does. We query directly and throw
    *     `SubscriptionNotFoundError` on miss so the behaviour matches
    *     reactivate's "must be in the expected state" contract.
    *   - Stripe's resume API uses a dedicated method, not
@@ -6148,7 +6136,8 @@ export class SubscriptionService extends BaseService {
   /**
    * Get a user's current subscription for an org (with tier details), without
    * the fee split ({@link SUBSCRIBER_HIDDEN_COLUMNS}), and any move to a
-   * cheaper plan waiting for the renewal (`pendingTierChange`).
+   * cheaper plan waiting for the renewal (`pendingTierChange`). A paused one
+   * too, which opens nothing: what does is `subscriptionStatusGrantsAccess`.
    */
   async getSubscription(
     userId: string,
@@ -6159,13 +6148,10 @@ export class SubscriptionService extends BaseService {
       where: and(
         eq(subscriptions.userId, userId),
         eq(subscriptions.organizationId, orgId),
-        inArray(subscriptions.status, [
-          SUBSCRIPTION_STATUS.ACTIVE,
-          SUBSCRIPTION_STATUS.CANCELLING,
-          SUBSCRIPTION_STATUS.PAST_DUE,
-        ])
+        inArray(subscriptions.status, MEMBER_STATUSES)
       ),
       with: { tier: true },
+      orderBy: RUNNING_FIRST,
     });
     if (!result) return null;
 
@@ -6291,11 +6277,7 @@ export class SubscriptionService extends BaseService {
       columns: SUBSCRIBER_HIDDEN_COLUMNS,
       where: and(
         eq(subscriptions.userId, userId),
-        inArray(subscriptions.status, [
-          SUBSCRIPTION_STATUS.ACTIVE,
-          SUBSCRIPTION_STATUS.CANCELLING,
-          SUBSCRIPTION_STATUS.PAST_DUE,
-        ])
+        inArray(subscriptions.status, MEMBER_STATUSES)
       ),
       with: {
         tier: true,
@@ -7995,7 +7977,8 @@ export class SubscriptionService extends BaseService {
 
   private async getSubscriptionOrThrow(
     userId: string,
-    orgId: string
+    orgId: string,
+    statuses: string[] = LIVE_STATUSES
   ): Promise<Subscription> {
     const [sub] = await this.db
       .select()
@@ -8004,13 +7987,10 @@ export class SubscriptionService extends BaseService {
         and(
           eq(subscriptions.userId, userId),
           eq(subscriptions.organizationId, orgId),
-          inArray(subscriptions.status, [
-            SUBSCRIPTION_STATUS.ACTIVE,
-            SUBSCRIPTION_STATUS.CANCELLING,
-            SUBSCRIPTION_STATUS.PAST_DUE,
-          ])
+          inArray(subscriptions.status, statuses)
         )
       )
+      .orderBy(...RUNNING_FIRST)
       .limit(1);
 
     if (!sub) {

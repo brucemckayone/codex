@@ -26,6 +26,7 @@ function stripeWith(
         ...live,
       })),
       update: vi.fn(async () => ({})),
+      cancel: vi.fn(async () => ({})),
     },
     subscriptionSchedules: {
       retrieve: vi.fn(async (id: string) => ({
@@ -83,6 +84,19 @@ describe('cancelCourseSubscriptionAtPeriodEnd', () => {
     const cancelled =
       stripe.subscriptions.update.mock.invocationCallOrder[0] ?? 0;
     expect(released).toBeLessThan(cancelled);
+  });
+
+  it('a paused one is ended now: its paid period ended when it was paused', async () => {
+    const { stripe, client } = stripeWith({ status: 'paused' });
+
+    await cancelCourseSubscriptionAtPeriodEnd(client, 'sub_course', 'k1');
+
+    expect(stripe.subscriptions.update).not.toHaveBeenCalled();
+    expect(stripe.subscriptions.cancel).toHaveBeenCalledExactlyOnceWith(
+      'sub_course',
+      expect.objectContaining({ prorate: false }),
+      { idempotencyKey: 'k1_paused' }
+    );
   });
 
   it("someone else's schedule is left alone, and Stripe's refusal stands", async () => {

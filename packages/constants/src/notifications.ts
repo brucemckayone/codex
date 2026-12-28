@@ -27,3 +27,17 @@ export const EMAIL_SEND_STATUS = {
   FAILED: 'failed',
   SKIPPED: 'skipped',
 } as const;
+
+const DELETED_ACCOUNT_DOMAIN = '@deleted.invalid';
+
+/**
+ * What stands in the place of a deleted account's address. One per account,
+ * since the column is unique; the real address is free for a new account.
+ * `.invalid` is a reserved name, so it is nobody's.
+ */
+export const deletedAccountEmail = (userId: string): string =>
+  `deleted-${userId}${DELETED_ACCOUNT_DOMAIN}`;
+
+/** Whether an address is a deleted account's: nothing is ever sent to one. */
+export const isDeletedAccountEmail = (email: string): boolean =>
+  email.toLowerCase().endsWith(DELETED_ACCOUNT_DOMAIN);

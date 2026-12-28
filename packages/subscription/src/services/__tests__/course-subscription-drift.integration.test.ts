@@ -28,6 +28,7 @@ import {
   organizations,
   payouts,
   stripeConnectAccounts,
+  users,
 } from '@codex/database/schema';
 import { ServiceUnavailableError } from '@codex/service-errors';
 import {
@@ -45,7 +46,15 @@ import {
 } from '@codex/test-utils';
 import { and, eq, gt, isNull } from 'drizzle-orm';
 import type Stripe from 'stripe';
-import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  describe,
+  expect,
+  it,
+  vi,
+} from 'vitest';
 import {
   COURSE_SUBSCRIPTION_METADATA_TYPE,
   CourseSubscriptionService,
@@ -1185,15 +1194,16 @@ describe('Course-plan subscription drift (Codex-2hxff.15)', () => {
       }
       type Ctx = Awaited<ReturnType<typeof paidForNothing>>;
 
-      const isOver = async ({ stripe, ...ctx }: Ctx) => {
+      const isOver = async (
+        { stripe, ...ctx }: Ctx,
+        comment = 'Its portal was deleted before it was paid'
+      ) => {
         expect([...ctx.refunded]).toEqual([ctx.chargeId]);
         expect(stripe.subscriptions.cancel).toHaveBeenCalledExactlyOnceWith(
           ctx.sub.id,
           expect.objectContaining({
             prorate: false,
-            cancellation_details: {
-              comment: 'Its portal was deleted before it was paid',
-            },
+            cancellation_details: { comment },
           }),
           { idempotencyKey: `revived_cancel_${ctx.sub.id}` }
         );
@@ -1308,6 +1318,77 @@ describe('Course-plan subscription drift (Codex-2hxff.15)', () => {
         expect((await rowFor(ctx.sub.id))?.endedAt).toBeNull();
         await ctx.service.handleCourseSubscriptionCreated(ctx.sub);
         await isOver(ctx);
+      });
+
+      /**
+       * An account isn't deleted while a plan of its own would still renew
+       * (@codex/identity), so these were all told to us after it was.
+       */
+      describe('and for an account that is gone', () => {
+        const accountIsGone = (deletedAt: Date | null = new Date()) =>
+          db.update(users).set({ deletedAt }).where(eq(users.id, subscriberId));
+        const isOverForThem = (ctx: Ctx) =>
+          isOver(ctx, 'Its account was deleted before it was recorded');
+        const paidAt = (ctx: Ctx, at: Date) =>
+          ({
+            ...ctx.invoice,
+            status_transitions: { paid_at: Math.ceil(at.getTime() / 1000) },
+          }) as Stripe.Invoice;
+
+        afterEach(() => accountIsGone(null));
+
+        it.each<[string, (ctx: Ctx) => Promise<unknown>]>([
+          [
+            'its checkout',
+            ({ service, sub }) => service.handleCourseSubscriptionCreated(sub),
+          ],
+          [
+            'its payment',
+            ({ service, sub, invoice }) =>
+              service.handleCourseInvoicePaymentSucceeded(invoice, sub),
+          ],
+        ])('told by %s first: ended and paid back once, whatever comes after', async (_, told) => {
+          const ctx = await paidForNothing();
+          await accountIsGone();
+          expect(await told(ctx)).toBeUndefined();
+          await isOverForThem(ctx);
+          const now = () => ctx.subs.get(ctx.sub.id) as Stripe.Subscription;
+          await ctx.service.handleCourseSubscriptionCreated(now());
+          await ctx.service.handleCourseInvoicePaymentSucceeded(
+            ctx.invoice,
+            now()
+          );
+          await isOverForThem(ctx);
+        });
+
+        it('set to end before, a payment that goes through after is paid back', async () => {
+          const ctx = await paidForNothing();
+          await ctx.service.handleCourseSubscriptionCreated(ctx.sub);
+          const ending = { ...ctx.sub, cancel_at_period_end: true };
+          ctx.subs.set(ctx.sub.id, ending);
+          await accountIsGone(new Date(Date.now() - 60_000));
+          await ctx.service.handleCourseInvoicePaymentSucceeded(
+            paidAt(ctx, new Date()),
+            ending
+          );
+          await isOverForThem(ctx);
+        });
+
+        it('set to end before, and paid before: nothing is taken back', async () => {
+          const ctx = await paidForNothing();
+          await ctx.service.handleCourseSubscriptionCreated(ctx.sub);
+          const ending = { ...ctx.sub, cancel_at_period_end: true };
+          ctx.subs.set(ctx.sub.id, ending);
+          await accountIsGone();
+          await ctx.service.handleCourseInvoicePaymentSucceeded(
+            paidAt(ctx, new Date(Date.now() - 60 * 60_000)),
+            ending
+          );
+          expect(ctx.refunded.size).toBe(0);
+          expect(ctx.stripe.subscriptions.cancel).not.toHaveBeenCalled();
+          const row = await rowFor(ctx.sub.id);
+          expect((await payoutsFor(row?.id ?? '')).length).toBeGreaterThan(0);
+        });
       });
 
       it('of a portal that is there, nothing is ended', async () => {

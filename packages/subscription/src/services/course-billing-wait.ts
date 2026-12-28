@@ -22,6 +22,7 @@ import {
 } from './billing-change';
 import type { BillingPlan, OwnedPlan } from './course-billing-rules';
 import { CLEAR_PENDING_PRICE_METADATA } from './pending-price-change';
+import { cancelNow } from './plan-for-nobody';
 
 interface WaitLogger {
   info(message: string, metadata?: Record<string, unknown>): void;
@@ -53,6 +54,9 @@ const MONTHLY_FLIP: Record<string, string> = {
  * cleared, as the membership's Cancel does. Someone else's schedule is left
  * alone, and Stripe's refusal stands, as before. Used by the course plan's
  * Cancel and the off-sale sweep (course-subscription-service.ts).
+ *
+ * A paused one is ended now: its paid period ended when it was paused
+ * (https://docs.stripe.com/billing/subscriptions/pause), as a membership's.
  */
 export async function cancelCourseSubscriptionAtPeriodEnd(
   stripe: Stripe,
@@ -60,6 +64,13 @@ export async function cancelCourseSubscriptionAtPeriodEnd(
   idempotencyKey: string
 ): Promise<void> {
   const live = await stripe.subscriptions.retrieve(stripeSubscriptionId);
+  if (live.status === 'paused') {
+    await cancelNow(stripe, stripeSubscriptionId, live, {
+      comment: 'Ended while it was paused',
+      idempotencyKey: `${idempotencyKey}_paused`,
+    });
+    return;
+  }
   const scheduleId = scheduleIdOf(live);
   if (scheduleId) {
     const schedule = await stripe.subscriptionSchedules.retrieve(scheduleId);

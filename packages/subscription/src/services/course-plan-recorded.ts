@@ -7,6 +7,7 @@ import type { DatabaseClient } from '@codex/database';
 import { type courseSubscriptions, courses } from '@codex/database/schema';
 import { and, eq, isNotNull, lt } from 'drizzle-orm';
 import type Stripe from 'stripe';
+import { NO_ACCOUNT } from './plan-for-nobody';
 import { resolveStatus } from './stripe-status-mapper';
 
 /**
@@ -120,7 +121,11 @@ export async function chargeRefundedInFull(
 }
 
 /** For whoever looks at the ended subscription at Stripe. */
-export const whyItEnds = (supersededBy: string): string =>
-  supersededBy === NO_PORTAL
-    ? 'Its portal was deleted before it was paid'
+export function whyItEnds(supersededBy: string): string {
+  if (supersededBy === NO_PORTAL) {
+    return 'Its portal was deleted before it was paid';
+  }
+  return supersededBy === NO_ACCOUNT
+    ? 'Its account was deleted before it was recorded'
     : 'Revived next to a newer subscription to the course';
+}

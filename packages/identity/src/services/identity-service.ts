@@ -7,6 +7,7 @@ import {
 import type { VersionedCache } from '@codex/cache';
 import { CacheType, invalidateOrgPublicCaches } from '@codex/cache';
 import type { CdnCachePurger, R2Service } from '@codex/cloudflare-clients';
+import { deletedAccountEmail } from '@codex/constants';
 import {
   type DatabaseClient,
   listedCreatorConditions,
@@ -40,16 +41,22 @@ import {
   NotFoundError,
   type ServiceConfig,
 } from '@codex/service-errors';
-import type { PublicCreatorProfile, UserProfile } from '@codex/shared-types';
+import type {
+  AccountPlan,
+  PublicCreatorProfile,
+  UserProfile,
+} from '@codex/shared-types';
 import type { UpdateCreatorOnboardingInput } from '@codex/validation';
 import { and, eq, inArray, ne, type SQL, sql } from 'drizzle-orm';
 
 import {
   AccountHasContentError,
+  AccountHasRenewingPlansError,
   AccountOwnsOrganizationError,
   UserNotFoundError,
   UsernameTakenError,
 } from '../errors';
+import { readAccountPlans } from './account-plans';
 
 export interface IdentityServiceConfig extends ServiceConfig {
   r2Service: R2Service;
@@ -341,6 +348,17 @@ export class IdentityService extends BaseService {
     if (ownedOrgs.length > 0) {
       throw new AccountOwnsOrganizationError(ownedOrgs.map((o) => o.name));
     }
+  }
+
+  /** Refuse to delete an account while a plan of its own would still renew. */
+  private async refuseIfPlansRenew(
+    db: Tx | DatabaseClient,
+    userId: string
+  ): Promise<void> {
+    const renewing = (await readAccountPlans(db, userId)).filter(
+      ({ state }) => state !== 'ending'
+    );
+    if (renewing.length > 0) throw new AccountHasRenewingPlansError(renewing);
   }
 
   /**
@@ -790,10 +808,23 @@ export class IdentityService extends BaseService {
   }
 
   /**
+   * The plans a person holds, a space's and a portal's: what the account page
+   * lists before it lets them delete the account.
+   */
+  async listAccountPlans(userId: string): Promise<AccountPlan[]> {
+    try {
+      return await readAccountPlans(this.db, userId);
+    } catch (error) {
+      throw this.handleError(error, 'IdentityService.listAccountPlans');
+    }
+  }
+
+  /**
    * Soft-delete the authenticated user's own account.
    *
    * Blocks deletion if the user still owns any organization — org
-   * teardown/transfer is a separate, larger flow (Codex-904q0). Otherwise it
+   * teardown/transfer is a separate, larger flow (Codex-904q0) — or while a
+   * plan of theirs would still renew (owner decision 2026-12-28). Otherwise it
    * tombstones the row (deletedAt) and scrubs PII in a single atomic UPDATE:
    * email becomes a per-user tombstone (the email column has a global UNIQUE
    * constraint, so it must stay distinct across deletions, and this frees the
@@ -850,6 +881,10 @@ export class IdentityService extends BaseService {
       if (await this.hasAuthoredContent(userId)) {
         throw new AccountHasContentError();
       }
+
+      // Block while a plan would still renew: without the account nobody
+      // could sign in to stop it. Asked again inside the transaction too.
+      await this.refuseIfPlansRenew(this.db, userId);
 
       // Soft-delete + PII scrub, and the creator's revenue-share agreements
       // ended in every organisation (owner decision AGR-09, "End them like a
@@ -934,7 +969,7 @@ export class IdentityService extends BaseService {
           .update(users)
           .set({
             deletedAt: now,
-            email: `deleted-${userId}@deleted.invalid`,
+            email: deletedAccountEmail(userId),
             name: 'Deleted User',
             username: null,
             bio: null,
@@ -956,6 +991,10 @@ export class IdentityService extends BaseService {
         // wait, so it has committed, and no new one can start until this
         // commits. A refusal rolls the scrub back.
         await this.refuseIfOwner(tx, userId);
+        // A plan's row names the user too, so one that started meanwhile has
+        // committed and is seen here. One recorded after this commits finds
+        // the account gone (`paidForNobody` in @codex/subscription).
+        await this.refuseIfPlansRenew(tx, userId);
 
         // The orgs whose cached creators list shows the user, read now, by
         // the same reasoning: a membership an invite added meanwhile has

@@ -107,14 +107,20 @@ function harness({
       if (isLookup) lookup.where = clause;
       const rows = answer();
       // `for` answers deleteAccount's row locks: the avatar's directly, the
-      // rest after `orderBy`, in id order (Codex-kk9nv.8).
+      // rest after `orderBy`, in id order (Codex-kk9nv.8). The account's plans
+      // are read in an order too, and there are none.
       return Object.assign(rows, {
         limit: () => rows,
         for: () => rows,
-        orderBy: () => ({ for: () => rows }),
+        orderBy: () => Object.assign(answer(), { for: () => rows }),
       });
     };
-    return { from: () => ({ innerJoin: () => ({ where }), where }) };
+    const joined = {
+      innerJoin: () => joined,
+      leftJoin: () => joined,
+      where,
+    };
+    return { from: () => joined };
   });
 
   const db = {

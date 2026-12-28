@@ -160,6 +160,7 @@ import {
   platformWriteMetadata,
   recordPlanPriceChange,
 } from './pending-price-change';
+import { cancelNow, NO_ACCOUNT, paidForNobody } from './plan-for-nobody';
 import {
   type PriceChangeProgress,
   readPriceChangeProgress,
@@ -2076,7 +2077,7 @@ export class CourseSubscriptionService extends BaseService {
    * An old subscription paid back to life (an `unpaid` one whose open invoice
    * was paid) while the buyer holds a newer live one to the course (owner
    * decision 7, "Cancel old, refund it"). The newer one stays. And one that is
-   * live for a portal that was deleted ({@link givesWayTo}).
+   * live for a portal ({@link givesWayTo}) or an account that was deleted.
    *
    * Stripe first, each step idempotent, in this order:
    * 1. ONLY the invoice that revived it is refunded — earlier invoices really
@@ -2130,18 +2131,10 @@ export class CourseSubscriptionService extends BaseService {
       const live = await this.stripe.subscriptions.retrieve(
         row.stripeSubscriptionId
       );
-      if (live.status !== 'canceled' && live.status !== 'incomplete_expired') {
-        await this.stripe.subscriptions.cancel(
-          row.stripeSubscriptionId,
-          {
-            prorate: false,
-            cancellation_details: {
-              comment: whyItEnds(supersededById),
-            },
-          },
-          { idempotencyKey: `revived_cancel_${row.stripeSubscriptionId}` }
-        );
-      }
+      await cancelNow(this.stripe, row.stripeSubscriptionId, live, {
+        comment: whyItEnds(supersededById),
+        idempotencyKey: `revived_cancel_${row.stripeSubscriptionId}`,
+      });
     } catch (error) {
       this.obs.error(
         'Revived course subscription could not be refunded and cancelled',
@@ -2209,11 +2202,13 @@ export class CourseSubscriptionService extends BaseService {
       await this.settleDuplicate(row);
       return;
     }
-    // Paid in the last minute of its checkout, and the portal deleted before
-    // Stripe told us: nobody can open that, so it is ended and paid back.
+    // Paid in the last minute of its checkout, and its portal or its account
+    // deleted before Stripe told us: nobody can open it, so it is paid back.
     const isGone =
       !row.endedAt && subscriptionStatusGrantsAccess(row.status)
-        ? await portalIsGone(this.db, row.courseId)
+        ? ((await portalIsGone(this.db, row.courseId)) ??
+          ((await paidForNobody({ db: this.db, stripe: this.stripe }, row)) &&
+            NO_ACCOUNT))
         : undefined;
     if (isGone) {
       await this.endRevived(row, isGone, stripeSub.latest_invoice ?? null);
@@ -2260,8 +2255,8 @@ export class CourseSubscriptionService extends BaseService {
    *
    * A duplicate is settled, and this invoice refunded, and it pays no one. A
    * row Stripe has ended is left as it is, grant included, but the invoice was
-   * paid, so it still pays out — unless its charge was refunded in full (a
-   * revival's, by a concurrent event) or it {@link boughtNothing}.
+   * paid, so it still pays out — unless its charge was refunded in full (by a
+   * concurrent event), it {@link boughtNothing} or was {@link paidForNobody}.
    */
   async handleCourseInvoicePaymentSucceeded(
     stripeInvoice: Stripe.Invoice,
@@ -2300,6 +2295,11 @@ export class CourseSubscriptionService extends BaseService {
       stripeSub.cancel_at_period_end ?? false,
       'active'
     );
+    const nobody = await paidForNobody(
+      { db: this.db, stripe: this.stripe },
+      row,
+      stripeInvoice
+    );
     if (row.endedAt) {
       this.obs.info('Invoice for an ended course subscription: row kept', {
         courseSubscriptionId: row.id,
@@ -2321,7 +2321,7 @@ export class CourseSubscriptionService extends BaseService {
         row,
         async (tx) => {
           const newer = subscriptionStatusGrantsAccess(status)
-            ? await this.givesWayTo(tx, row)
+            ? ((nobody && NO_ACCOUNT) ?? (await this.givesWayTo(tx, row)))
             : undefined;
           if (newer) return { supersededBy: newer, renewed: false };
           const written = await tx
@@ -2411,7 +2411,7 @@ export class CourseSubscriptionService extends BaseService {
       );
       return result;
     }
-    if (over && (await boughtNothing(this.db, row))) {
+    if (over && (nobody?.isInvoiceToo || (await boughtNothing(this.db, row)))) {
       await this.refundDuplicateInvoice(row, stripeInvoice);
       return result;
     }

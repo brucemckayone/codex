@@ -333,6 +333,47 @@ describe('SubscriptionService orchestrator hook — cancelSubscription', () => {
     );
   });
 
+  // Its paid period ended when it was paused, and `cancelling` would open what
+  // the pause has shut: a paused one ends at once.
+  it('a paused one is ended now, never set to end later', async () => {
+    const sub = {
+      id: 'sub_paused',
+      userId: 'user_1',
+      organizationId: 'org_1',
+      stripeSubscriptionId: 'stripe_sub_paused',
+      status: SUBSCRIPTION_STATUS.PAUSED,
+    };
+    const cancel = vi.fn(() => Promise.resolve({}));
+    const update = vi.fn(() => Promise.resolve({}));
+    const bundle = buildService({
+      selectResult: [sub],
+      stripeOverrides: {
+        subscriptions: {
+          retrieve: vi.fn(() =>
+            Promise.resolve({ id: 'stripe_sub_paused', status: 'paused' })
+          ),
+          cancel,
+          update,
+        },
+      } as unknown as Partial<Stripe>,
+    });
+
+    await bundle.service.cancelSubscription('user_1', 'org_1');
+
+    expect(cancel).toHaveBeenCalledExactlyOnceWith(
+      'stripe_sub_paused',
+      expect.objectContaining({ prorate: false }),
+      { idempotencyKey: 'paused_cancel_stripe_sub_paused' }
+    );
+    expect(update).not.toHaveBeenCalled();
+    expect(bundle.invalidateSpy).toHaveBeenCalledExactlyOnceWith(
+      bundle.cache,
+      bundle.waitUntil,
+      { userId: 'user_1', orgId: 'org_1', reason: 'cancel' },
+      expect.any(Object)
+    );
+  });
+
   it('ordering: DB write runs BEFORE invalidateForUser', async () => {
     const sub = {
       id: 'sub_ord',
@@ -412,6 +453,9 @@ describe('SubscriptionService orchestrator hook — changeTier', () => {
           from: vi.fn(() => ({
             where: vi.fn(() => ({
               limit: vi.fn(() => Promise.resolve(page)),
+              orderBy: vi.fn(() => ({
+                limit: vi.fn(() => Promise.resolve(page)),
+              })),
             })),
           })),
         };
@@ -541,6 +585,9 @@ describe('SubscriptionService orchestrator hook — changeTier', () => {
           from: vi.fn(() => ({
             where: vi.fn(() => ({
               limit: vi.fn(() => Promise.resolve(page)),
+              orderBy: vi.fn(() => ({
+                limit: vi.fn(() => Promise.resolve(page)),
+              })),
             })),
           })),
         };

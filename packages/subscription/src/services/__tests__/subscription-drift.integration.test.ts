@@ -48,6 +48,7 @@ import { and, eq, inArray, sql } from 'drizzle-orm';
 import type Stripe from 'stripe';
 import {
   afterAll,
+  afterEach,
   beforeAll,
   beforeEach,
   describe,
@@ -1521,6 +1522,204 @@ describe('Subscription drift — tier subscriptions (Codex-2hxff.15)', () => {
       ]);
       expect(keys[0]).not.toBe(keys[1]);
       expect((await rowFor(sub.stripeSubscriptionId))?.status).toBe('paused');
+    });
+  });
+
+  // ─── A paused one, ended by its member ───────────────────────────────────
+
+  describe('ending a paused subscription', () => {
+    async function pausedPlan(slug: string) {
+      const { org, tier1, tier2 } = await createFullOrg(slug);
+      const sub = stripeSub(org.id, tier1.id);
+      liveAtStripe(sub);
+      await service.handleSubscriptionCreated(sub);
+      await service.handleSubscriptionPaused(sub);
+      return { org, tier1, tier2, sub };
+    }
+
+    it('its member sees it, ends it at once, and is let out of the space by the end', async () => {
+      const { org, sub } = await pausedPlan('paused-end');
+      liveAtStripe({ ...sub, status: 'paused' });
+      expect(await service.getSubscription(subscriberId, org.id)).toMatchObject(
+        { status: 'paused' }
+      );
+      expect(
+        (await service.getUserSubscriptions(subscriberId)).map(
+          ({ organizationId, status }) => ({ organizationId, status })
+        )
+      ).toContainEqual({ organizationId: org.id, status: 'paused' });
+
+      await service.cancelSubscription(
+        subscriberId,
+        org.id,
+        'moving on',
+        'not_using_it'
+      );
+
+      expect(stripe.subscriptions.cancel).toHaveBeenCalledExactlyOnceWith(
+        sub.id,
+        expect.objectContaining({ prorate: false }),
+        { idempotencyKey: `paused_cancel_${sub.id}` }
+      );
+      expect(stripe.subscriptions.update).not.toHaveBeenCalled();
+      expect(await rowFor(sub.id)).toMatchObject({
+        status: 'cancelled',
+        cancelReason: 'moving on',
+        churnReason: 'not_using_it',
+        endedAt: null,
+      });
+      expect(await service.getSubscription(subscriberId, org.id)).toBeNull();
+
+      const ended = await stripe.subscriptions.retrieve(sub.id);
+      expect(await service.handleSubscriptionDeleted(ended)).toMatchObject({
+        userId: subscriberId,
+        orgId: org.id,
+      });
+      expect((await rowFor(sub.id))?.endedAt).not.toBeNull();
+      expect((await membershipOf(subscriberId, org.id))?.status).toBe(
+        'inactive'
+      );
+    });
+
+    it('running again at Stripe by then, it is set to end at the end of its period', async () => {
+      const { org, sub } = await pausedPlan('paused-running');
+
+      await service.cancelSubscription(subscriberId, org.id);
+
+      expect(stripe.subscriptions.cancel).not.toHaveBeenCalled();
+      expect(stripe.subscriptions.update).toHaveBeenCalledExactlyOnceWith(
+        sub.id,
+        { cancel_at_period_end: true }
+      );
+      expect((await rowFor(sub.id))?.status).toBe('cancelling');
+    });
+
+    it('beside a newer one that runs, the running one is theirs', async () => {
+      const { org, tier2, sub } = await pausedPlan('paused-beside');
+      const newer = stripeSub(org.id, tier2.id, { unitAmount: 999 });
+      liveAtStripe({ ...sub, status: 'paused' }, newer);
+      await service.handleSubscriptionCreated(newer);
+
+      expect(await service.getSubscription(subscriberId, org.id)).toMatchObject(
+        { stripeSubscriptionId: newer.id }
+      );
+      await service.cancelSubscription(subscriberId, org.id);
+      expect((await rowFor(newer.id))?.status).toBe('cancelling');
+      expect((await rowFor(sub.id))?.status).toBe('paused');
+    });
+  });
+
+  // ─── A plan whose account was deleted ────────────────────────────────────
+
+  /**
+   * An account isn't deleted while a plan of its own would still renew
+   * (@codex/identity), so what is live for one that is gone reached us late.
+   */
+  describe('a plan whose account was deleted', () => {
+    const accountIsGone = (deletedAt: Date | null = new Date()) =>
+      db.update(users).set({ deletedAt }).where(eq(users.id, subscriberId));
+
+    afterEach(() => accountIsGone(null));
+
+    async function paidPlan(
+      slug: string,
+      over: Partial<Stripe.Subscription> = {}
+    ) {
+      const { org, tier1 } = await createFullOrg(slug);
+      const chargeId = `ch_gone_${randomUUID().slice(0, 8)}`;
+      const invoiceId = `in_gone_${randomUUID().slice(0, 8)}`;
+      const sub = {
+        ...stripeSub(org.id, tier1.id),
+        latest_invoice: invoiceId,
+      } as Stripe.Subscription;
+      liveAtStripe({ ...sub, ...over });
+      const invoicePaidAt = (at: Date) =>
+        invoiceFor(sub.id, {
+          id: invoiceId,
+          status: 'paid',
+          amount_paid: 499,
+          currency: 'gbp',
+          payments: { data: [{ payment: { charge: chargeId } }] },
+          status_transitions: { paid_at: Math.ceil(at.getTime() / 1000) },
+        });
+      const invoice = invoicePaidAt(new Date(Date.now() - 60_000));
+      asMock(stripe.invoices.retrieve).mockResolvedValue(invoice);
+      return { org, sub, chargeId, invoice, invoicePaidAt };
+    }
+
+    const payoutsOf = (chargeId: string) =>
+      db
+        .select({ id: payoutsTable.id })
+        .from(payoutsTable)
+        .where(eq(payoutsTable.stripeChargeId, chargeId));
+
+    type Plan = Awaited<ReturnType<typeof paidPlan>>;
+    async function isOver({ org, sub, chargeId }: Plan) {
+      expect(stripe.refunds.create).toHaveBeenCalledTimes(1);
+      expect([...refundedCharges]).toEqual([chargeId]);
+      expect(stripe.subscriptions.cancel).toHaveBeenCalledExactlyOnceWith(
+        sub.id,
+        {
+          prorate: false,
+          cancellation_details: {
+            comment: 'Its account was deleted before it was recorded',
+          },
+        },
+        { idempotencyKey: `revived_cancel_${sub.id}` }
+      );
+      const row = await rowFor(sub.id);
+      expect(row?.status).toBe('cancelled');
+      expect(row?.endedAt).not.toBeNull();
+      expect((await membershipOf(subscriberId, org.id))?.status).toBe(
+        'inactive'
+      );
+      expect(await payoutsOf(chargeId)).toEqual([]);
+    }
+
+    it.each<[string, (plan: Plan) => Promise<unknown>]>([
+      ['its start', ({ sub }) => service.handleSubscriptionCreated(sub)],
+      [
+        'its payment',
+        ({ invoice }) => service.handleInvoicePaymentSucceeded(invoice),
+      ],
+    ])('told by %s first: ended and paid back once, whatever comes after', async (_, told) => {
+      const plan = await paidPlan('gone-first');
+      await accountIsGone();
+
+      expect(await told(plan)).toEqual({});
+      await isOver(plan);
+      await service.handleSubscriptionCreated(plan.sub);
+      await service.handleInvoicePaymentSucceeded(plan.invoice);
+      await isOver(plan);
+    });
+
+    it('set to end before, a payment that goes through after is paid back', async () => {
+      const plan = await paidPlan('gone-late', { cancel_at_period_end: true });
+      await service.handleSubscriptionCreated(plan.sub);
+      await accountIsGone(new Date(Date.now() - 60_000));
+
+      expect(
+        await service.handleInvoicePaymentSucceeded(
+          plan.invoicePaidAt(new Date())
+        )
+      ).toEqual({});
+      await isOver(plan);
+    });
+
+    // Also when Stripe tells of its start again, in the words of that day.
+    it('set to end before, and paid before: nothing is taken back', async () => {
+      const plan = await paidPlan('gone-ending', {
+        cancel_at_period_end: true,
+      });
+      await service.handleSubscriptionCreated(plan.sub);
+      await accountIsGone();
+
+      await service.handleSubscriptionCreated(plan.sub);
+      await service.handleInvoicePaymentSucceeded(plan.invoice);
+
+      expect(stripe.refunds.create).not.toHaveBeenCalled();
+      expect(stripe.subscriptions.cancel).not.toHaveBeenCalled();
+      expect((await payoutsOf(plan.chargeId)).length).toBeGreaterThan(0);
     });
   });
 

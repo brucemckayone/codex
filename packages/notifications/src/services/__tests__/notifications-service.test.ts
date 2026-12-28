@@ -1,4 +1,4 @@
-import { EMAIL_SEND_STATUS } from '@codex/constants';
+import { deletedAccountEmail, EMAIL_SEND_STATUS } from '@codex/constants';
 import { TEST_SEND_METADATA } from '@codex/database';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Database, EmailProvider } from '../../types';
@@ -143,6 +143,20 @@ describe('NotificationsService', () => {
           'Email provider reported failure: Resend rejected: domain not verified',
       })
     );
+  });
+
+  // What somebody left running when they deleted their account still ends in
+  // its own time, and the letter about that would only bounce.
+  it("sends nothing to a deleted account's address", async () => {
+    const result = await service.sendEmail({
+      to: deletedAccountEmail('user-1'),
+      templateName: 'test-template',
+      data: {},
+    });
+
+    expect(result).toEqual({ success: false, skipped: 'account_deleted' });
+    expect(mockEmailProvider.send).not.toHaveBeenCalled();
+    expect(mockDb.query.emailTemplates.findMany).not.toHaveBeenCalled();
   });
 
   it('does NOT treat a user opt-out (success:false + skipped) as a provider failure', async () => {
