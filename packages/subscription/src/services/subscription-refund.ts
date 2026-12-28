@@ -135,6 +135,9 @@ const PERIOD_BILLING_REASONS: readonly string[] = [
   'subscription_cycle',
 ];
 
+const isOverAtStripe = ({ status }: Stripe.Subscription): boolean =>
+  status === 'canceled' || status === 'incomplete_expired';
+
 /** A refund is full once everything charged has been refunded. */
 export function isFullRefund(
   charge: Pick<RefundedCharge, 'amountCents' | 'amountRefundedCents'>
@@ -155,6 +158,7 @@ export function isFullRefund(
  * and asks Stripe no more: it returns what the buyer's email says. So does
  * the refund of a subscription that is not live (ended, or in a status that
  * grants nothing) while the user holds a live one for the same org or course.
+ * That of a plan that bought nothing cancels it, whichever payment it is.
  */
 export async function cancelForFullRefund(
   deps: SubscriptionRefundDeps,
@@ -191,6 +195,27 @@ export async function cancelForFullRefund(
     return { duplicate };
   }
   const superseded = await supersededRefund(deps, subscription);
+  if (superseded?.kind === 'course' && superseded.gone) {
+    // None of its payments bought anything, so none is to follow. The refund
+    // may be support's, made because ours was refused (`endRevived`), which
+    // cancels only after it. Its deletion's own event ends our row.
+    const alive =
+      await deps.stripe.subscriptions.retrieve(stripeSubscriptionId);
+    if (!isOverAtStripe(alive))
+      await deps.stripe.subscriptions.cancel(
+        stripeSubscriptionId,
+        {
+          prorate: false,
+          cancellation_details: { comment: 'Refunded: its portal is gone' },
+        },
+        { idempotencyKey: `${charge.chargeId}_refund_gone` }
+      );
+    deps.obs.info(
+      'Full refund of a plan whose portal was gone before it was recorded',
+      { ...context, cancelled: !isOverAtStripe(alive) }
+    );
+    return { superseded };
+  }
   if (superseded) {
     deps.obs.info(
       'Full refund of an ended subscription beside a live one; nothing to cancel',
@@ -210,7 +235,7 @@ export async function cancelForFullRefund(
   }
 
   const live = await deps.stripe.subscriptions.retrieve(stripeSubscriptionId);
-  if (live.status === 'canceled' || live.status === 'incomplete_expired') {
+  if (isOverAtStripe(live)) {
     // Already ended at Stripe: its customer.subscription.deleted ends it here.
     deps.obs.info(
       'Full refund of an ended subscription; nothing to cancel',

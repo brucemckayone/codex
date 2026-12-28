@@ -707,6 +707,23 @@ describe('SubscriptionService.cancelForFullRefund (Codex-2hxff.10)', () => {
       expect(ended?.superseded).toEqual(
         says && { ...says, courseTitle: 'Refunded Course' }
       );
+      expect(stripe.subscriptions.cancel).not.toHaveBeenCalled();
+      if (!says) return;
+      // Ours was refused, and support made it by hand: it isn't charged again,
+      // whichever of its payments that was.
+      stripeKnows({
+        stripeSubscriptionId: plan.stripeSubscriptionId,
+        invoiceId: 'in_course_for_nothing',
+        paidInvoices: [
+          { id: 'in_newer', billing_reason: 'subscription_cycle' },
+        ],
+      });
+      expect(await service.cancelForFullRefund(fullRefund())).toEqual(ended);
+      expect(stripe.subscriptions.cancel).toHaveBeenCalledExactlyOnceWith(
+        plan.stripeSubscriptionId,
+        expect.objectContaining({ prorate: false }),
+        { idempotencyKey: expect.stringMatching(/_refund_gone$/) }
+      );
     } finally {
       await db
         .update(courses)
