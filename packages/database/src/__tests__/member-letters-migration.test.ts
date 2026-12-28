@@ -13,7 +13,6 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { and, eq, inArray, isNull, sql } from 'drizzle-orm';
 import { describe, expect, it } from 'vitest';
-import { MEMBER_LETTERS } from '../../scripts/member-letters';
 // Every version the seed ever had of each letter before this, newest first.
 import before from './letters-before-0144.json' with { type: 'json' };
 
@@ -21,6 +20,10 @@ const HAS_DB = ['LOCAL_PROXY', 'NEON_BRANCH'].includes(
   process.env.DB_METHOD || ''
 );
 const here = path.dirname(fileURLToPath(import.meta.url));
+// By its path: the scripts are outside what this package typechecks.
+const { MEMBER_LETTERS } = (await import(
+  path.resolve(here, '../../scripts/member-letters.ts')
+)) as { MEMBER_LETTERS: Record<keyof typeof before, string> };
 const UPDATES = readFileSync(
   path.resolve(here, '../migrations/0144_member_letters.sql'),
   'utf8'
