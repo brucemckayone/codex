@@ -193,6 +193,17 @@ export function headLine(plan: MembershipPlan, boughtHere: boolean): string {
 }
 
 /**
+ * What a plan says while a payment for it is looked into, a membership's and a
+ * portal's alike. `endsAt`: it is also set to end, and then it says when.
+ */
+export function heldLine(endsAt: string | null): string {
+  const held = m.membership_status_disputed();
+  return endsAt
+    ? `${held} ${m.membership_cancel_tick_ends({ date: dateOf(endsAt) })}`
+    : held;
+}
+
+/**
  * The plan card's status line. A payment due names Stripe's next try when
  * the card read has it (`nextAttempt`), and says "soon" until then.
  */
@@ -201,7 +212,9 @@ export function statusLine(
   retryAt: string | null,
   say: SayPrice = formatPrice
 ): string {
-  if (plan.disputed) return m.membership_status_disputed();
+  if (plan.disputed) {
+    return heldLine(plan.standing === 'ends' ? plan.periodEnd : null);
+  }
   if (plan.standing === 'ends') {
     return m.membership_status_ends({ date: dateOf(plan.periodEnd) });
   }

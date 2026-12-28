@@ -126,6 +126,49 @@ describe('PortalPlans', () => {
     document.body.innerHTML = '';
   });
 
+  test('in dispute: said so with its sign, it can only be stopped, and stopping it is told as it is', async () => {
+    const disputed = plan({ disputedAt: '2026-11-01T00:00:00.000Z' });
+    remote.cancelCourseSubscription.mockResolvedValue({
+      success: true,
+      data: { ...disputed, cancelAtPeriodEnd: true, canReactivate: true },
+    });
+    show([disputed]);
+    const card = document.body.querySelector('.mem-pp');
+    const status = card?.querySelector('.mem-plan__status');
+    expect(status?.textContent).toContain('is being looked into');
+    expect(status?.hasAttribute('data-alert')).toBe(true);
+    expect(card?.textContent).not.toContain('Renews on');
+    expect(card?.querySelector('.mem-pp__opens')).toBeNull();
+    expect(card?.querySelectorAll('button')).toHaveLength(1);
+
+    await press(/^Cancel$/);
+    expect(document.body.textContent).toContain('It ends on 30 December.');
+    expect(document.body.textContent).not.toContain('It stays open until');
+    await press(/^Cancel on 30 December$/);
+    expect(toasts.add.mock.calls).toEqual([
+      [
+        {
+          title: 'Cancelled. The Jade Path ends on 30 December.',
+          variant: 'neutral',
+        },
+      ],
+    ]);
+    expect(card?.querySelectorAll('button')).toHaveLength(0);
+  });
+
+  test('no longer offered: says why it ends, with nothing to press', () => {
+    show([
+      plan({
+        cancelAtPeriodEnd: true,
+        course: { ...plan().course, offSale: true },
+      }),
+    ]);
+    const card = document.body.querySelector('.mem-pp');
+    expect(card?.textContent).toContain('This portal is no longer offered.');
+    expect(card?.textContent).not.toContain('You cancelled.');
+    expect(card?.querySelectorAll('button')).toHaveLength(0);
+  });
+
   test('Change, Choose yearly, Pay: the preview is sent back unchanged, and the receipts are read again', async () => {
     remote.previewCoursePlanBillingChange.mockResolvedValue({
       success: true,
