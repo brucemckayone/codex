@@ -1,5 +1,5 @@
 /**
- * 0144, by its words: it adds a table and a trigger beside a table that takes
+ * 0145, by its words: it adds a table and a trigger beside a table that takes
  * payments. Nothing that is there is written or changed, and the trigger can
  * only add its own row.
  */
@@ -7,7 +7,7 @@ import { readFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
 
 const statements = readFileSync(
-  new URL('../migrations/0144_membership_moves.sql', import.meta.url),
+  new URL('../migrations/0145_membership_moves.sql', import.meta.url),
   'utf8'
 )
   .replace(/^\s*--(?!>).*$/gm, '')

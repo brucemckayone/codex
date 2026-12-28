@@ -17,8 +17,8 @@ import { workerUrl } from './helpers/workers';
  *      `details.reason === 'subscription_deleted'`
  *   5. Navigate back to the content page → expect AccessRevokedOverlay to
  *      render with the subscription_deleted copy
- *   6. Click the "View plan" secondary CTA → expect navigation to
- *      `/account/subscriptions`
+ *   6. Click the "View plan" secondary CTA → expect their plan in this
+ *      space (`/account/subscriptions` sends them on to it)
  *
  * ── Fixture strategy: Option C (AUTHOR-ONLY) ─────────────────────────────────
  *
@@ -284,7 +284,7 @@ test.describe
       );
     });
 
-    test('"View plan" secondary CTA on the overlay navigates to /account/subscriptions', async ({
+    test('"View plan" secondary CTA on the overlay leads to the plan in this space', async ({
       page,
       request,
     }) => {
@@ -314,15 +314,18 @@ test.describe
       );
       await expect(overlay).toBeVisible({ timeout: 10_000 });
 
-      // The "View plan" CTA is wired as action='href' with href=/account/subscriptions.
+      // The "View plan" CTA is wired as action='href' with href=/account/subscriptions,
+      // which on a space sends them on to its own Membership page.
       // The overlay's handler uses `window.location.href = href` (full nav), so we
       // wait for a navigation rather than a SPA transition.
       const viewPlanBtn = overlay.getByRole('button', { name: /view plan/i });
       await expect(viewPlanBtn).toBeVisible();
       await Promise.all([
-        page.waitForURL(/\/account\/subscriptions/, { timeout: 10_000 }),
+        page.waitForURL(/\/(membership|pricing)$/, { timeout: 10_000 }),
         viewPlanBtn.click(),
       ]);
-      await expect(page).toHaveURL(/\/account\/subscriptions/);
+      expect(new URL(page.url()).hostname).toMatch(
+        new RegExp(`^${SEEDED_ORG_SLUG}\\.`)
+      );
     });
   });

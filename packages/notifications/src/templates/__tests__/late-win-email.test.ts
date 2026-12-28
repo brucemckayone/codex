@@ -13,6 +13,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { purchaseAccessRestoredDataSchema } from '@codex/validation';
 import { describe, expect, it } from 'vitest';
+import { letterDress } from '../../services/letter-dress';
 import {
   getAllowedTokens,
   getTokensThatMayRenderBlank,
@@ -28,12 +29,16 @@ const SEED = readFileSync(
   'utf8'
 );
 
+const { MEMBER_LETTERS } = (await import(
+  path.resolve(here, '../../../../database/scripts/member-letters.ts')
+)) as { MEMBER_LETTERS: Record<string, string> };
+
 function seedEntry(name: string) {
   const start = SEED.indexOf(`name: '${name}'`);
   if (start < 0) throw new Error(`seed entry for ${name} not found`);
   const entry = SEED.slice(start, SEED.indexOf('\n  },', start));
   const subject = /subject: '([^']*)'/.exec(entry)?.[1];
-  const htmlBody = /htmlBody: `([^`]*)`/.exec(entry)?.[1];
+  const htmlBody = MEMBER_LETTERS[name];
   const textBody = /textBody: `([^`]*)`/.exec(entry)?.[1];
   if (!subject || !htmlBody || !textBody) throw new Error('seed entry fields');
   return { subject, htmlBody, textBody: textBody.replaceAll('\\n', '\n') };
@@ -64,6 +69,12 @@ const COURSE = {
   buttonLabel: 'Go to the course',
 };
 const BRAND = {
+  ...letterDress({
+    look: 'today',
+    primaryColor: '#111111',
+    backgroundColor: null,
+  }),
+  poweredBy: '',
   platformName: 'Revelations',
   logoUrl: 'https://revelations.studio/logo.png',
   primaryColor: '#111111',
@@ -102,13 +113,13 @@ describe('purchase-access-restored (late win, Q5)', () => {
     const { html, text } = render(ITEM);
     expect(html.missingTokens).toEqual([]);
     expect(html.unknownTokens).toEqual([]);
-    expect(html.content).toContain('<h1>Your access is back</h1>');
+    expect(html.content).toContain('>Your access is back</h1>');
     expect(html.content).toContain(
-      '<p>Your bank has confirmed your payment for <strong>Winter Light</strong>, so it&#x27;s back in your library and ready to watch.</p>'
+      '>Your bank has confirmed your payment for <strong>Winter Light</strong>, so it&#x27;s back in your library and ready to watch.</p>'
     );
-    expect(html.content).toContain(
-      `<a href="${ITEM.itemUrl}" class="button" style="color:white;">Watch now</a>`
-    );
+    expect(html.content).toContain(`<a href="${ITEM.itemUrl}" class="l-btn"`);
+    expect(html.content).toContain('>Watch now</a>');
+    expect(html.content).toContain('<strong>Winter Light</strong>');
     expect(text.content).toContain(
       "Your bank has confirmed your payment for Winter Light, so it's back in your library and ready to watch."
     );
@@ -121,7 +132,7 @@ describe('purchase-access-restored (late win, Q5)', () => {
     const { html, text } = render(COURSE);
     expect(html.missingTokens).toEqual([]);
     expect(html.content).toContain(
-      '<p>Your bank has confirmed your payment for <strong>Colour Grading Masterclass</strong>, so the course is open to you again.</p>'
+      '>Your bank has confirmed your payment for <strong>Colour Grading Masterclass</strong>, so the course is open to you again.</p>'
     );
     expect(html.content).toContain('>Go to the course</a>');
     expect(text.content).toContain(`Go to the course: ${COURSE.itemUrl}`);

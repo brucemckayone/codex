@@ -66,7 +66,8 @@ categories, slot `public:topics:v4`). The journey card lists
 |---|---|---|---|
 | GET | `/api/content/public` | `auth: 'none'` | List published content for an org or a creator (orgId, creatorId or slug required; `category` needs orgId). Only a by-slug read of a PUBLIC piece (`isPublicContent`: free and no gate) carries its body; an entitled reader gets a gated body from `/stream?include=body` (Codex-039vo) |
 | GET | `/api/content/public/discover` | `auth: 'none'` | Platform-wide content browse |
-| GET | `/api/content/public/share/:kind/:id/:name.jpg` | `auth: 'none'` | The JPEG a link to a `piece`, `portal` or `topic` shows; 404 unless public. No shared preset: `FileResult` says how long (`share-path.ts` says the address) |
+| GET | `/api/content/public/share/:kind/:id/:name.jpg` | `auth: 'none'` | The JPEG a link to a `piece`, `portal`, `topic` shows; 404 unless public |
+| GET | `/api/content/public/email-logo/:id/:version.png` | `auth: 'none'` | Logo in emails |
 
 ### Media (`/api/media`)
 

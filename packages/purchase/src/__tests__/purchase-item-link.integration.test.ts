@@ -5,7 +5,8 @@
  * buyer. `findItemLink` reads what the item's own page is found by: the real
  * slug, its org's slug, or for personal content its creator's username. Real
  * Postgres, because the answer is three joins keyed by the purchase, and a
- * deleted row on any of them is the difference between a page and a 404.
+ * deleted row on any of them is the difference between a page, the space's
+ * library and nowhere.
  */
 
 import { randomUUID } from 'node:crypto';
@@ -214,17 +215,48 @@ describe('PurchaseService.findItemLink (Codex-0u7kb)', () => {
     });
   });
 
-  describe('no page to link to: null', () => {
-    it('an unknown purchase', async () => {
-      expect(await service.findItemLink(randomUUID())).toBeNull();
-    });
-
+  describe('no page any more: the library of the space that sold it', () => {
     it('deleted content', async () => {
       const org = await seedOrg();
       const item = await seedContent(org.id, { deletedAt: new Date() });
       const purchase = await seedPurchase({ contentId: item.id }, org.id);
 
-      expect(await service.findItemLink(purchase.id)).toBeNull();
+      expect(await service.findItemLink(purchase.id)).toEqual({
+        kind: 'library',
+        organizationSlug: org.slug,
+      });
+    });
+
+    // Its dashboard finds only a published course, so it would be a 404.
+    it('a course no longer published (archived)', async () => {
+      const org = await seedOrg();
+      const course = await seedCourse(org.id, {
+        status: 'archived',
+        offSaleAt: new Date(),
+      });
+      const purchase = await seedPurchase({ courseId: course.id }, org.id);
+
+      expect(await service.findItemLink(purchase.id)).toEqual({
+        kind: 'library',
+        organizationSlug: org.slug,
+      });
+    });
+
+    it('a deleted course', async () => {
+      const org = await seedOrg();
+      const course = await seedCourse(org.id, { deletedAt: new Date() });
+      const purchase = await seedPurchase({ courseId: course.id }, org.id);
+
+      expect(await service.findItemLink(purchase.id)).toEqual({
+        kind: 'library',
+        organizationSlug: org.slug,
+      });
+    });
+  });
+
+  describe('nowhere to link to: null', () => {
+    it('an unknown purchase', async () => {
+      expect(await service.findItemLink(randomUUID())).toBeNull();
     });
 
     it('content whose org is deleted', async () => {
@@ -245,26 +277,6 @@ describe('PurchaseService.findItemLink (Codex-0u7kb)', () => {
     it('personal content whose creator is deleted', async () => {
       const item = await seedContent(null, { creatorId: deletedCreatorId });
       const purchase = await seedPurchase({ contentId: item.id }, null);
-
-      expect(await service.findItemLink(purchase.id)).toBeNull();
-    });
-
-    // Its dashboard finds only a published course, so it would be a 404.
-    it('a course no longer published (archived)', async () => {
-      const org = await seedOrg();
-      const course = await seedCourse(org.id, {
-        status: 'archived',
-        offSaleAt: new Date(),
-      });
-      const purchase = await seedPurchase({ courseId: course.id }, org.id);
-
-      expect(await service.findItemLink(purchase.id)).toBeNull();
-    });
-
-    it('a deleted course', async () => {
-      const org = await seedOrg();
-      const course = await seedCourse(org.id, { deletedAt: new Date() });
-      const purchase = await seedPurchase({ courseId: course.id }, org.id);
 
       expect(await service.findItemLink(purchase.id)).toBeNull();
     });

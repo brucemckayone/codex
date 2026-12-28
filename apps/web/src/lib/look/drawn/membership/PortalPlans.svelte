@@ -4,7 +4,7 @@
   with it. What each press does is `$lib/membership/portal-plans.svelte`'s.
 -->
 <script lang="ts">
-  import { billingOptions, planView, retryOf } from '$lib/membership/course-plans';
+  import { billingOptions, planCancelTicks, planView, retryOf } from '$lib/membership/course-plans';
   import type { OpenedMembership } from '$lib/membership/opened.svelte';
   import { confirmWords } from '$lib/membership/plan';
   import { createPortalPlans, keepWords, planRefusalWords } from '$lib/membership/portal-plans.svelte';
@@ -92,7 +92,7 @@
             {#if engraving || view.cover}<span class="mb__art"><Engraving {engraving} cover={view.cover} sizes="15rem" /></span>{/if}
           {/snippet}
           <p>{#if view.price}<b>{m.drawn_mb_pays({ price: view.price })}</b>{' '}{/if}{view.status}</p>
-          <p class="mb__note">{view.opens}</p>
+          {#if view.opens}<p class="mb__note">{view.opens}</p>{/if}
           {#if isOpen === 'change' && other}
             <Confirm
               {change}
@@ -111,13 +111,7 @@
           {:else if isOpen === 'cancel'}
             <div class="mb__sure">
               <p>{m.membership_pp_cancel_lead({ name: view.name })}</p>
-              <Ticks
-                ticks={[
-                  m.membership_pp_tick_open({ date }),
-                  m.membership_pp_tick_close(),
-                  ...(member ? [m.membership_pp_tick_member()] : []),
-                ]}
-              />
+              <Ticks ticks={planCancelTicks(plan, member)} />
               <div class="mb__act">
                 <button type="button" class="dr-btn" aria-disabled={held.busy === plan.id} onclick={() => did(plan, () => held.cancel(plan))}>
                   {held.busy === plan.id ? m.membership_cancelling() : m.membership_cancel_on({ date })}

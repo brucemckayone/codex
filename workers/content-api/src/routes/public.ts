@@ -17,6 +17,7 @@ import {
 import type { HonoEnv } from '@codex/shared-types';
 import {
   contentTypeEnum,
+  emailLogoParamsSchema,
   orgIdQuerySchema,
   sharePictureParamsSchema,
   z,
@@ -334,6 +335,31 @@ app.get(
         keep: lasting ? 'year' : 'hour',
       });
     },
+  })
+);
+
+/**
+ * GET /api/content/public/email-logo/:id/:version.png
+ * A space's logo as its emails show it: a small PNG, whatever was uploaded.
+ * Asked for by mail programs and the services that fetch pictures for them.
+ *
+ * It goes by the space's id and nothing else: no address is taken. The version
+ * makes a new logo a new address (`emailLogoPath`) and is not read. Whatever it
+ * says, the answer is the logo the space has now, so it is kept for an hour.
+ *
+ * Security: Public endpoint, API rate limit. A space without a logo, and one
+ * whose logo no small copy can be made of, is a 404.
+ */
+app.get(
+  '/email-logo/:id/:file',
+  procedure({
+    policy: { auth: 'none', rateLimit: 'api' },
+    input: { params: emailLogoParamsSchema },
+    handler: async (ctx) =>
+      new FileResult(
+        await ctx.services.imageProcessing.emailLogo(ctx.input.params.id),
+        { contentType: 'image/png', keep: 'hour' }
+      ),
   })
 );
 

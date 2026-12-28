@@ -7,6 +7,11 @@ import { MAX_IMAGE_SIZE_BYTES } from './image';
  * `@codex/validation/pure` without loading a schema).
  */
 
+// ── People (`auth.ts`) ─────────────────────────────────────────────────────
+
+/** The longest name somebody may join under: the form's, and the auth worker's. */
+export const PERSON_NAME_MAX_LENGTH = 100;
+
 // ── Content (`content/content-schemas.ts`) ─────────────────────────────────
 
 /** A content title's limit: the editor's field stops where a save would be refused. */

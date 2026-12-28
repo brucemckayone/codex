@@ -127,6 +127,27 @@ export async function subscriptionForStripeId(
   return undefined;
 }
 
+/**
+ * The space a subscription's payment was to: from the payouts made of it, or,
+ * for a payment that paid nobody (a second subscription's), from its invoice.
+ * Null for a payment of anything else, and for a course of no space.
+ */
+export async function spaceOfPayment(
+  deps: SubscriptionChargeDeps,
+  chargeId: string,
+  paymentIntentId: string | null
+): Promise<string | null> {
+  const paidOut = await subscriptionFromPayoutRows(deps, chargeId);
+  if (paidOut) return paidOut.organizationId;
+  const invoice = await invoiceForPaymentIntent(deps, paymentIntentId);
+  if (!invoice?.stripeSubscriptionId) return null;
+  const billed = await subscriptionForStripeId(
+    deps,
+    invoice.stripeSubscriptionId
+  );
+  return billed?.organizationId ?? null;
+}
+
 /** Stripe still bills it: not cancelled, and not an expired first invoice. */
 export async function isLiveAtStripe(
   deps: SubscriptionChargeDeps,

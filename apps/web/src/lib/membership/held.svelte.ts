@@ -176,13 +176,21 @@ export function createHeld(deps: HeldDeps) {
   }
 
   async function cancel() {
-    const { periodEnd } = deps.plan();
+    const { periodEnd, disputed, tierName } = deps.plan();
     const until = periodEnd ? formatSentenceDate(periodEnd) : '';
     const next = await write('cancel', () =>
       cancelSubscription({ organizationId: deps.orgId() })
     );
     if (!next) return;
     open = '';
+    if (disputed) {
+      // Closed already, and it cannot be taken back until that is settled.
+      toast.add({
+        title: m.membership_cancelled_ends({ name: tierName, date: until }),
+        variant: 'neutral',
+      });
+      return;
+    }
     toast.add({
       title: m.membership_cancelled({ date: until }),
       variant: 'neutral',

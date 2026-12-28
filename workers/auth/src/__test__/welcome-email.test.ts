@@ -29,13 +29,20 @@ const mockExecutionCtx = {
   passThroughOnException: vi.fn(),
 } as unknown as ExecutionContext;
 
+/** A database that answers every read with these rows. */
+const dbOf = (rows: () => Promise<{ id: string }[]>) =>
+  ({
+    select: () => ({ from: () => ({ where: () => ({ limit: rows }) }) }),
+  }) as unknown as Database;
+const noSpace = dbOf(async () => []);
+
 describe('sendWelcomeEmail', () => {
   beforeEach(() => {
     vi.clearAllMocks();
   });
 
-  it('calls sendEmailToWorker with the welcome template and transactional category', () => {
-    sendWelcomeEmail(mockEnv, mockExecutionCtx, {
+  it('calls sendEmailToWorker with the welcome template and transactional category', async () => {
+    await sendWelcomeEmail(mockEnv, noSpace, mockExecutionCtx, {
       name: 'Alice',
       email: 'alice@example.com',
     });
@@ -46,6 +53,7 @@ describe('sendWelcomeEmail', () => {
       toName: 'Alice',
       templateName: 'welcome',
       category: 'transactional',
+      organizationId: null,
       data: {
         userName: 'Alice',
         loginUrl: 'https://example.com/login',
@@ -54,8 +62,32 @@ describe('sendWelcomeEmail', () => {
     });
   });
 
-  it("falls back to userName='there' when name is null", () => {
-    sendWelcomeEmail(mockEnv, mockExecutionCtx, {
+  it.each([
+    ['of-blood-and-bones', 'the-space'],
+    ['yoga-studio', null],
+  ])('leads to the space the address was confirmed on, and names it only if we vouch for it (%s: %s)', async (slug, organizationId) => {
+    const space = `https://${slug}.revelations.studio`;
+    await sendWelcomeEmail(
+      { ...mockEnv, WEB_APP_URL: 'https://revelations.studio' },
+      dbOf(async () => [{ id: 'the-space' }]),
+      mockExecutionCtx,
+      { name: 'Alice', email: 'alice@example.com' },
+      new Request('https://auth.revelations.studio/api/auth/verify-email', {
+        headers: { 'X-Joined-From': `${space}/` },
+      })
+    );
+
+    const [, , mail] = vi.mocked(sendEmailToWorker).mock.calls[0] ?? [];
+    expect(mail?.data).toEqual({
+      userName: 'Alice',
+      loginUrl: `${space}/login`,
+      exploreUrl: space,
+    });
+    expect(mail?.organizationId).toBe(organizationId);
+  });
+
+  it("falls back to userName='there' when name is null", async () => {
+    await sendWelcomeEmail(mockEnv, noSpace, mockExecutionCtx, {
       name: null,
       email: 'no-name@example.com',
     });
@@ -65,10 +97,10 @@ describe('sendWelcomeEmail', () => {
     expect(call?.[2]?.toName).toBeUndefined();
   });
 
-  it('handles empty WEB_APP_URL by passing empty exploreUrl', () => {
+  it('handles empty WEB_APP_URL by passing empty exploreUrl', async () => {
     const envNoUrl = { WORKER_SHARED_SECRET: 's' } as unknown as AuthBindings;
 
-    sendWelcomeEmail(envNoUrl, mockExecutionCtx, {
+    await sendWelcomeEmail(envNoUrl, noSpace, mockExecutionCtx, {
       name: 'Bob',
       email: 'bob@example.com',
     });
@@ -79,43 +111,25 @@ describe('sendWelcomeEmail', () => {
       exploreUrl: '',
     });
   });
-
-  it('returns void (synchronous)', () => {
-    const result = sendWelcomeEmail(mockEnv, mockExecutionCtx, {
-      name: 'C',
-      email: 'c@example.com',
-    });
-    expect(result).toBeUndefined();
-  });
 });
 
 describe('wasWelcomeEmailSent', () => {
-  function makeDb(rows: Array<{ id: string }>): Database {
-    const limit = vi.fn().mockResolvedValue(rows);
-    const where = vi.fn().mockReturnValue({ limit });
-    const from = vi.fn().mockReturnValue({ where });
-    const select = vi.fn().mockReturnValue({ from });
-    return { select } as unknown as Database;
-  }
-
   it('returns false when no prior welcome audit log exists', async () => {
-    const db = makeDb([]);
+    const db = dbOf(async () => []);
     const result = await wasWelcomeEmailSent(db, 'new-user@example.com');
     expect(result).toBe(false);
   });
 
   it('returns true when a prior welcome audit log row exists', async () => {
-    const db = makeDb([{ id: 'audit-row-1' }]);
+    const db = dbOf(async () => [{ id: 'audit-row-1' }]);
     const result = await wasWelcomeEmailSent(db, 'returning@example.com');
     expect(result).toBe(true);
   });
 
   it('propagates DB errors so the caller can decide (caller catches in afterEmailVerification)', async () => {
-    const limit = vi.fn().mockRejectedValue(new Error('connection refused'));
-    const where = vi.fn().mockReturnValue({ limit });
-    const from = vi.fn().mockReturnValue({ where });
-    const select = vi.fn().mockReturnValue({ from });
-    const db = { select } as unknown as Database;
+    const db = dbOf(async () => {
+      throw new Error('connection refused');
+    });
 
     await expect(wasWelcomeEmailSent(db, 'x@example.com')).rejects.toThrow(
       'connection refused'

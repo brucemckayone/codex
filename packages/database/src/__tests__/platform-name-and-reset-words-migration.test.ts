@@ -17,6 +17,7 @@ import { fileURLToPath } from 'node:url';
 import { PLATFORM_NAME } from '@codex/constants';
 import { and, eq, inArray, isNull, sql } from 'drizzle-orm';
 import { describe, expect, it } from 'vitest';
+import before from './letters-before-0144.json' with { type: 'json' };
 
 const HAS_DB = ['LOCAL_PROXY', 'NEON_BRANCH'].includes(
   process.env.DB_METHOD || ''
@@ -25,21 +26,19 @@ const HAS_DB = ['LOCAL_PROXY', 'NEON_BRANCH'].includes(
 const here = path.dirname(fileURLToPath(import.meta.url));
 const read = (file: string) => readFileSync(path.resolve(here, file), 'utf8');
 const MIGRATION = read('../migrations/0142_platform_name_and_reset_words.sql');
-const SEED = read('../../scripts/seed-email-templates.ts');
 
 const TEMPLATE = 'password-reset';
 const OLD = 'This link expires in {{expiryHours}} hours.';
 const NEW =
   'You can use this link once, and it stops working after {{expiryHours}} hour.';
 
-/** The seed's own two bodies for a template. */
-function seeded(name: string): { htmlBody: string; textBody: string } {
-  const start = SEED.indexOf(`name: '${name}'`);
-  const entry = SEED.slice(start, SEED.indexOf('\n  },', start));
-  const htmlBody = /htmlBody: `([^`]*)`/.exec(entry)?.[1];
-  const textBody = /textBody: `([^`]*)`/.exec(entry)?.[1];
-  if (start < 0 || !htmlBody || !textBody) throw new Error(`no seed: ${name}`);
-  return { htmlBody, textBody };
+/** The seed's own two bodies for a template, as they were at 0142: 0144 gave it a new look. */
+function seeded(name: keyof typeof before): {
+  htmlBody: string;
+  textBody: string;
+} {
+  const { html, text } = before[name][0] ?? { html: '', text: '' };
+  return { htmlBody: html, textBody: text };
 }
 
 /** Thrown to roll the transaction back once the rows are read. */

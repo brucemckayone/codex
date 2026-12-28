@@ -47,6 +47,7 @@ import {
   courseSubscriptions,
   courses,
   emailAuditLogs,
+  organizations,
   type PriceChangeState,
   type PriceMoveHeldReason,
   type PriceMoveSkipReason,
@@ -72,6 +73,7 @@ import {
   schedulePriceChange,
   sendPriceChangeNotice,
 } from './pending-price-change';
+import { priceNoticeData } from './price-notice';
 import { MOVE_TIER_ID_KEY } from './tier-move';
 
 /**
@@ -127,8 +129,8 @@ export interface PriceMoveStepDeps {
   /** Sends the 30-day notice and reports notifications-api's answer. */
   mailer: PriceChangeNoticeMailer;
   obs: PriceMovesLogger;
-  /** Base of the notice's manage link. */
-  webAppUrl?: string;
+  /** The worker's `ENVIRONMENT`: the notice links its space's address. */
+  environment: string;
   /**
    * A member waiting to move to the repriced tier now has a later price to
    * show on their account (`pendingTierChange.laterPrice`).
@@ -189,6 +191,7 @@ interface MoveRow {
   stripeSubscriptionId: string;
   userId: string;
   organizationId: string;
+  orgSlug: string;
   /** After this run's claim. */
   attempts: number;
   noticeAt: Date | null;
@@ -597,7 +600,7 @@ async function loadRows(run: Run, batch: Claim[]): Promise<MoveRow[]> {
            m."effective_at", m."last_error", m."held_reason",
            c."kind", c."tier_id", c."interval", c."from_amount_cents",
            c."new_amount_cents", c."new_stripe_price_id",
-           u."email", u."name",
+           u."email", u."name", o."slug" AS org_slug,
            COALESCE(t."name", co."title") AS plan_name,
            COALESCE(s."status", cs."status") AS sub_status,
            COALESCE(s."ended_at", cs."ended_at") AS sub_ended_at,
@@ -607,6 +610,7 @@ async function loadRows(run: Run, batch: Claim[]): Promise<MoveRow[]> {
            s."pending_billing_interval"
       FROM ${subscriptionPriceMoves} m
       JOIN ${priceChanges} c ON c."id" = m."price_change_id"
+      JOIN ${organizations} o ON o."id" = m."organization_id"
       LEFT JOIN ${users} u ON u."id" = m."user_id"
       LEFT JOIN ${subscriptions} s ON s."id" = m."subscription_id"
       LEFT JOIN ${courseSubscriptions} cs ON cs."id" = m."course_subscription_id"
@@ -626,6 +630,7 @@ async function loadRows(run: Run, batch: Claim[]): Promise<MoveRow[]> {
     stripeSubscriptionId: String(r.stripe_subscription_id),
     userId: String(r.user_id),
     organizationId: String(r.organization_id),
+    orgSlug: String(r.org_slug),
     attempts: Number(r.attempts),
     noticeAt: toDate(r.notice_at),
     effectiveAt: toDate(r.effective_at),
@@ -863,7 +868,10 @@ async function workRow(
           organizationId: row.organizationId,
           // priceMoveId is not a token: the data schema strips it before
           // rendering, and the email log keeps it, for the unknown check.
-          data: { ...noticeData(run, row, notice), priceMoveId: row.id },
+          data: {
+            ...priceNoticeData(run.deps, row, notice),
+            priceMoveId: row.id,
+          },
         });
         if (failure) {
           seen.failure = failure;
@@ -1032,45 +1040,6 @@ async function foundInEmailLog(
   `);
   const [hit] = found.rows as Array<{ updated_at: unknown }>;
   return hit ? toDate(hit.updated_at) : null;
-}
-
-const gbp = (cents: number) => `£${(cents / 100).toFixed(2)}`;
-
-/**
- * The notice's words. The "from" figure is what they are billed today, read
- * off their live item: someone grandfathered pays something other than the
- * previous list price (Codex-2hxff.40).
- */
-function noticeData(
-  run: Run,
-  row: MoveRow,
-  notice: PriceChangeNotice
-): Record<string, string> {
-  let fromCents = notice.currentAmountCents;
-  if (fromCents === null) {
-    // PriceChangeNotice says this never happens: the email may then quote a
-    // figure this person is not billed.
-    run.deps.obs.error(
-      'Price moves: live price has no unit amount; quoting the previous list price',
-      {
-        errorId: crypto.randomUUID(),
-        priceChangeId: row.priceChangeId,
-        priceMoveId: row.id,
-      }
-    );
-    fromCents = row.fromAmountCents;
-  }
-  return {
-    userName: row.name || 'there',
-    planName: row.planName || 'your subscription',
-    oldPriceFormatted: gbp(fromCents),
-    newPriceFormatted: gbp(row.newAmountCents),
-    billingInterval: row.interval,
-    effectiveDate: notice.effectiveAt.toLocaleDateString('en-GB', {
-      timeZone: 'UTC',
-    }),
-    manageUrl: `${run.deps.webAppUrl ?? ''}/account/subscriptions`,
-  };
 }
 
 function noticeCode(failure: NoticeFailure): string {

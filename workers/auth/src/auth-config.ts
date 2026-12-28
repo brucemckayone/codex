@@ -20,6 +20,7 @@ import {
   wasWelcomeEmailSent,
 } from './email';
 import { LINK_HOURS } from './link-hours';
+import { refuseLongName } from './names';
 import { handlePasswordChangedHook } from './password-changed-hook';
 import { deleteSessionCopies, renewSessionCopy } from './session-copies';
 import type { AuthBindings, AuthEnv } from './types';
@@ -182,7 +183,7 @@ export function createAuthInstance(options: AuthConfigOptions) {
         // response returns immediately. Same fire-and-forget pattern as the
         // welcome email (see email.ts sendWelcomeEmail).
         executionCtx.waitUntil(
-          sendVerificationEmail(env, user, token, request).catch(() => {
+          sendVerificationEmail(env, db, user, token, request).catch(() => {
             // Email delivery must never surface as an auth error. The
             // notifications-api audit log captures delivery failures.
           })
@@ -193,13 +194,16 @@ export function createAuthInstance(options: AuthConfigOptions) {
       // The send itself is fire-and-forget via waitUntil and never blocks.
       // ALL errors are caught — a thrown error here would propagate out of BetterAuth's
       // handler and turn a successful verification into a 500.
-      afterEmailVerification: async (user) => {
+      afterEmailVerification: async (user, request?: Request) => {
         try {
           if (await wasWelcomeEmailSent(db, user.email)) return;
-          sendWelcomeEmail(env, executionCtx, {
-            name: user.name,
-            email: user.email,
-          });
+          await sendWelcomeEmail(
+            env,
+            db,
+            executionCtx,
+            { name: user.name, email: user.email },
+            request
+          );
         } catch {
           // Never let welcome-email plumbing fail a successful verification.
         }
@@ -225,7 +229,7 @@ export function createAuthInstance(options: AuthConfigOptions) {
         // Fire-and-forget for the same reason as sendVerificationEmail above:
         // never block the auth HTTP response on external email delivery.
         executionCtx.waitUntil(
-          sendPasswordResetEmail(env, user, token, request).catch(() => {
+          sendPasswordResetEmail(env, db, user, token, request).catch(() => {
             // Delivery failures are captured in the notifications audit log.
           })
         );
@@ -270,8 +274,10 @@ export function createAuthInstance(options: AuthConfigOptions) {
     // routes) and sends the password-changed confirmation email. See
     // password-changed-hook.ts for the full mechanism note.
     hooks: {
+      // `async`: BetterAuth awaits it, and a refusal is its rejection.
+      before: createAuthMiddleware(async (ctx) => refuseLongName(ctx)),
       after: createAuthMiddleware(async (ctx) => {
-        await handlePasswordChangedHook(env, ctx);
+        await handlePasswordChangedHook(env, db, ctx);
       }),
     },
     // Paths the app does not use are closed: identity-api changes somebody's

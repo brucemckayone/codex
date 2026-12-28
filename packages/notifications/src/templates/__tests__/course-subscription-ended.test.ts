@@ -4,6 +4,7 @@
  * leaves a token that isn't on the list blank.
  */
 import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { templateDataSchemas } from '@codex/validation';
 import { expect, it } from 'vitest';
 import {
@@ -13,17 +14,16 @@ import {
 } from '../renderer';
 
 const NAME = 'course-subscription-ended';
-const SEED = readFileSync(
-  new URL(
-    '../../../../database/scripts/seed-email-templates.ts',
-    import.meta.url
-  ),
-  'utf8'
-);
+const scripts = new URL('../../../../database/scripts/', import.meta.url);
+const SEED = readFileSync(new URL('seed-email-templates.ts', scripts), 'utf8');
+// By its path: the scripts are outside what this package typechecks.
+const { MEMBER_LETTERS } = (await import(
+  fileURLToPath(new URL('member-letters.ts', scripts))
+)) as { MEMBER_LETTERS: Record<string, string> };
 const entry = SEED.slice(SEED.indexOf(`name: '${NAME}'`)).split('\n  },')[0];
 const words = {
   subject: /subject: '([^']*)'/.exec(entry ?? '')?.[1] ?? '',
-  html: /htmlBody: `([^`]*)`/.exec(entry ?? '')?.[1] ?? '',
+  html: MEMBER_LETTERS[NAME] ?? '',
   text: /textBody: `([^`]*)`/.exec(entry ?? '')?.[1] ?? '',
 };
 const DATA = {
@@ -36,6 +36,7 @@ const tokensIn = (text: string) =>
   [...text.matchAll(/\{\{(\w+)\}\}/g)].map(([, token]) => token ?? '');
 
 it('names what it is sent, and nothing else', () => {
+  expect(entry).toContain(`htmlBody: MEMBER_LETTERS['${NAME}']`);
   expect(templateDataSchemas[NAME].parse(DATA)).toEqual(DATA);
   const allowed = getAllowedTokens(NAME);
   for (const text of Object.values(words)) {

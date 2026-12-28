@@ -36,7 +36,7 @@ import type {
 import { formatPrice } from '$lib/utils/format';
 import * as m from '$paraglide/messages';
 import { openCardPage } from './card-page';
-import { retryOf } from './course-plans';
+import { retryOf, stateOf } from './course-plans';
 import { bannerOf, type Failure } from './payment-due';
 import { planOf, type SayPrice } from './plan';
 import { nextInvoices, settled, startMembershipReads } from './reads';
@@ -183,7 +183,8 @@ export function openMembership({
   const cardList = $derived(cards?.ok ? cards.value : null);
   const failures = $derived.by((): Failure[] => {
     const out: Failure[] = [];
-    if (member?.standing === 'due' && current) {
+    // In dispute there is no card to put right: the plan says what is going on.
+    if (member?.standing === 'due' && !member.disputed && current) {
       out.push({
         kind: 'membership',
         name: member.tierName,
@@ -192,7 +193,7 @@ export function openMembership({
       });
     }
     for (const held of plansHeld) {
-      if (held.status === 'past_due') {
+      if (stateOf(held) === 'failed') {
         out.push({
           kind: 'course',
           name: held.course.title,
