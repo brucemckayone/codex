@@ -5,7 +5,8 @@
  *
  * The plan is made by the studio's own request, so its product and prices are
  * real; the member's subscription, the renewal its card refuses and the one
- * that is paid are real too. Each event is signed with the secret of the route
+ * that is paid are real too: the member has a clock at Stripe that is moved a
+ * month on. Each event is signed with the secret of the route
  * production uses, /webhooks/stripe/subscription, and after each one the
  * question is a member's: does it open, and is my place kept?
  *
@@ -237,5 +238,6 @@ describe('A plan, by the events Stripe sends for it (real Stripe test mode)', ()
     expect(await now()).toEqual(shut('cancelled'));
     await deliver('customer.subscription.updated', running);
     expect(await now()).toEqual(shut('cancelled'));
-  }, 240_000);
+    // The clock's month takes Stripe up to two minutes.
+  }, 300_000);
 });

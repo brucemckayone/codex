@@ -127,10 +127,11 @@ joined, a renewal refused, given up on, paid after all, paused, taken up again,
 cancelled, ended. After each one it asks what the member can do: watch a video
 of the plan, and have their place in it remembered.
 - An event of another environment, and an old one that comes late, change nothing
-- A renewal is made at once with `billing_cycle_anchor: now`, never waited for
+- A renewal is a real one: the member has a clock at Stripe, which is moved a
+  month on (up to two minutes). From there the plan's dates are a month ahead
 - The states a test cannot bring about at Stripe in seconds (`unpaid`, `paused`)
   are written into the event; everything else in it is what Stripe answered
-- The plan, its prices and its subscription are ended in `afterAll`, also when
+- The plan, its prices, its subscription and the clock go in `afterAll`, also when
   the test fails halfway. Helpers: `helpers/selling-space.ts`
 
 ## Architecture

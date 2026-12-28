@@ -240,7 +240,12 @@ export interface JoinedPlan {
  * without the interval). As with `payCheckoutSession`, the session itself is
  * never paid in Stripe; the subscription and its invoice are real.
  *
- * The customer goes in `cleanUp`: deleting one ends every plan it has.
+ * The member is a customer with a clock of its own, so that a real renewal can
+ * come (`failRenewal`). A customer gets a clock only as it is made, and the
+ * app's has none: the session returned names the one with the clock.
+ *
+ * Both go in `cleanUp`: deleting a customer ends every plan it has, and
+ * deleting a clock deletes its customer.
  */
 export async function joinPlan(
   stripe: StripeClient,
@@ -251,11 +256,20 @@ export async function joinPlan(
     expand: ['line_items'],
   });
   const price = open.line_items?.data[0]?.price?.id;
-  const customer = open.customer;
-  if (!price || typeof customer !== 'string') {
+  const appsCustomer = open.customer;
+  if (!price || typeof appsCustomer !== 'string') {
     throw new Error(`Checkout Session ${sessionId} has no price or customer`);
   }
-  cleanUp.later(() => stripe.customers.del(customer));
+  cleanUp.later(() => stripe.customers.del(appsCustomer));
+  const clock = await stripe.testHelpers.testClocks.create({
+    frozen_time: Math.floor(Date.now() / 1000),
+    name: 'e2e: a plan and its renewal',
+  });
+  cleanUp.later(() => stripe.testHelpers.testClocks.del(clock.id));
+  const { id: customer } = await stripe.customers.create({
+    test_clock: clock.id,
+    metadata: stripeEnvMetadata(E2E_STRIPE_ENVIRONMENT),
+  });
 
   const { codex_billing_interval: _interval, ...metadata } =
     open.metadata ?? {};
@@ -275,6 +289,7 @@ export async function joinPlan(
       ...open,
       status: 'complete',
       payment_status: 'paid',
+      customer,
       subscription: subscription.id,
     },
     subscription,
@@ -282,31 +297,64 @@ export async function joinPlan(
   };
 }
 
+const HOUR = 60 * 60;
+
 /**
- * A renewal its card refuses: Stripe bills the plan's next period now, on a
- * card that can be kept but not charged. Returns the unpaid invoice, as on
- * `invoice.payment_failed`.
+ * A renewal its card refuses. The plan gets a card that can be kept but not
+ * charged, and its clock goes past the end of the period, and past the hour
+ * for which Stripe keeps a renewal's invoice as a draft. Returns the unpaid
+ * invoice, as on `invoice.payment_failed`.
+ *
+ * Moving the billing date to now would be quicker, but makes no invoice: in
+ * flexible billing, which our plans are in, only `always_invoice` does, and
+ * that credits the unused month against the new one
+ * (https://docs.stripe.com/billing/subscriptions/billing-cycle).
+ *
+ * From here on the plan's own time is a month ahead of ours.
  */
 export async function failRenewal(
   stripe: StripeClient,
-  { id, customer }: Subscription
+  { id, customer, items, test_clock }: Subscription
 ): Promise<Invoice> {
-  const overdue = await stripe.subscriptions.update(id, {
+  const periodEnd = items.data[0]?.current_period_end;
+  if (!periodEnd || !test_clock) {
+    throw new Error(`Subscription ${id} has no period or no clock to move`);
+  }
+  await stripe.subscriptions.update(id, {
     default_payment_method: await cardOn(
       stripe,
       idOf(customer),
       'pm_card_chargeCustomerFail'
     ),
-    billing_cycle_anchor: { type: 'now' },
-    proration_behavior: 'none',
-    payment_behavior: 'allow_incomplete',
   });
-  if (overdue.status !== 'past_due') {
+  const clock = idOf(test_clock);
+  await stripe.testHelpers.testClocks.advance(clock, {
+    frozen_time: periodEnd + 3 * HOUR,
+  });
+  await answerOf(
+    async () => {
+      const { status } = await stripe.testHelpers.testClocks.retrieve(clock);
+      if (status === 'internal_failure') {
+        throw new Error(`Stripe could not move the clock ${clock}`);
+      }
+      return status === 'ready' || undefined;
+    },
+    `The clock ${clock} did not arrive`,
+    120_000
+  );
+
+  const overdue = await stripe.subscriptions.retrieve(id);
+  const invoice = await latestInvoice(stripe, overdue);
+  if (
+    overdue.status !== 'past_due' ||
+    invoice.status !== 'open' ||
+    invoice.billing_reason !== 'subscription_cycle'
+  ) {
     throw new Error(
-      `Subscription ${id} is ${overdue.status} after a refused renewal`
+      `After a refused renewal subscription ${id} is ${overdue.status}, and its invoice ${invoice.id} is ${invoice.status} (${invoice.billing_reason})`
     );
   }
-  return latestInvoice(stripe, overdue);
+  return invoice;
 }
 
 /** The refused renewal, paid with a card that works: the plan runs again. */
@@ -357,7 +405,8 @@ export const DISPUTED_CARD = 'pm_card_createDispute';
 /** Ask Stripe until it has an answer; it works on a dispute in its own time. */
 async function answerOf<T>(
   ask: () => Promise<T | undefined>,
-  timeoutMessage: string
+  timeoutMessage: string,
+  timeout = 60_000
 ): Promise<T> {
   const answers: T[] = [];
   await waitFor(
@@ -366,7 +415,7 @@ async function answerOf<T>(
       if (answer !== undefined) answers.push(answer);
       return answers.length > 0;
     },
-    { timeout: 60_000, interval: 2_000, timeoutMessage }
+    { timeout, interval: 2_000, timeoutMessage }
   );
   return answers[0] as T;
 }
