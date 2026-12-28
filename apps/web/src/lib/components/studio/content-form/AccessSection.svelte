@@ -29,6 +29,7 @@
 -->
 <script lang="ts">
   import { PRICE_LIMITS } from '@codex/constants';
+  import { page } from '$app/state';
   import { Alert, Button } from '$lib/components/ui';
   import Skeleton from '$lib/components/ui/Skeleton/Skeleton.svelte';
   import * as m from '$paraglide/messages';
@@ -112,7 +113,7 @@
   );
   const subscribersUnavailable = $derived(!tiersLoaded && !isSubscribers);
 
-  const payoutsHref = $derived(payoutSetupHref(hasOrg));
+  const payoutsHref = $derived(payoutSetupHref(hasOrg, page));
 
   interface AccessOption {
     value: string;

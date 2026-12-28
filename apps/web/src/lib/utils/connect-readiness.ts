@@ -14,6 +14,7 @@
  */
 import { type QueryResult, queryErrorMessage } from '$lib/remote/query-result';
 import { deriveConnectState } from './bank-payouts';
+import { buildCreatorsUrl } from './subdomain';
 
 export interface ConnectReadinessStatus {
   isConnected: boolean;
@@ -209,10 +210,17 @@ export function moneyReadiness(
 }
 
 /**
- * Where payouts are set up: an org's content in its monetisation hub, a
- * personal piece on the creator's earnings page. Root-relative studio paths
- * (the org is in the subdomain).
+ * Where whoever looks sets up their OWN payouts, which is what publishing a
+ * piece that earns asks for. For the owner that is the space's money page, for
+ * everybody else their earnings page: the money page is about the owner's
+ * account, and turns a creator away.
  */
-export function payoutSetupHref(inOrg: boolean): string {
-  return inOrg ? '/studio/monetisation' : '/studio/earnings';
+export function payoutSetupHref(
+  inOrg: boolean,
+  page: { url: URL; data?: Record<string, unknown> }
+): string {
+  if (!inOrg) return '/studio/earnings';
+  return page.data?.userRole === 'owner'
+    ? '/studio/monetisation'
+    : buildCreatorsUrl(page.url, '/studio/earnings');
 }

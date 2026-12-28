@@ -10,6 +10,7 @@
  */
 
 import { isMediaOnItsWay, MEDIA_STATUS } from '@codex/constants';
+import { page } from '$app/state';
 import { mediaStatus } from '$lib/client/media-status.svelte';
 import { uploadQueue } from '$lib/client/upload-queue.svelte';
 import { getMediaItem } from '$lib/remote/media.remote';
@@ -191,7 +192,7 @@ export function createPublishReads(options: PublishReadsOptions) {
       return payouts.failedAgain;
     },
     get payoutsHref() {
-      return payoutSetupHref(options.organizationId() !== null);
+      return payoutSetupHref(options.organizationId() !== null, page);
     },
     /** A failure shows through `connectUnread`, and the read logs it. */
     /** Resolves once the re-read settles; never rejects. */

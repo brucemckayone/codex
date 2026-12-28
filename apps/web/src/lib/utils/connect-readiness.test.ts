@@ -4,6 +4,7 @@ import {
   connectQueryState,
   isConnectReady,
   moneyReadiness,
+  payoutSetupHref,
   readPayouts,
 } from './connect-readiness';
 
@@ -280,5 +281,29 @@ describe('readPayouts', () => {
         error: undefined,
       })
     ).toBe('ready');
+  });
+});
+
+describe('payoutSetupHref: where whoever looks sets up their own payouts', () => {
+  const at = (userRole?: string) => ({
+    url: new URL('https://hollow-oak.revelations.studio/studio/content/c1'),
+    data: { userRole },
+  });
+
+  it("is the space's money page for its owner", () => {
+    expect(payoutSetupHref(true, at('owner'))).toBe('/studio/monetisation');
+  });
+
+  it.each([
+    'creator',
+    'admin',
+  ])('is their own earnings page for a %s, who can set up nothing on it', (role) => {
+    expect(payoutSetupHref(true, at(role))).toBe(
+      'https://creators.revelations.studio/studio/earnings'
+    );
+  });
+
+  it('is the earnings page for a piece of their own', () => {
+    expect(payoutSetupHref(false, at())).toBe('/studio/earnings');
   });
 });

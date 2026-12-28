@@ -183,10 +183,12 @@ vi.mock('$app/navigation', () => ({
 }));
 /** A move kit already has under way: `to` while it loads. */
 const moving = vi.hoisted(() => ({ to: null as unknown }));
+const who = vi.hoisted(() => ({ userRole: 'owner' }));
 vi.mock('$app/state', () => ({
   page: {
     url: new URL('https://alpha.lvh.me/studio/content/c1/edit?step=publish'),
     state: {},
+    data: who,
   },
   navigating: moving,
 }));
@@ -648,6 +650,24 @@ describe('PublishStep · who can watch', () => {
       document.querySelector<HTMLInputElement>('input[value="paid"]')?.disabled
     ).toBe(true);
     expect(publishButton()?.disabled).toBe(true);
+  });
+
+  test("a creator in somebody else's space is led to their own payouts", () => {
+    connect.ready = false;
+    who.userRole = 'creator';
+    try {
+      render(draft({ isFree: false, isPurchasable: true, priceCents: 1200 }));
+      const links = [
+        ...document.querySelectorAll('.publish-gap-fix, .payouts-link'),
+      ];
+      expect(links.length).toBeGreaterThan(0);
+      for (const link of links)
+        expect(link.getAttribute('href')).toMatch(
+          /^https:\/\/creators\.lvh\.me[^/]*\/studio\/earnings$/
+        );
+    } finally {
+      who.userRole = 'owner';
+    }
   });
 
   test('a price with a thousands comma is the price published and saved', async () => {
