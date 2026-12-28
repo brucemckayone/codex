@@ -36,6 +36,7 @@ import {
   eq,
   inArray,
   isNotNull,
+  lt,
   ne,
   notInArray,
   or,
@@ -94,7 +95,12 @@ export type SupersededSubscriptionRefund =
       /** The old subscription's tier. */
       tierName: string;
     }
-  | { kind: 'course'; courseTitle: string };
+  | {
+      kind: 'course';
+      courseTitle: string;
+      /** Nothing stands: the portal was deleted before the plan was recorded. */
+      gone?: true;
+    };
 
 /**
  * A subscription the refund cancelled now; or a duplicate's refund, or an
@@ -129,6 +135,9 @@ const PERIOD_BILLING_REASONS: readonly string[] = [
   'subscription_cycle',
 ];
 
+const isOverAtStripe = ({ status }: Stripe.Subscription): boolean =>
+  status === 'canceled' || status === 'incomplete_expired';
+
 /** A refund is full once everything charged has been refunded. */
 export function isFullRefund(
   charge: Pick<RefundedCharge, 'amountCents' | 'amountRefundedCents'>
@@ -149,6 +158,7 @@ export function isFullRefund(
  * and asks Stripe no more: it returns what the buyer's email says. So does
  * the refund of a subscription that is not live (ended, or in a status that
  * grants nothing) while the user holds a live one for the same org or course.
+ * That of a plan that bought nothing cancels it, whichever payment it is.
  */
 export async function cancelForFullRefund(
   deps: SubscriptionRefundDeps,
@@ -185,6 +195,36 @@ export async function cancelForFullRefund(
     return { duplicate };
   }
   const superseded = await supersededRefund(deps, subscription);
+  if (superseded?.kind === 'course' && superseded.gone) {
+    // None of its payments bought anything, so none is to follow. The refund
+    // may be support's, made because ours was refused (`endRevived`), which
+    // cancels only after it. Its deletion's own event ends our row.
+    const isOver = async () =>
+      isOverAtStripe(
+        await deps.stripe.subscriptions.retrieve(stripeSubscriptionId)
+      );
+    const wasOver = await isOver();
+    if (!wasOver) {
+      try {
+        await deps.stripe.subscriptions.cancel(
+          stripeSubscriptionId,
+          {
+            prorate: false,
+            cancellation_details: { comment: 'Refunded: its portal is gone' },
+          },
+          { idempotencyKey: `${charge.chargeId}_refund_gone` }
+        );
+      } catch (error) {
+        // Ours cancels right after its refund, so it may have been first.
+        if (!(await isOver())) throw error;
+      }
+    }
+    deps.obs.info(
+      'Full refund of a plan whose portal was gone before it was recorded',
+      { ...context, cancelled: !wasOver }
+    );
+    return { superseded };
+  }
   if (superseded) {
     deps.obs.info(
       'Full refund of an ended subscription beside a live one; nothing to cancel',
@@ -204,7 +244,7 @@ export async function cancelForFullRefund(
   }
 
   const live = await deps.stripe.subscriptions.retrieve(stripeSubscriptionId);
-  if (live.status === 'canceled' || live.status === 'incomplete_expired') {
+  if (isOverAtStripe(live)) {
     // Already ended at Stripe: its customer.subscription.deleted ends it here.
     deps.obs.info(
       'Full refund of an ended subscription; nothing to cancel',
@@ -310,7 +350,8 @@ async function duplicateRefund(
  * cancels, so the refund's own event can find the old subscription still
  * active at Stripe: our row, not Stripe, says it is not live. (Our row live
  * and canceled at Stripe cannot sit beside another live row: the one-live
- * index forbids two.)
+ * index forbids two.) And what it says of a plan that bought nothing, for its
+ * portal was gone before it was recorded (`boughtNothing`).
  */
 async function supersededRefund(
   deps: SubscriptionRefundDeps,
@@ -318,6 +359,18 @@ async function supersededRefund(
 ): Promise<SupersededSubscriptionRefund | undefined> {
   const liveStatuses = [...ACCESS_GRANTING_SUBSCRIPTION_STATUSES];
   if (subscription.kind === 'course') {
+    const [forNothing] = await deps.db
+      .select({ courseTitle: courses.title })
+      .from(courseSubscriptions)
+      .innerJoin(courses, eq(courses.id, courseSubscriptions.courseId))
+      .where(
+        and(
+          eq(courseSubscriptions.id, subscription.id),
+          lt(courses.deletedAt, courseSubscriptions.createdAt)
+        )
+      )
+      .limit(1);
+    if (forNothing) return { kind: 'course', ...forNothing, gone: true };
     const live = alias(courseSubscriptions, 'live');
     const [row] = await deps.db
       .select({ courseTitle: courses.title })

@@ -129,7 +129,13 @@ import {
   stillSoldAt,
   undoPlanPrices,
 } from './course-plan-prices';
-import { portalIsGone, rowFromStripe, whyItEnds } from './course-plan-recorded';
+import {
+  boughtNothing,
+  chargeRefundedInFull,
+  portalIsGone,
+  rowFromStripe,
+  whyItEnds,
+} from './course-plan-recorded';
 import {
   courseOwnedBy,
   courseSubscriptionNotFound,
@@ -1862,7 +1868,9 @@ export class CourseSubscriptionService extends BaseService {
       }
       await issueRefund(this.stripe, {
         chargeId,
-        reason: 'duplicate',
+        reason: isDuplicateSubscription(row)
+          ? 'duplicate'
+          : 'requested_by_customer',
         idempotencyKey: `refund_duplicate_${invoice.id}`,
         environment: this.environment,
       });
@@ -2183,22 +2191,6 @@ export class CourseSubscriptionService extends BaseService {
   }
 
   /**
-   * Whether a charge has been refunded in full, so a late invoice on an ended
-   * subscription pays no one rather than paying out only to be reversed.
-   * Slices recorded after a refund are clawed back anyway
-   * (`reverseEarlierRefunds`), but that reads the refunds we have recorded,
-   * and a refund just made (a revival's) may not be recorded yet: Stripe is
-   * asked here.
-   */
-  private async chargeRefundedInFull(chargeId: string): Promise<boolean> {
-    const charge = await this.stripe.charges.retrieve(chargeId);
-    return (
-      charge.refunded === true ||
-      (charge.amount > 0 && charge.amount_refunded >= charge.amount)
-    );
-  }
-
-  /**
    * checkout.session.completed (course sub): ensure the row + write the
    * `course_subscription` entitlement (expiresAt = currentPeriodEnd) + auto-enroll.
    *
@@ -2266,11 +2258,9 @@ export class CourseSubscriptionService extends BaseService {
    * bought real access, so it is not refunded and pays out as usual.
    *
    * A duplicate is settled, and this invoice refunded, and it pays no one. A
-   * row Stripe has ended is left as it is, grant included, but the invoice
-   * was paid, so it still pays out — unless its charge was refunded in full.
-   * That is checked whenever the row has ended (read again under the lock)
-   * or the subscription is not live: a revival being refunded by a
-   * concurrent event must not be paid out.
+   * row Stripe has ended is left as it is, grant included, but the invoice was
+   * paid, so it still pays out — unless its charge was refunded in full (a
+   * revival's, by a concurrent event) or it {@link boughtNothing}.
    */
   async handleCourseInvoicePaymentSucceeded(
     stripeInvoice: Stripe.Invoice,
@@ -2412,14 +2402,16 @@ export class CourseSubscriptionService extends BaseService {
         .where(eq(courseSubscriptions.id, row.id))
         .limit(1)
     );
-    if (
-      (current?.endedAt || !subscriptionStatusGrantsAccess(status)) &&
-      (await this.chargeRefundedInFull(chargeId))
-    ) {
+    const over = current?.endedAt || !subscriptionStatusGrantsAccess(status);
+    if (over && (await chargeRefundedInFull(this.stripe, chargeId))) {
       this.obs.info(
         'Invoice for a course subscription that is not live was refunded in full — skipping payouts',
         { courseSubscriptionId: row.id, invoiceId: stripeInvoice.id, chargeId }
       );
+      return result;
+    }
+    if (over && (await boughtNothing(this.db, row))) {
+      await this.refundDuplicateInvoice(row, stripeInvoice);
       return result;
     }
 

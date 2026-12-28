@@ -100,15 +100,15 @@ same held course grants (`courseGrantsHeldByDispute`) the lesson's course arm
 reads, and pauses a course only while the user holds no live grant to it and
 no staff role in the organisation. That is exactly when its course-only
 lessons show the notice. A lesson in two courses can still open through the
-other one; the card speaks for its own course. If the read fails, the shelf
-loads unpaused and the failure is logged at error.
+other one; the card speaks for its own course. If the read fails,
+`disputeHold` and the price are left out (absent is not known), and it is
+logged at error.
 
 The course page asks the same predicate: `getCourseEntry` (GET
 `/api/access/courses/:courseId/can-enter`, `CourseEntryResponse`) returns
-`canEnterCourse` unchanged plus `disputeHold`, computed only when entry is
-refused, so a granted call costs nothing more. A failed lookup logs at error
-and returns `disputeHold: null`. `canEnterCourse` itself has no staff bypass;
-a staff role only means the course is never shown paused.
+`canEnterCourse` unchanged and, on a refusal, `disputeHold`. A failed lookup
+logs at error and leaves it out: nothing is sold then. `canEnterCourse` itself
+has no staff bypass; a staff role only means the course is never shown paused.
 
 **The 20-minute block (owner decision Q2).** The KV block is written for the
 buyer's whole organisation, and for every disputed content purchase, because

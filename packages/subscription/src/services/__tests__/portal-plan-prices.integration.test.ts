@@ -137,14 +137,19 @@ describe('what each change makes', () => {
     ]);
     expect(await sold()).toEqual(FIRST);
     const [product] = there.products.values();
+    // Its site too: every site of ours that shares an account there reads that.
+    const metadata = {
+      codex_env: 'test',
+      codex_course_id: courseId,
+      codex_organization_id: organizationId,
+      codex_portal_draft: `${courseId}/1`,
+    };
     expect(product).toMatchObject({
       name: 'Quiet water — Subscription',
-      metadata: {
-        codex_course_id: courseId,
-        codex_organization_id: organizationId,
-        codex_portal_draft: `${courseId}/1`,
-      },
+      metadata,
     });
+    for (const price of there.prices.values())
+      expect(price).toMatchObject({ metadata });
   });
 
   it('another month’s: that one price, on the same product', async () => {
@@ -358,6 +363,32 @@ describe('a failure', () => {
       db.transaction((tx) => prices.write(tx, change, added))
     ).rejects.toBeInstanceOf(ConflictError);
     expect(await row()).toMatchObject({ priceMonthly: 900 });
+  });
+
+  it.each([
+    'stripePriceMonthlyId',
+    'stripePriceAnnualId',
+  ] as const)('is what another %s alone comes to', async (which) => {
+    await publish(FIRST, 1);
+    const change = {
+      organizationId,
+      courseId,
+      title: 'Quiet water',
+      next: { monthly: 800, yearly: 8000 },
+      key: `${courseId}/2`,
+    };
+    const added = await prices.add(change);
+    await db
+      .update(courseSubscriptionPlans)
+      .set({ [which]: 'price_theirs' })
+      .where(eq(courseSubscriptionPlans.courseId, courseId));
+    await expect(
+      db.transaction((tx) => prices.write(tx, change, added))
+    ).rejects.toBeInstanceOf(ConflictError);
+    expect(await row()).toMatchObject({
+      priceMonthly: 700,
+      [which]: 'price_theirs',
+    });
   });
 });
 

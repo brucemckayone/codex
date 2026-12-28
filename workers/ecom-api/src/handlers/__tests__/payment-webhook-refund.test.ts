@@ -1005,6 +1005,29 @@ describe('handlePaymentWebhook — charge.refunded', () => {
     expect(mockRevoke).not.toHaveBeenCalled();
   });
 
+  it('a plan that bought nothing says that its portal is gone, not that they still have it', async () => {
+    mockProcessRefund.mockResolvedValueOnce(undefined);
+    mockCancelForFullRefund.mockResolvedValueOnce({
+      superseded: {
+        kind: 'course',
+        courseTitle: 'Breathwork Basics',
+        gone: true,
+      },
+    });
+    const bundle = buildContext();
+
+    await handlePaymentWebhook(createRefundEvent(), mockStripe, bundle.context);
+
+    expect(emails()).toEqual([
+      expect.objectContaining({
+        contentTitle: 'Breathwork Basics subscription',
+        accessNote:
+          "Breathwork Basics is no longer available, so we've refunded you in full.",
+      }),
+    ]);
+    expect(mockCourseDeleted).not.toHaveBeenCalled();
+  });
+
   it('a full-refund cancel that fails for good still lets the generic refund email go, then is rethrown', async () => {
     // Permanent: no retry would send it.
     mockCancelForFullRefund.mockRejectedValueOnce(new Error('Stripe is down'));

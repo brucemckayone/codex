@@ -457,7 +457,11 @@ describe('Portals, drawn: from eight on it can be asked', () => {
   const NINE: Reads = {
     portals: ok([
       ...some(7),
-      portal('plan', { priceCents: null, title: 'Tending the Grief' }),
+      portal('plan', {
+        priceCents: null,
+        includedInTierIds: ['plan-1'],
+        title: 'Tending the Grief',
+      }),
       portal('p8'),
     ]),
     yours: ok([mine('p0')]),

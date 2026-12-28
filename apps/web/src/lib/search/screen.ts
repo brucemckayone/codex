@@ -371,7 +371,7 @@ export function whoOfHit(hit: SearchHit, ctx: ScopeContext): Who | null {
     : hit.portal
       ? portalTakesOf(hit.portal, ctx.access.value, ctx.yours)
       : null;
-  if (!takes) return null;
+  if (!takes || takes.kind === 'unsaid') return null;
   if (takes.kind === 'open' || takes.kind === 'bought') return 'open';
   if (takes.kind === 'price') return 'buy';
   return 'member';
@@ -532,7 +532,7 @@ export function tagOf(hit: SearchHit, ctx: ScopeContext): RowTag | null {
     : hit.portal
       ? portalTakesOf(hit.portal, ctx.access.value, ctx.yours)
       : null;
-  if (!takes || takes.kind === 'open') return null;
+  if (!takes || takes.kind === 'open' || takes.kind === 'unsaid') return null;
   if (takes.kind === 'bought')
     return { text: m.content_price_purchased(), locked: false };
   return { text: takesLabel(takes) ?? '', locked: true };

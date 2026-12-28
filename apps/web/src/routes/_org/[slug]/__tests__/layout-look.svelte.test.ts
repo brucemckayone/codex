@@ -394,6 +394,24 @@ describe('a page that failed', () => {
     }
   });
 
+  it('stands in the visitors’ frame where a sales page brought it for this, and only then', () => {
+    const look = { ...TYPEFACE, lost: DRAWN };
+    stand({ route: SALES, inside: false, look });
+    expect(root()?.getAttribute('data-look')).toBe('drawn');
+    expect(root()?.getAttribute('data-frame')).toBe('visit');
+    expect(frame().filter((name) => name !== 'MobileBottomSheet')).toEqual([
+      'look.Start',
+      'look.End',
+    ]);
+    expect(document.head.innerHTML).toContain('/look.css');
+    if (component) unmount(component);
+    component = null;
+    here.page.error = null;
+    stand({ route: SALES, inside: false, look });
+    expect(frame()).toEqual([]);
+    expect(document.head.innerHTML).not.toContain('/look.css');
+  });
+
   it('is today’s page whole, for a visitor who has the look’s typeface alone', () => {
     stand({ route: SALES, inside: false, look: TYPEFACE });
     expect(root()?.hasAttribute('data-look')).toBe(false);

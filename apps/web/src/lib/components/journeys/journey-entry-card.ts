@@ -16,6 +16,7 @@
  * TS2614 when a `.ts` file imports it.
  */
 
+import { comesWithAPlan } from '$lib/for-you/comes-with-a-plan';
 import type { EnrolledCourseSummary } from '$lib/journeys/types';
 import type { EnrolledJourneyCard, JourneyCardView } from '$lib/page-builder';
 import * as m from '$paraglide/messages';
@@ -256,7 +257,11 @@ export type JourneyCardRow = Pick<
   | 'stageCount'
   | 'practiceCount'
   | 'priceCents'
->;
+> &
+  Partial<Pick<JourneyCardView, 'includedInTierIds'>> & {
+    /** Sent in place of the plans (`comesWithAPlan`). */
+    onPlan?: boolean;
+  };
 
 /**
  * `JourneyCardView` (the page-builder discovery projection) → tile props.
@@ -275,7 +280,8 @@ export function journeyViewEntry(
   /**
    * The caller's words for this person (For you's `portalCardWords`): a
    * price, Members, or, open, Bought or "Included with membership". Left
-   * out, the card reads the portal's own price, or "Membership".
+   * out, the card reads the portal's own price, or "Membership" where a plan
+   * includes it.
    */
   words?: PortalCardWords
 ): JourneyEntryCardProps {
@@ -308,7 +314,9 @@ export function journeyViewEntry(
       ? null
       : words
         ? words.membershipLabel
-        : 'Membership',
+        : comesWithAPlan(journey)
+          ? 'Membership'
+          : null,
     ...(words && !progress && words.accessLabel
       ? { accessLabel: words.accessLabel, included: words.included === true }
       : {}),

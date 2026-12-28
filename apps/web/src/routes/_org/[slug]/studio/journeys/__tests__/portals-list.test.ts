@@ -10,9 +10,9 @@
  * file. What is left here is the wiring that is silent when it breaks:
  *
  *   1. A DESTRUCTIVE ACTION THAT DOES NOT ASK. Unpublish and Archive take a live
- *      page down AND remove it from the library of everyone enrolled. If the
- *      confirm gate is ever inverted or dropped, nothing visibly breaks — the
- *      button just becomes immediate.
+ *      page down and off sale; whoever is inside keeps it. If the confirm gate
+ *      is ever inverted or dropped, nothing visibly breaks — the button just
+ *      becomes immediate.
  *   2. `?preview=1` FALLING OFF THE VIEW-LIVE LINK. The public sell page
  *      redirects an ENTITLED visitor to the course dashboard, and an org owner is
  *      always entitled, so without the param the creator silently lands on the
@@ -212,6 +212,16 @@ describe('portals list — lifecycle row actions', () => {
     // its own hazard.
     expect(copy).toContain("cancelText: 'Keep it published'");
     expect(copy).toContain("cancelText: 'Leave it in Draft'");
+  });
+
+  it('the button that unpublishes promises what its question does', () => {
+    // It said "anyone enrolled loses it", on the button whose dialog says they
+    // keep it, which is what happens.
+    const row = lifecycleGroup();
+    expect(row).toContain(
+      'title="Take the portal off sale and off your pages — anyone already inside keeps it"'
+    );
+    expect(row).not.toMatch(/\bloses?\b/i);
   });
 
   it('tracks pending per ROW, not per page', () => {

@@ -194,7 +194,8 @@ describe('what is asked of the page', () => {
   it('sorts by who can open it', () => {
     const access = ok({ bought: ['course-c'] }).value;
     expect(whoOpens(portal('a'), access)).toBe('keep');
-    expect(whoOpens(portal('b', { priceCents: null }), access)).toBe('member');
+    const inAPlan = { priceCents: null, includedInTierIds: ['plan-1'] };
+    expect(whoOpens(portal('b', inAPlan), access)).toBe('member');
     expect(whoOpens(portal('c'), access)).toBe('open');
     expect(whoOpens(mine('d'), access)).toBe('open');
   });

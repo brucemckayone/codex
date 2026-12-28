@@ -999,6 +999,46 @@ describe('course subscriptions on the account page (Codex-2hxff.52)', () => {
       expect(came).toBeInstanceOf(CoursePriceChangedError);
       expect(stripe.checkout.sessions.expire).toHaveBeenCalledWith(sessionId);
     });
+
+    it('leaves one that was paid at that moment as it is', async () => {
+      const me = await subscriber();
+      const target = await course('Paid Just Then');
+      const begin = () =>
+        service.createCheckoutSession(me, {
+          courseId: target.course.id,
+          billingInterval: 'month',
+          successUrl: 'https://shop.test/yes',
+          cancelUrl: 'https://shop.test/no',
+        });
+      await begin();
+      const its = eq(schema.checkoutSessions.courseId, target.course.id);
+      const came = await meanwhile(
+        db,
+        (tx) =>
+          tx
+            .select({ id: plans.id })
+            .from(plans)
+            .where(eq(plans.courseId, target.course.id))
+            .for('update'),
+        begin,
+        async (tx) => {
+          await tx
+            .update(plans)
+            .set({ isActive: false })
+            .where(eq(plans.courseId, target.course.id));
+          await tx
+            .update(schema.checkoutSessions)
+            .set({ status: 'completed' })
+            .where(its);
+        }
+      );
+      expect(came).toBeInstanceOf(CoursePriceChangedError);
+      const [reserved] = await db
+        .select({ status: schema.checkoutSessions.status })
+        .from(schema.checkoutSessions)
+        .where(its);
+      expect(reserved?.status).toBe('completed');
+    });
   });
 
   // ─── invoice.payment_failed (C4, Q5) ────────────────────────────────────

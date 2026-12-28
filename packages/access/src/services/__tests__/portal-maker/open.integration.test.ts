@@ -357,11 +357,16 @@ describe('one opened', () => {
     });
     await canBePaid(db, me, world.orgId);
     expect((await ready()).spacePayoutsReady).toBe(true);
-    await db
-      .update(stripeConnectAccounts)
-      .set({ payoutsEnabled: false })
-      .where(eq(stripeConnectAccounts.userId, me));
-    expect((await ready()).spacePayoutsReady).toBe(false);
+    for (const off of [
+      { payoutsEnabled: false, chargesEnabled: true },
+      { payoutsEnabled: true, chargesEnabled: false },
+    ]) {
+      await db
+        .update(stripeConnectAccounts)
+        .set(off)
+        .where(eq(stripeConnectAccounts.userId, me));
+      expect((await ready()).spacePayoutsReady).toBe(false);
+    }
     await db
       .delete(stripeConnectAccounts)
       .where(eq(stripeConnectAccounts.userId, me));

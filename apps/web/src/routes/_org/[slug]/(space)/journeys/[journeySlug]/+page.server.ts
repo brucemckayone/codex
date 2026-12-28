@@ -27,6 +27,7 @@ import { createServerApi } from '$lib/server/api';
 import { CACHE_HEADERS } from '$lib/server/cache';
 import { resolveCourseEntry } from '$lib/server/journeys/round-d-seam';
 import { readPlaceOrg } from '$lib/server/org-place';
+import { logReadFailure } from '$lib/server/read-failure';
 import { buildJourneyUrl } from '$lib/utils/subdomain';
 import type { PageServerLoad } from './$types';
 import {
@@ -194,8 +195,12 @@ export const load: PageServerLoad = async (event) => {
   // The same entitlement read also says, on a refusal, whether an open payment
   // dispute on the viewer's course purchase or subscription is why
   // (`disputeHold`, Codex-2hxff.60). Then no Buy or Join is offered: every such
-  // slot shows the dispute notice (`kit/model/cta.ts`). A failed read is a
-  // refusal with no hold, the join CTA, as before.
+  // slot shows the dispute notice (`kit/model/cta.ts`).
+  //
+  // NOT READ, for somebody signed in, is not "they do not have it": they may be
+  // inside, or have paid for it. No price is said to them on that guess. The
+  // page is drawn as when the offer itself was not read (`offer: null`), and
+  // the checkout it leads to asks again, and sells nothing without an answer.
   //
   // ENTRY IS ASKED ONCE (Codex-4mxee.10.18 step 10). The offer is read WITHOUT
   // the viewer's session: its paths and prices are every viewer's, the cached
@@ -207,14 +212,19 @@ export const load: PageServerLoad = async (event) => {
   // `isEnrolled` reads `enrolled || offer.entitled`, and the two were the same
   // answer. A holder is redirected to the dashboard below on `enrolled` alone,
   // and on a preview the page clears `entitled` for the visitor's view anyway
-  // (`offerAsVisitor`). The one change: a holder whose can-enter read FAILED is
-  // shown the join CTA, not "Continue" — the same doubt-means-sell rule the
-  // redirect already follows.
+  // (`offerAsVisitor`).
   const NOT_ENTERED = { canEnter: false, disputeHold: null } as const;
-  const [entry, offer] = await Promise.all([
+  const [entry, everyones] = await Promise.all([
     user
       ? resolveCourseEntry(event, user.id, coursePage.course.id).catch(
-          () => NOT_ENTERED
+          (err) => {
+            logReadFailure(
+              'Portal sales page: whether they have it was not read',
+              { courseId: coursePage.course.id },
+              err
+            );
+            return { canEnter: false, disputeHold: undefined };
+          }
         )
       : Promise.resolve(NOT_ENTERED),
     createServerApi(platform)
@@ -222,7 +232,11 @@ export const load: PageServerLoad = async (event) => {
       .catch(() => null),
   ]);
   const enrolled = entry.canEnter;
-  const disputeHold = entry.disputeHold;
+  const disputeHold = entry.disputeHold ?? null;
+  // A creator's look at their own page as a visitor asks for a visitor's price.
+  const previewing = url.searchParams.has('preview') || draftPreview;
+  const unread = !enrolled && entry.disputeHold === undefined;
+  const offer = unread && !previewing ? null : everyones;
 
   // Version-keyed invalidation dependency. NOTE (flagged for the conductor):
   // the page/course payload should cache under new `CacheType.PAGE_CONFIG` /
@@ -308,7 +322,7 @@ export const load: PageServerLoad = async (event) => {
   // file would sit one tidy-up away from becoming an input to `evaluateCourseGate`
   // and reintroducing the sell→dashboard→sell bounce. Downstream of the decision
   // it cannot.
-  if (!(url.searchParams.has('preview') || draftPreview)) {
+  if (!previewing) {
     const gate = evaluateCourseGate({
       // A slug with no page/course already threw 404 above.
       courseExists: true,

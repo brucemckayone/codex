@@ -30,6 +30,7 @@ vi.mock('@codex/access', async (importOriginal) => ({
 
 // Below the mock on purpose: the registry must resolve the mocked class.
 import { PortalNotPublishedError } from '@codex/access';
+import { PortalPlanPrices } from '@codex/subscription';
 import portalPublish from '../portal-publish';
 
 const ME = '7a1d0f2e-3b4c-4d5e-8f60-0000000000b1';
@@ -57,7 +58,7 @@ beforeEach(async () => {
 
 async function publish(
   body: unknown = asked,
-  { space = SPACE, signedIn = true } = {}
+  { space = SPACE, signedIn = true, key = 'no real one' } = {}
 ) {
   const app = new Hono<{ Variables: Record<string, unknown> }>();
   app.use('*', async (c, next) => {
@@ -78,7 +79,7 @@ async function publish(
         body: JSON.stringify(body),
       }
     ),
-    { ...env, ENVIRONMENT: 'development' },
+    { ...env, ENVIRONMENT: 'development', STRIPE_SECRET_KEY: key },
     ec
   );
   await waitOnExecutionContext(ec);
@@ -110,11 +111,15 @@ it('names a draft, and what it goes over', async () => {
   expect(maker.publish).not.toHaveBeenCalled();
 });
 
-it('is given nobody who could set a price at the payment provider', async () => {
+it('is given who sets a price at the payment provider, where the key is', async () => {
   await publish();
-  expect(made).toHaveBeenCalledExactlyOnceWith(
-    expect.objectContaining({ plans: null })
-  );
+  await publish(asked, { key: '' });
+  // As a yes or no: a comparison that fails prints all it was given, and the
+  // payment client and the database together are more than the runtime holds.
+  expect(
+    made.mock.calls.map(([config]) => config.plans instanceof PortalPlanPrices)
+  ).toEqual([true, false]);
+  expect(made.mock.calls[1]?.[0].plans).toBeNull();
 });
 
 describe('refused', () => {

@@ -635,17 +635,40 @@ describe('journey sales +page.server load', () => {
     expect(data.enrolled).toBe(true);
   });
 
-  it('degrades to enrolled=false when the entitlement check throws', async () => {
-    resolveCourseEntryMock.mockRejectedValueOnce(new Error('resolver down'));
-    const { load } = await import('../+page.server');
-    const { event } = makeEvent('rootwork', { id: 'user-1' });
+  // They may have it, or have paid for it: a price is not said on a guess. The
+  // page stands, as it does when the offer itself was not read, and its way to
+  // the checkout asks again.
+  describe.each([
+    [
+      'whether they may go in was not read',
+      () => resolveCourseEntryMock.mockRejectedValueOnce(new Error('down')),
+    ],
+    [
+      'whether a payment for it is in dispute was not read',
+      () => resolveCourseEntryMock.mockResolvedValueOnce({ canEnter: false }),
+    ],
+  ])('%s', (_, fail) => {
+    it('the page stands, with no price', async () => {
+      fail();
+      const { load } = await import('../+page.server');
+      const { event } = makeEvent('rootwork', { id: 'user-1' });
 
-    const data = (await load(event)) as LoadData;
+      const data = (await load(event)) as LoadData;
 
-    // A resolver hiccup must never throw the SEO-critical load — it degrades to
-    // the public/join CTA.
-    expect(data.enrolled).toBe(false);
-    expect(data.disputeHold).toBeNull();
+      expect(data.enrolled).toBe(false);
+      expect(data.disputeHold).toBeNull();
+      expect(data.offer).toBeNull();
+    });
+
+    it('a creator’s own look at it as a visitor keeps its price', async () => {
+      fail();
+      const { load } = await import('../+page.server');
+      const { event } = makeEvent('rootwork', { id: 'user-1' }, 'preview=1');
+
+      const data = (await load(event)) as LoadData;
+
+      expect(data.offer).toMatchObject({ purchase: { priceCents: 2499 } });
+    });
   });
 
   // A disputed owner (Codex-2hxff.60): the refused can-enter names the

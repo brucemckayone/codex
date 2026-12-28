@@ -34,6 +34,7 @@ import {
   takeFirst,
   teardownTestDatabase,
 } from '@codex/test-utils';
+import { eq } from 'drizzle-orm';
 import type Stripe from 'stripe';
 import {
   afterAll,
@@ -689,5 +690,58 @@ describe('SubscriptionService.cancelForFullRefund (Codex-2hxff.10)', () => {
     });
     expect(stripe.subscriptions.cancel).not.toHaveBeenCalled();
     expect(obs.error).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['before', -60_000, { kind: 'course', gone: true }],
+    ['after', 60_000, undefined],
+  ] as const)('a course plan whose portal was deleted %s it was recorded', async (_, ms, says) => {
+    const plan = await courseSubscription();
+    stripeKnowsEnded(plan.stripeSubscriptionId, 'in_course_for_nothing');
+    await db
+      .update(courses)
+      .set({ deletedAt: new Date(plan.createdAt.getTime() + ms) })
+      .where(eq(courses.id, courseId));
+    try {
+      const ended = await service.cancelForFullRefund(fullRefund());
+      expect(ended?.superseded).toEqual(
+        says && { ...says, courseTitle: 'Refunded Course' }
+      );
+      expect(stripe.subscriptions.cancel).not.toHaveBeenCalled();
+      if (!says) return;
+      // Ours was refused, and support made it by hand: it isn't charged again,
+      // whichever of its payments that was.
+      stripeKnows({
+        stripeSubscriptionId: plan.stripeSubscriptionId,
+        invoiceId: 'in_course_for_nothing',
+        paidInvoices: [
+          { id: 'in_newer', billing_reason: 'subscription_cycle' },
+        ],
+      });
+      expect(await service.cancelForFullRefund(fullRefund())).toEqual(ended);
+      expect(stripe.subscriptions.cancel).toHaveBeenCalledExactlyOnceWith(
+        plan.stripeSubscriptionId,
+        expect.objectContaining({ prorate: false }),
+        { idempotencyKey: expect.stringMatching(/_refund_gone$/) }
+      );
+      // Ours cancelled it in between: a second time is refused, and all is well.
+      const refused = new Error('No such subscription');
+      vi.mocked(stripe.subscriptions.cancel)
+        .mockRejectedValueOnce(refused)
+        .mockRejectedValueOnce(refused);
+      vi.mocked(stripe.subscriptions.retrieve)
+        .mockResolvedValueOnce({ status: 'active' } as never)
+        .mockResolvedValueOnce({ status: 'canceled' } as never);
+      expect(await service.cancelForFullRefund(fullRefund())).toEqual(ended);
+      // Refused while it lives: somebody has to hear of it.
+      await expect(service.cancelForFullRefund(fullRefund())).rejects.toThrow(
+        refused.message
+      );
+    } finally {
+      await db
+        .update(courses)
+        .set({ deletedAt: null })
+        .where(eq(courses.id, courseId));
+    }
   });
 });

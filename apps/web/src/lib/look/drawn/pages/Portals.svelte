@@ -222,7 +222,7 @@
 {/snippet}
 
 <div class="dr-page dr-portals">
-  <header class="dr-wrap dr-top pp-top" class:pp-top--none={nothing} class:pp-top--many={searchable && cards.length > 1}>
+  <header class="dr-wrap dr-top pp-head" class:pp-head--none={nothing} class:pp-head--many={searchable && cards.length > 1}>
     <div>
       <h1>{m.portals_page_title()}</h1>
       {#if !nothing}<p>{m.drawn_portals_say()}</p>{/if}

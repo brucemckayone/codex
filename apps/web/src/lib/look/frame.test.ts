@@ -128,10 +128,11 @@ describe('the frame', () => {
     expect(await lookHere(lost, MARROW, false)).toMatchObject({ Start: 'Bar' });
   });
 
-  it('is the typeface alone on one that is the whole window by itself', async () => {
+  it('is the typeface alone on one that is the whole window by itself, and the visitors’ frame for when it fails', async () => {
     const look = await lookHere(at(SALES), MARROW, false);
-    expect(look).toEqual({ fonts: 'f' });
-    expect(read.parts).toEqual(['fonts']);
+    expect(look).toEqual({ fonts: 'f', lost: { fonts: 'f', Start: 'Bar' } });
+    expect(look?.sheets).toBeUndefined();
+    expect(await lookHere(at(SALES), MARROW, false)).toBe(look);
   });
 
   it('is the same in the portal maker’s preview of that page, for a member and a visitor alike', async () => {
@@ -157,6 +158,37 @@ describe('the frame', () => {
     await lookHere(event, MARROW, true);
     const { LOOK_PREVIEW } = await import('./preview');
     expect(event.depends).toHaveBeenCalledWith(LOOK_PREVIEW);
+  });
+});
+
+/**
+ * A portal's sales page hardly ever fails, and the visitors' frame is 36 kB in
+ * the browser: it is taken along only when it is in the page already, drawn by
+ * the server round a page that failed or left by the page they come from.
+ */
+describe('in the browser, the frame for when a sales page fails', () => {
+  beforeEach(async () => {
+    vi.resetModules();
+    vi.doMock('$app/environment', () => ({ browser: true, dev: false }));
+    ({ lookHere } = await import('./frame'));
+  });
+  afterEach(() => {
+    vi.doUnmock('$app/environment');
+    vi.doMock('$app/environment', () => ({ browser: false, dev: true }));
+    document.body.innerHTML = '';
+  });
+
+  it('is not fetched for one that opens by itself', async () => {
+    document.body.innerHTML = '<div class="org-layout"></div>';
+    expect(await lookHere(at(SALES), MARROW, false)).toEqual({ fonts: 'f' });
+  });
+
+  it('is here where the page has it', async () => {
+    document.body.innerHTML =
+      '<div class="org-layout" data-frame="visit"></div>';
+    expect(await lookHere(at(SALES), MARROW, false)).toMatchObject({
+      lost: { Start: 'Bar' },
+    });
   });
 });
 

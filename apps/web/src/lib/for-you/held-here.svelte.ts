@@ -14,6 +14,7 @@ const HAS: Record<Takes['kind'], Has> = {
   members: 'asks',
   followers: 'asks',
   price: 'asks',
+  unsaid: 'unknown',
 };
 
 export function heldHere(orgId: () => string): Held {

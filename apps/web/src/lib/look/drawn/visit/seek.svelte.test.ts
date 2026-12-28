@@ -72,4 +72,21 @@ describe('Search, in the bar', () => {
     button?.click();
     expect(onSearch).toHaveBeenCalledOnce();
   });
+
+  it('in the Menu promises nothing of feelings: no topic is known there', () => {
+    shown = mount(Start, {
+      target: document.body,
+      props: {
+        org: { id: 'org', name: 'MARROW' },
+        user: null,
+        menuOpen: true,
+        onMenuChange: () => {},
+        onSearch: vi.fn(),
+      },
+    });
+    flushSync();
+    const said = document.querySelector('[data-seek="menu"]')?.textContent;
+    expect(said).toContain('A word or a name');
+    expect(said).not.toMatch(/feel/);
+  });
 });

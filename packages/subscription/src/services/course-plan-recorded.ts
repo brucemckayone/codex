@@ -5,7 +5,7 @@
 import { BILLING_INTERVAL } from '@codex/constants';
 import type { DatabaseClient } from '@codex/database';
 import { type courseSubscriptions, courses } from '@codex/database/schema';
-import { and, eq, isNotNull } from 'drizzle-orm';
+import { and, eq, isNotNull, lt } from 'drizzle-orm';
 import type Stripe from 'stripe';
 import { resolveStatus } from './stripe-status-mapper';
 
@@ -80,6 +80,43 @@ export async function portalIsGone(
     .where(and(eq(courses.id, courseId), isNotNull(courses.deletedAt)))
     .limit(1);
   return gone && NO_PORTAL;
+}
+
+/**
+ * Whether a subscription's portal was deleted before we were ever told of it:
+ * then no invoice of it bought anything, also one that is paid after it was
+ * ended (a direct debit takes days). One that was recorded while its portal was
+ * there did buy what it was for, however late it is paid.
+ */
+export async function boughtNothing(
+  db: Pick<DatabaseClient, 'select'>,
+  { courseId, createdAt }: { courseId: string; createdAt: Date }
+): Promise<boolean> {
+  const [gone] = await db
+    .select({ id: courses.id })
+    .from(courses)
+    .where(and(eq(courses.id, courseId), lt(courses.deletedAt, createdAt)))
+    .limit(1);
+  return gone !== undefined;
+}
+
+/**
+ * Whether a charge has been refunded in full, so a late invoice on an ended
+ * subscription pays no one rather than paying out only to be reversed.
+ * Slices recorded after a refund are clawed back anyway
+ * (`reverseEarlierRefunds`), but that reads the refunds we have recorded,
+ * and a refund just made (a revival's) may not be recorded yet: Stripe is
+ * asked here.
+ */
+export async function chargeRefundedInFull(
+  stripe: Stripe,
+  chargeId: string
+): Promise<boolean> {
+  const charge = await stripe.charges.retrieve(chargeId);
+  return (
+    charge.refunded === true ||
+    (charge.amount > 0 && charge.amount_refunded >= charge.amount)
+  );
 }
 
 /** For whoever looks at the ended subscription at Stripe. */

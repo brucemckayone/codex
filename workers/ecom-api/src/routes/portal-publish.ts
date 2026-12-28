@@ -1,9 +1,8 @@
 /**
  * The portal maker's publish (`/studio/portals/:portalId/publish`). All its
  * other requests are content-api's (`routes/portal-maker.ts`). This one is here
- * because it will set a monthly and a yearly price at the payment provider, and
- * content-api is never given that key. It can't yet: a publish that would
- * change one is refused, and nothing here talks to the provider.
+ * because it sets a monthly and a yearly price at the payment provider, and
+ * content-api is never given that key.
  *
  * The space is read by `requireOrgManagement` alone, and the service finds the
  * portal in that space only.

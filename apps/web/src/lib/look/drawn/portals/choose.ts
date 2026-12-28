@@ -55,6 +55,7 @@ const FIRST: Record<PortalState, number> = {
   open: 1,
   member: 2,
   buy: 2,
+  shut: 2,
 };
 
 /**
@@ -112,11 +113,12 @@ export function askedHref({ words, who }: Asked): string {
   return params.size > 0 ? `/portals?${params}` : '/portals';
 }
 
-const WHO_OF: Record<PortalState, Who> = {
+const WHO_OF: Record<PortalState, Who | null> = {
   open: 'open',
   owned: 'open',
   buy: 'keep',
   member: 'member',
+  shut: null,
 };
 
 /**

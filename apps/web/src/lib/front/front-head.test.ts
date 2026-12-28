@@ -165,6 +165,7 @@ describe('frontHead', () => {
             stages: 4,
             practices: 9,
             priceCents: 4500,
+            onPlan: false,
             featured: true,
           },
           {
@@ -176,6 +177,7 @@ describe('frontHead', () => {
             stages: 2,
             practices: 4,
             priceCents: null,
+            onPlan: true,
             featured: false,
           },
         ],
@@ -206,6 +208,35 @@ describe('frontHead', () => {
     });
   });
 
+  it.each([
+    ['in no plan, where there are plans', false, 1000],
+    ['in no plan, where there are none', false, null],
+    ['in a plan whose price was not read', true, null],
+  ])('makes no offer of a portal without a price %s', (_what, onPlan, monthlyCents) => {
+    const { ld } = frontHead(
+      input({
+        portals: [
+          {
+            id: 'j1',
+            slug: 'rise',
+            title: 'The rise',
+            desc: 'Up.',
+            image: null,
+            stages: 2,
+            practices: 4,
+            priceCents: null,
+            onPlan,
+            featured: false,
+          },
+        ],
+        plans: monthlyCents ? { monthlyCents, yearlyCents: 9600 } : null,
+      })
+    );
+    const course = graph(ld).find((n) => n['@type'] === 'Course');
+    expect(course).toMatchObject({ name: 'The rise' });
+    expect(course).not.toHaveProperty('offers');
+  });
+
   it('lists at most ten portals, and no membership without plans', () => {
     const portals = Array.from({ length: 12 }, (_, i) => ({
       id: `j${i}`,
@@ -216,6 +247,7 @@ describe('frontHead', () => {
       stages: 1,
       practices: 1,
       priceCents: null,
+      onPlan: true,
       featured: false,
     }));
     const types = graph(frontHead(input({ portals })).ld).map(

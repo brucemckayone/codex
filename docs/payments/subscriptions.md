@@ -112,8 +112,12 @@ studio's own price routes refuse it (`PORTAL_IN_MAKER`).
   the yearly one. Taking the prices away, and putting them back as they were,
   always goes. So no publish from the maker writes a `price_changes` row, and
   nobody is moved to another price by one.
-- **A price somebody is about to pay stays too**, while their payment page can
-  still be paid: the publish is refused until then.
+- **A price somebody is about to pay stays too**, while a payment page we count
+  as open names it: the publish is refused until then.
+- **Whoever isn't counted pays what they were shown.** For example on a page that
+  was replaced or given up and couldn't be closed at Stripe in time, by a payment
+  that Stripe tells us of late, or after a booked change to the other interval,
+  which counts for that interval once it has happened.
 - **Stripe first, then our row.** New Prices are made before anything is written
   here, with keys that name the draft, the interval, the amount and the hour, so
   a repeated press gives the same Prices. The plan's row is then written in the
@@ -182,7 +186,8 @@ Stripe sends `checkout.session.completed` (subscription mode) to
 - **Course plan:** a `course_subscriptions` row and a `course_subscription`
   entitlement that expires at the end of the paid period. If the course was
   deleted in the meantime, the subscription is ended at Stripe and what was paid
-  for it is refunded.
+  for it is refunded, also when the money arrives after that (a direct debit).
+  The refund email says that the course is no longer available.
 
 The success page waits for our row before confirming
 ([purchases.md](purchases.md#after-payment)). For a duplicate it confirms

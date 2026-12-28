@@ -337,7 +337,7 @@
         {#if act}<p class="buy"><a class="go" href="#price">{act.label}</a></p>
         {:else if stands}<p class="buy not">{stands.head}</p>{/if}
         {#if doc.film}
-          <p class="film">
+          <p class="film-line">
             <button class="play" type="button" data-wait={film ? undefined : ''} onclick={film?.play}>
               <i aria-hidden="true"></i><span>{film?.label ?? 'Watch the film'}</span>
             </button>

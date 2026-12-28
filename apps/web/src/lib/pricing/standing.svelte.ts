@@ -28,7 +28,7 @@ import type {
 } from '$lib/types';
 import { scheduledElsewhereLine } from '$lib/utils/scheduled-elsewhere';
 import * as m from '$paraglide/messages';
-import type { BillingInterval } from './offer';
+import { type BillingInterval, withoutPlan } from './offer';
 import { failureOf } from './refusal';
 import { tellTheRest } from './tell-the-rest';
 
@@ -92,8 +92,8 @@ export interface StandingDeps {
   read: () => SubscriptionEnvelope | undefined;
   tiers: () => readonly SubscriptionTier[];
   orgId: () => string;
-  /** Where the card's own page comes back to. */
-  returnUrl: () => string;
+  /** The page's own address: the card's own page comes back to it. */
+  at: () => Pick<URL, 'origin' | 'pathname' | 'searchParams'>;
 }
 
 export type Standing = ReturnType<typeof createStanding>;
@@ -279,7 +279,11 @@ export function createStanding(deps: StandingDeps) {
     if (openingPayment) return;
     openingPayment = true;
     try {
-      const result = await openBillingPortal({ returnUrl: deps.returnUrl() });
+      // Never with a plan in it: that would start a checkout as they come back.
+      const at = deps.at();
+      const result = await openBillingPortal({
+        returnUrl: `${at.origin}${withoutPlan(at)}`,
+      });
       if (result?.url) {
         window.location.href = result.url;
         return;

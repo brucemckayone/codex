@@ -16,6 +16,7 @@ import {
   entitlements,
   landingPages,
   mediaItems,
+  organizationMemberships,
   organizations,
   platformSettings,
   portalAddresses,
@@ -30,6 +31,7 @@ import type { PurchaseService } from '@codex/purchase';
 import type { PortalDoc } from '@codex/shared-types';
 import {
   createTestContentInput,
+  createTestOrganizationInput,
   setupTestDatabase,
   takeFirst,
   teardownTestDatabase,
@@ -983,6 +985,25 @@ describe('what stands in the way', () => {
     expect((await refuses(plain())).context).toEqual({ needs: ['payouts'] });
   });
 
+  /** While whoever made the portals of this world is on the team of another. */
+  const inAnotherSpace = async (work: () => Promise<void>) => {
+    const other = takeFirst(
+      await db
+        .insert(organizations)
+        .values(createTestOrganizationInput())
+        .returning()
+    );
+    await db.insert(organizationMemberships).values({
+      organizationId: other.id,
+      userId: world.person('creator'),
+      role: 'creator',
+      status: 'active',
+    });
+    await work().finally(() =>
+      db.delete(organizations).where(eq(organizations.id, other.id))
+    );
+  };
+
   describe('whoever made it has left the space', () => {
     /** Theirs, which nobody has seen yet. */
     const theirs = () =>
@@ -1008,6 +1029,14 @@ describe('what stands in the way', () => {
       await expect(publish(rev, id)).rejects.toMatchObject(LEFT);
     });
 
+    it('and is on the team of another one', async () => {
+      const { id, rev } = await theirs();
+      await makerIs(db, world, { status: 'inactive' });
+      await inAnotherSpace(async () => {
+        await expect(publish(rev, id)).rejects.toMatchObject(LEFT);
+      });
+    });
+
     it('at that very moment', async () => {
       const { id, rev } = await theirs();
       const { liveRev } = await open(id);
@@ -1030,8 +1059,10 @@ describe('what stands in the way', () => {
 
   describe('a piece whose own creator has left the space', () => {
     /** What `withdrawCatalogueOnDeparture` (@codex/organization) does. */
-    const creatorLeaves = async () => {
-      await makerIs(db, world, { status: 'inactive' });
+    const creatorLeaves = async (
+      place: Parameters<typeof makerIs>[2] = { status: 'inactive' }
+    ) => {
+      await makerIs(db, world, place);
       await db
         .update(content)
         .set({ status: 'archived', offSaleAt: new Date() })
@@ -1068,6 +1099,7 @@ describe('what stands in the way', () => {
       } as unknown as PurchaseService,
     });
 
+    const LEFT_PAID = () => `left:${world.piece('paid')}`;
     /** Another portal of mine, with that piece and one of mine. */
     const withTheirs = () =>
       mine().then((own) =>
@@ -1128,6 +1160,83 @@ describe('what stands in the way', () => {
       expect((await publish(saved.rev, id)).state).toBe('live');
       await buys(id);
       expect(await has('nobody', 'paid')).toBe(false);
+    });
+
+    it('nor when they come back to pay, or are on the team of another', async () => {
+      await creatorLeaves({ status: 'active', role: 'subscriber' });
+      const { id, rev } = await withTheirs();
+      await expect(publish(rev, id)).rejects.toMatchObject({
+        context: { needs: [LEFT_PAID()] },
+      });
+      await creatorLeaves();
+      await inAnotherSpace(async () => {
+        await expect(publish(rev, id)).rejects.toMatchObject({
+          context: { needs: [LEFT_PAID()] },
+        });
+      });
+    });
+
+    /** What the maker's list says that it needs. */
+    const needsInList = async (portal: string) => {
+      const { items } = await maker.list(
+        world.orgId,
+        { page: 1, limit: 100 },
+        PICTURES
+      );
+      return items.find((item) => item.id === portal)?.needs;
+    };
+    /** One of this world's portals is mine, whoever made its pieces. */
+    const isMine = async (portal: string) => {
+      await db
+        .update(courses)
+        .set({ creatorId: me })
+        .where(eq(courses.id, portal));
+      await db
+        .update(landingPages)
+        .set({ creatorId: me })
+        .where(eq(landingPages.subjectId, portal));
+    };
+
+    it('stays in one of today’s builder that is live with it', async () => {
+      await isMine(live);
+      await creatorLeaves();
+      expect((await open()).pieces[world.piece('paid')]?.left).toBe(false);
+      expect(await needsInList(live)).not.toContain(LEFT_PAID());
+      // Sold once: its owner, who has left too, is paid for a month's price.
+      await dropPlansOf(db, [live]);
+      const { rev } = await save(
+        plain({
+          stages: [stageOf(stage('one'), [world.piece('paid'), await mine()])],
+          price: { ...asSold(), monthly: null, yearly: null },
+        })
+      );
+      expect((await publish(rev)).state).toBe('live');
+    });
+
+    it('is no part of one that was never live, though it holds it', async () => {
+      const never = world.portal('neverOut');
+      await isMine(never);
+      await db
+        .update(landingPages)
+        .set({ publishedAt: null })
+        .where(eq(landingPages.subjectId, never));
+      await creatorLeaves();
+      const opened = await open(never);
+      expect(opened.pieces[world.piece('paid')]?.left).toBe(true);
+      expect(await needsInList(never)).toContain(LEFT_PAID());
+      const { rev } = await save(
+        plain({
+          stages: [
+            stageOf(world.stage('neverOut', 'one'), [world.piece('paid')]),
+          ],
+          price: { ...asSold(), monthly: null, yearly: null },
+        }),
+        opened.rev,
+        never
+      );
+      await expect(publish(rev, never)).rejects.toMatchObject({
+        context: { needs: expect.arrayContaining([LEFT_PAID()]) },
+      });
     });
 
     it('goes where it is still theirs to give', async () => {
