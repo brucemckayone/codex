@@ -64,6 +64,11 @@ import {
   isTransientError,
 } from '../utils/error-classification';
 import { purchaseItemUrl, webAppOrigin } from '../utils/item-link';
+import {
+  accessRestoredMail,
+  mailOf,
+  spaceOfPayment,
+} from '../utils/space-mail';
 
 /** The reasons a refund or a dispute writes into the streaming block. */
 type PaymentBlockReason = Extract<
@@ -199,6 +204,8 @@ function accessEffectsFor(c: Context<StripeWebhookEnv>): AccessEffects {
 
 /** A refunded purchase, as `processRefund` returns it. */
 interface RefundedPurchase {
+  /** The space that sold it; null for a creator's own. */
+  orgId: string | null;
   accessEnded: boolean;
   duplicatePayment?: boolean;
   itemTitle?: string | null;
@@ -248,6 +255,7 @@ type SubscriptionRefundNote =
 async function sendRefundEmails(
   c: Context<StripeWebhookEnv>,
   service: PurchaseService,
+  subscriptionService: SubscriptionService,
   charge: Stripe.Charge,
   purchase: RefundedPurchase | undefined,
   subscriptionNote?: SubscriptionRefundNote
@@ -255,6 +263,10 @@ async function sendRefundEmails(
   const to = charge.billing_details?.email || charge.receipt_email;
   if (!to) return;
 
+  // Before the claim: nothing may be read between it and the sends.
+  const organizationId = purchase
+    ? purchase.orgId
+    : await spaceOfPayment(subscriptionService, charge, c.get('obs'));
   const claimed = await service.claimRefundEmails(charge.id);
   const { contentTitle, accessNote } = subscriptionNote?.duplicate
     ? duplicateSubscriptionNote(subscriptionNote.duplicate)
@@ -266,6 +278,7 @@ async function sendRefundEmails(
       to,
       templateName: 'refund-processed',
       category: 'transactional',
+      organizationId,
       data: {
         userName: charge.billing_details?.name || 'there',
         contentTitle,
@@ -540,7 +553,14 @@ async function handleChargeRefunded(
     endFailure = error;
   }
 
-  await sendRefundEmails(c, service, charge, refundResult, subscriptionNote);
+  await sendRefundEmails(
+    c,
+    service,
+    subscriptionService,
+    charge,
+    refundResult,
+    subscriptionNote
+  );
   if (endFailure) throw endFailure;
 }
 
@@ -594,9 +614,8 @@ async function endSubscriptionForFullRefund(
     if (deleted?.userId && deleted.orgId) {
       effects.revokeAccess(deleted.userId, deleted.orgId, 'refund');
     }
-    if (deleted?.email) {
-      sendEmailToWorker(c.env, c.executionCtx, deleted.email);
-    }
+    const mail = mailOf(deleted);
+    if (mail) sendEmailToWorker(c.env, c.executionCtx, mail);
     return undefined;
   } catch (error) {
     c.get('obs')?.error(
@@ -747,7 +766,7 @@ async function handleRefundUpdated(
   // Usually emailed at charge.refunded already; one that was waiting on the
   // customer then is emailed now. A failed refund is never emailed.
   if (refund.status === 'succeeded') {
-    await sendRefundEmails(c, service, charge, purchase);
+    await sendRefundEmails(c, service, subscriptionService, charge, purchase);
   }
 }
 
@@ -1291,39 +1310,10 @@ async function accessRestoredNotice(
       to,
       name: charge.billing_details?.name,
       userId,
+      organizationId: restored.orgId,
       email,
       itemUrl,
     }),
-  };
-}
-
-/** The `purchase-access-restored` email's send, from its facts and link. */
-function accessRestoredMail(facts: {
-  to: string;
-  name: string | null | undefined;
-  userId: string;
-  email: NonNullable<LateWinRestore['email']>;
-  itemUrl: string;
-}): SendEmailToWorkerParams {
-  const { email } = facts;
-  return {
-    to: facts.to,
-    templateName: 'purchase-access-restored',
-    category: 'transactional',
-    userId: facts.userId,
-    data: {
-      userName: facts.name || 'there',
-      contentTitle: email.contentTitle,
-      accessSentence: email.isCourse
-        ? 'so the course is open to you again.'
-        : "so it's back in your library and ready to watch.",
-      amount: `£${(email.amountCents / 100).toFixed(2)}`,
-      paidOn: new Date(email.paidAt).toLocaleDateString('en-GB', {
-        timeZone: 'Europe/London',
-      }),
-      itemUrl: facts.itemUrl,
-      buttonLabel: email.isCourse ? 'Go to the course' : 'Watch now',
-    },
   };
 }
 

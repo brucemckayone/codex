@@ -182,7 +182,7 @@ export function createAuthInstance(options: AuthConfigOptions) {
         // response returns immediately. Same fire-and-forget pattern as the
         // welcome email (see email.ts sendWelcomeEmail).
         executionCtx.waitUntil(
-          sendVerificationEmail(env, user, token, request).catch(() => {
+          sendVerificationEmail(env, db, user, token, request).catch(() => {
             // Email delivery must never surface as an auth error. The
             // notifications-api audit log captures delivery failures.
           })
@@ -196,8 +196,9 @@ export function createAuthInstance(options: AuthConfigOptions) {
       afterEmailVerification: async (user, request?: Request) => {
         try {
           if (await wasWelcomeEmailSent(db, user.email)) return;
-          sendWelcomeEmail(
+          await sendWelcomeEmail(
             env,
+            db,
             executionCtx,
             { name: user.name, email: user.email },
             request
@@ -227,7 +228,7 @@ export function createAuthInstance(options: AuthConfigOptions) {
         // Fire-and-forget for the same reason as sendVerificationEmail above:
         // never block the auth HTTP response on external email delivery.
         executionCtx.waitUntil(
-          sendPasswordResetEmail(env, user, token, request).catch(() => {
+          sendPasswordResetEmail(env, db, user, token, request).catch(() => {
             // Delivery failures are captured in the notifications audit log.
           })
         );
@@ -273,7 +274,7 @@ export function createAuthInstance(options: AuthConfigOptions) {
     // password-changed-hook.ts for the full mechanism note.
     hooks: {
       after: createAuthMiddleware(async (ctx) => {
-        await handlePasswordChangedHook(env, ctx);
+        await handlePasswordChangedHook(env, db, ctx);
       }),
     },
     // Paths the app does not use are closed: identity-api changes somebody's

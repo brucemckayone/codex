@@ -3856,6 +3856,7 @@ export class PurchaseService extends BaseService {
   ): Promise<
     | {
         userId: string;
+        orgId: string | null;
         accessEnded: boolean;
         duplicatePayment: boolean;
         /** The item's title, for the refund email (charges carry none). */
@@ -3866,11 +3867,7 @@ export class PurchaseService extends BaseService {
          * says so (late-win data design §7). Null otherwise.
          */
         lateWinKeptThrough: { purchasedAt: string } | null;
-        /**
-         * A blocked sale's refund (Codex-z1t3c): access would refuse its
-         * buyer the content by the time the payment landed, and the email
-         * says so.
-         */
+        /** A blocked sale's refund (Codex-z1t3c), and the email says so. */
         itemUnavailable: boolean;
         /**
          * The charge is refunded in full, by the refunds standing now (the
@@ -3958,6 +3955,7 @@ export class PurchaseService extends BaseService {
         // purchase, and so does anyone who bought it again (Codex-2hxff.14).
         return {
           userId: purchase.customerId,
+          orgId: purchase.organizationId,
           accessEnded: !(await this.keepsItemElsewhere(this.db, purchase)),
           duplicatePayment: isDuplicatePayment(purchase),
           itemTitle: await this.itemTitle(purchase),
@@ -4061,6 +4059,7 @@ export class PurchaseService extends BaseService {
       // are content-scoped, not org-scoped, so only the library cache bumps.
       return {
         userId: purchase.customerId,
+        orgId: purchase.organizationId,
         accessEnded: isFull && !keptElsewhere,
         duplicatePayment: isDuplicatePayment(purchase),
         itemTitle: await this.itemTitle(purchase),

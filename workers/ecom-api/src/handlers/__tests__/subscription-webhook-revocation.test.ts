@@ -1474,7 +1474,7 @@ describe('handlePaymentWebhook — access revocation on charge.refunded', () => 
     expect(sendEmailToWorker).toHaveBeenCalledExactlyOnceWith(
       expect.anything(),
       expect.anything(),
-      cancelledEmail
+      { ...cancelledEmail, organizationId: 'org_refund' }
     );
     // One block, the refund's: the later event writes none.
     expect(mockRevoke).toHaveBeenCalledTimes(1);

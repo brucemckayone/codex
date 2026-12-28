@@ -22,6 +22,7 @@
  * email pipeline can never break the auth response.
  */
 
+import type { Database } from '@codex/database';
 import { sendPasswordChangedEmail } from './email';
 import type { AuthBindings } from './types';
 
@@ -29,6 +30,7 @@ export const CHANGE_PASSWORD_PATH = '/change-password';
 
 interface PasswordChangedHookContext {
   path?: string;
+  headers?: Headers;
   context?: {
     returned?: unknown;
   };
@@ -55,6 +57,7 @@ function isChangePasswordSuccess(
  */
 export async function handlePasswordChangedHook(
   env: AuthBindings,
+  db: Database,
   ctx: PasswordChangedHookContext
 ): Promise<void> {
   if (ctx.path !== CHANGE_PASSWORD_PATH) return;
@@ -63,7 +66,7 @@ export async function handlePasswordChangedHook(
   if (!isChangePasswordSuccess(returned)) return;
 
   try {
-    await sendPasswordChangedEmail(env, returned.user);
+    await sendPasswordChangedEmail(env, db, returned.user, ctx.headers);
   } catch {
     // Email pipeline must never break the auth response.
   }

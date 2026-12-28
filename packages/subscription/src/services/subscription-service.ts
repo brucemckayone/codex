@@ -198,6 +198,7 @@ import {
   mapStripeSubscriptionStatus,
   resolveStatus,
 } from './stripe-status-mapper';
+import { spaceOfPayment } from './subscription-charge';
 import {
   cancelLostDisputeSubscription,
   type DisputedSubscription,
@@ -8364,17 +8365,16 @@ export class SubscriptionService extends BaseService {
 
   // ── Refunds (Codex-2hxff.10; docs/payments/subscriptions.md#refunds) ──
 
-  /**
-   * A full refund of the latest payment: the subscription cancelled at Stripe
-   * (owner decision P-4). The caller then applies the cancellation as for
-   * `customer.subscription.deleted`, so access ends now rather than when that
-   * event lands. Undefined for a partial refund, a purchase, or an earlier
-   * payment. Tier and course subscriptions alike.
-   */
-  async cancelForFullRefund(
+  /** The latest payment refunded in full: cancelled at Stripe (P-4). The caller ends access. */
+  cancelForFullRefund(
     charge: RefundedCharge
   ): Promise<RefundCancellation | undefined> {
     return cancelForFullRefund(this.disputeDeps(), charge);
+  }
+
+  /** The space a subscription's payment was to, for its refund's email. */
+  spaceOfPayment(chargeId: string, paymentIntentId: string | null) {
+    return spaceOfPayment(this.disputeDeps(), chargeId, paymentIntentId);
   }
 
   private disputeDeps() {

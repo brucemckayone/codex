@@ -494,6 +494,71 @@ describe('emails about something of a space', () => {
     });
   });
 
+  describe('a refund of a payment', () => {
+    /** Stripe says the payment paid this subscription's invoice, or none. */
+    const paid = (stripeSubscriptionId: string | null) => {
+      vi.mocked(stripe.invoicePayments.list).mockResolvedValue({
+        data: stripeSubscriptionId ? [{ invoice: 'in_paid' }] : [],
+      } as never);
+      vi.mocked(stripe.invoices.retrieve).mockResolvedValue({
+        id: 'in_paid',
+        parent: {
+          subscription_details: { subscription: stripeSubscriptionId },
+        },
+      } as never);
+    };
+
+    it('is of the space it was to, for a membership and for a portal', async () => {
+      for (const space of spaces) {
+        const membership = await subscribed(space, 'space');
+        await memberships.handleSubscriptionCreated(membership);
+        paid(membership.id);
+        expect(await memberships.spaceOfPayment('ch_none', 'pi_1')).toBe(
+          space.id
+        );
+        const plan = await subscribed(space, 'portal');
+        await portals.handleCourseSubscriptionCreated(plan);
+        paid(plan.id);
+        expect(await memberships.spaceOfPayment('ch_none', 'pi_1')).toBe(
+          space.id
+        );
+      }
+    });
+
+    it('is read from the payouts first, which asks Stripe nothing', async () => {
+      const [space] = spaces;
+      if (!space) throw new Error('no space');
+      const sub = await subscribed(space, 'space');
+      await memberships.handleSubscriptionCreated(sub);
+      const row = takeFirst(
+        await db
+          .select({ id: schema.subscriptions.id })
+          .from(schema.subscriptions)
+          .where(inArray(schema.subscriptions.stripeSubscriptionId, [sub.id]))
+      );
+      const chargeId = `ch_${randomUUID()}`;
+      await db.insert(schema.payouts).values({
+        organizationId: space.id,
+        subscriptionId: row.id,
+        stripeChargeId: chargeId,
+        sourceType: 'subscription',
+        payoutType: 'platform_fee',
+        amountCents: 80,
+        status: 'paid',
+        transferGroup: `sub_${row.id}`,
+        resolvedAt: new Date(),
+      });
+      expect(await memberships.spaceOfPayment(chargeId, 'pi_1')).toBe(space.id);
+      expect(stripe.invoicePayments.list).not.toHaveBeenCalled();
+    });
+
+    it('is of none for a payment that is no subscription’s', async () => {
+      paid(null);
+      expect(await memberships.spaceOfPayment('ch_none', 'pi_1')).toBeNull();
+      expect(await memberships.spaceOfPayment('ch_none', null)).toBeNull();
+    });
+  });
+
   it('the price notice leads to the space that sells the plan', () => {
     for (const space of spaces) {
       const data = priceNoticeData(

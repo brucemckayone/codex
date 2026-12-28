@@ -58,6 +58,17 @@ export function welcomeLinks(
   return { loginUrl: `${origin}/login`, exploreUrl: origin };
 }
 
+/** The space it was asked for from, by its slug; null for the platform or the creators' address. */
+export function spaceAskedFrom(
+  webAppUrl: string,
+  headers: Headers | undefined
+): string | null {
+  if (!webAppUrl) return null;
+  const from = askedFrom(headers?.get(HEADERS.JOINED_FROM), new URL(webAppUrl));
+  const slug = from && parseHost(from.host).subdomain;
+  return slug && !isReservedSubdomain(slug) ? slug : null;
+}
+
 /** `path` with the token, where it was asked for, or on the platform. */
 function linkTo(
   path: string,

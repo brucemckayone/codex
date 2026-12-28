@@ -182,6 +182,7 @@ function createRefundEvent(
 
 describe('handlePaymentWebhook — charge.refunded', () => {
   let mockStripe: Stripe;
+  let mockSpaceOfPayment: ReturnType<typeof vi.fn>;
   let mockRelease: ReturnType<typeof vi.fn>;
   let mockProcessRefund: ReturnType<typeof vi.fn>;
   let mockReverseSubscription: ReturnType<typeof vi.fn>;
@@ -228,6 +229,7 @@ describe('handlePaymentWebhook — charge.refunded', () => {
     mockRestateStandingRefunds = vi.fn().mockResolvedValue(undefined);
     // No blocked payment's chargeback carries the refund's debt (review r7).
     mockChargebackCarryingRefund = vi.fn().mockResolvedValue(null);
+    mockSpaceOfPayment = vi.fn().mockResolvedValue(null);
     mockRelease = vi.fn();
     mockStripe = {} as Stripe;
 
@@ -249,6 +251,7 @@ describe('handlePaymentWebhook — charge.refunded', () => {
           reverseSubscriptionPayoutsForCharge: mockReverseSubscription,
           cancelForFullRefund: mockCancelForFullRefund,
           handleSubscriptionDeleted: mockTierDeleted,
+          spaceOfPayment: mockSpaceOfPayment,
         },
         courseSubscription: {
           handleCourseSubscriptionDeleted: mockCourseDeleted,
@@ -480,6 +483,35 @@ describe('handlePaymentWebhook — charge.refunded', () => {
       .calls[0]?.[2];
     expect(call?.to).toBe('fallback@example.com');
     expect(call?.templateName).toBe('refund-processed');
+  });
+
+  it('the email is of the space that sold the item', async () => {
+    mockProcessRefund.mockResolvedValueOnce({ userId: 'u', orgId: 'org_1' });
+    const bundle = buildContext();
+    await handlePaymentWebhook(createRefundEvent(), mockStripe, bundle.context);
+
+    expect(sendEmailToWorker).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.anything(),
+      expect.objectContaining({ organizationId: 'org_1' })
+    );
+    expect(mockSpaceOfPayment).not.toHaveBeenCalled();
+  });
+
+  it('or of the space a membership is of, read before the emails are claimed', async () => {
+    mockProcessRefund.mockResolvedValueOnce(undefined);
+    mockSpaceOfPayment.mockResolvedValueOnce('org_2');
+    const bundle = buildContext();
+    await handlePaymentWebhook(createRefundEvent(), mockStripe, bundle.context);
+
+    expect(sendEmailToWorker).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.anything(),
+      expect.objectContaining({ organizationId: 'org_2' })
+    );
+    const [read] = mockSpaceOfPayment.mock.invocationCallOrder;
+    const [claimed] = mockClaimRefundEmails.mock.invocationCallOrder;
+    expect(read).toBeLessThan(claimed ?? 0);
   });
 
   it('refund metadata round-trip: stripeRefundId + amount_refunded + reason → processRefund', async () => {

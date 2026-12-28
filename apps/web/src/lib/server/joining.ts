@@ -47,6 +47,10 @@ export const confirmedAt = (url: URL): Record<string, string> =>
 export const forgottenFrom = (url: URL): Record<string, string> =>
   opensHere(url, '/reset-password');
 
+/** For the request that changes a password: the email that says so is this space's. */
+export const passwordChangedAt = (url: URL): Record<string, string> =>
+  opensHere(url, '/');
+
 /** Where somebody goes with no page to go back to: For you, or the Library. */
 export function homeOf(url: URL): string {
   return getSubdomainContext(url.hostname).type === 'organization'

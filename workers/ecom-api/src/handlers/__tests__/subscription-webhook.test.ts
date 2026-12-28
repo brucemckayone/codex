@@ -649,7 +649,7 @@ describe('handleSubscriptionWebhook', () => {
         expect(sendEmailToWorker).toHaveBeenCalledWith(
           expect.anything(),
           expect.anything(),
-          email
+          { ...email, organizationId: 'org_1' }
         );
         expect(mock._obs.info).toHaveBeenCalledWith(
           'Invoice payment succeeded',
@@ -690,7 +690,7 @@ describe('handleSubscriptionWebhook', () => {
         expect(sendEmailToWorker).toHaveBeenCalledWith(
           expect.anything(),
           expect.anything(),
-          email
+          { ...email, organizationId: 'org_1' }
         );
       });
 

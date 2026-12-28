@@ -35,7 +35,6 @@ import { ServiceError } from '@codex/service-errors';
 import type {
   CourseSubscriptionWebhookResult,
   SubscriptionService,
-  WebhookEmailPayload,
   WebhookHandlerResult,
 } from '@codex/subscription';
 import {
@@ -55,6 +54,7 @@ import {
   rethrowIfTransient,
   settleAfterCommit,
 } from '../utils/error-classification';
+import { mailOf } from '../utils/space-mail';
 
 /**
  * Swap a due pending price in (Codex-2hxff.3) without letting a permanent
@@ -257,11 +257,10 @@ function clearAccess(
  */
 function dispatchEmail(
   c: Context<StripeWebhookEnv>,
-  result: { email?: WebhookEmailPayload } | undefined
+  result: Parameters<typeof mailOf>[0]
 ): void {
-  if (result?.email) {
-    sendEmailToWorker(c.env, c.executionCtx, result.email);
-  }
+  const mail = mailOf(result);
+  if (mail) sendEmailToWorker(c.env, c.executionCtx, mail);
 }
 
 export async function handleSubscriptionWebhook(
