@@ -197,7 +197,9 @@ describe('money that waited for bank details', () => {
     const waiting = {
       amountCents: 9000,
       status: 'pending',
-      reason: 'connect_not_ready',
+      // They have an account; it can't take charges yet (`connect_not_ready`
+      // is said of somebody who has none).
+      reason: 'connect_restricted',
       stripeTransferId: null,
     };
     expect(await partsOf(chargeId)).toEqual({

@@ -189,9 +189,10 @@ const response = await httpClient.post(url, { body, headers });
 ## Test Data Management
 
 - **Unique emails**: `test-${Date.now()}-${Math.random()}@example.com`
-- **Rows are left behind**: the files do not delete what they create, and test
-  09 calls `cleanupDatabase`, which deletes every user, organisation and item
-  of content in the database. CI gives the job a fresh service database
+- **Rows are left behind**: the files do not delete what they create. CI gives
+  the job a fresh service database
+- **Never empty the database** (`cleanupDatabase`): two files run at a time, and
+  the other one loses its people and spaces half-way. Make rows of your own
 - **Database**: never run the suite, or a file that writes payouts (11, 12),
   against a local database other sessions use. Give it a database of its own
   on the local server instead: create it, migrate it with
