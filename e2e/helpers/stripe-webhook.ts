@@ -74,7 +74,7 @@ export interface StripeCheckoutWebhookEvent {
  * );
  * // Returns: "t=1234567890,v1=abc123def456..."
  */
-export function generateStripeSignature(
+function generateStripeSignature(
   rawBody: string,
   webhookSecret: string,
   timestamp?: number
