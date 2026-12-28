@@ -560,6 +560,48 @@ describe('NotificationsService', () => {
   // team member send any template, with any data, to anyone. The sweeps find
   // their own sends by keys in the email log's metadata, so a test send's
   // data must never reach it: the log keeps only a marker.
+  describe('a link that lets its holder in, and the email log', () => {
+    const TOKEN = 'eyJhbGciOiJIUzI1NiJ9.token-of-one-reader';
+    const at = (path: string) =>
+      `https://marrow.revelations.studio${path}?token=${TOKEN}&back=%2Flibrary`;
+
+    it.each([
+      ['email-verification', 'verificationUrl', '/verify-email'],
+      ['password-reset', 'resetUrl', '/reset-password'],
+    ])('%s: the letter has it, the log does not', async (name, key, path) => {
+      (
+        mockDb.query.emailTemplates.findMany as ReturnType<typeof vi.fn>
+      ).mockResolvedValue([
+        {
+          id: `template-${name}`,
+          name,
+          subject: 'Hi',
+          htmlBody: `<a href="{{${key}}}">Go</a>`,
+          textBody: `{{${key}}}`,
+          scope: 'global',
+        },
+      ]);
+      (mockEmailProvider.send as ReturnType<typeof vi.fn>).mockResolvedValue({
+        success: true,
+      });
+
+      await service.sendEmail({
+        to: 'user@example.com',
+        templateName: name,
+        data: { userName: 'Riley', expiryHours: '1', [key]: at(path) },
+      });
+
+      expect(
+        (mockEmailProvider.send as ReturnType<typeof vi.fn>).mock.calls[0]?.[0]
+      ).toMatchObject({ text: at(path) });
+      expect(JSON.parse(mockDbRaw.values.mock.calls[0]![0].metadata)).toEqual({
+        userName: 'Riley',
+        expiryHours: '1',
+      });
+      expect(JSON.stringify(mockDbRaw.set.mock.calls)).not.toContain(TOKEN);
+    });
+  });
+
   describe('a test send and the email log', () => {
     const fields = {
       recipientName: 'Riley Stone',

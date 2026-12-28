@@ -28,6 +28,7 @@ import type {
 import { validateTemplateData } from '../validation/template-validation';
 import { EmailDelivery } from './email-delivery';
 import { Letterheads } from './letterhead';
+import { loggedData } from './logged-data';
 import { NotificationPreferencesService } from './notification-preferences-service';
 
 const SEND_REFUSED = 'Email provider reported failure';
@@ -119,9 +120,8 @@ export class NotificationsService extends BaseService {
   async sendEmail(params: SendEmailParams): Promise<SendResult> {
     const { to, toName, templateName, data, organizationId, creatorId } =
       params;
-    // What the email log keeps of the data: all of it for a real send (the
-    // sweeps find their sends by it), only the marker for a test send.
-    const loggedData = params.testSend ? TEST_SEND_METADATA : data;
+    // What the email log keeps of the data: only the marker for a test send.
+    const kept = params.testSend ? TEST_SEND_METADATA : loggedData(data);
 
     // Defensive email validation (API layer also validates, but services should be defensive)
     const emailSchema = z.string().email();
@@ -159,7 +159,7 @@ export class NotificationsService extends BaseService {
           creatorId: creatorId || null,
           status: EMAIL_SEND_STATUS.SKIPPED,
           metadata: JSON.stringify({
-            ...loggedData,
+            ...kept,
             skipReason: 'opted_out',
             category: params.category,
           }),
@@ -232,7 +232,7 @@ export class NotificationsService extends BaseService {
         organizationId: organizationId || null,
         creatorId: creatorId || null,
         status: EMAIL_SEND_STATUS.PENDING,
-        metadata: JSON.stringify(loggedData),
+        metadata: JSON.stringify(kept),
       })
       .returning();
 

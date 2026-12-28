@@ -53,7 +53,9 @@ double, and nobody counts as told whose email no service took.
 ## The log, and news that comes later
 
 `email_audit_logs` keeps the service and its number for the email (`service`,
-`message_id`). `success` means a service took it, not that it arrived.
+`message_id`). `success` means a service took it, not that it arrived. It keeps
+the letter's data too, but for a link that confirms an address or sets a new
+password (`loggedData`).
 
 Cloudflare tells a queue when an email it took bounced, failed or was dropped as
 spam. `handleEmailEvents` reads the queue and `EmailOutcomeService` marks the row
