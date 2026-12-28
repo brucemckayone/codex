@@ -35,7 +35,6 @@
  * keys, mirroring `PurchaseService.writePurchasePayouts`.
  */
 
-import { isEnvName } from '@codex/agreements';
 import {
   ACCESS_GRANTING_SUBSCRIPTION_STATUSES,
   BILLING_INTERVAL,
@@ -93,7 +92,6 @@ import {
   ServiceUnavailableError,
 } from '@codex/service-errors';
 import type { PaginatedListResponse } from '@codex/shared-types';
-import { buildOrgUrlFromEnv } from '@codex/urls';
 import type { CreateCourseSubscriptionCheckoutInput } from '@codex/validation';
 import {
   and,
@@ -152,6 +150,7 @@ import {
   type PriceChangeProgress,
   readPriceChangeProgress,
 } from './price-moves-sweep';
+import { courseManageUrl, coursePageUrl } from './space-links';
 import { resolveStatus } from './stripe-status-mapper';
 import {
   cancelAndRefundDuplicate,
@@ -195,7 +194,7 @@ interface CourseSubscriptionServiceConfig extends ServiceConfig {
   feeConfig: FeeResolver;
   /** Off-sale notices (`course-no-longer-offered`). */
   offSaleMailer: CourseOffSaleMailer;
-  /** Base for the emails' manage-subscription links. */
+  /** The platform's address, for the emails about a course of no space. */
   webAppUrl?: string;
 }
 
@@ -1086,6 +1085,7 @@ export class CourseSubscriptionService extends BaseService {
           userName: users.name,
           courseTitle: courses.title,
           orgName: organizations.name,
+          orgSlug: organizations.slug,
         })
         .from(courseSubscriptions)
         .innerJoin(courses, eq(courses.id, courseSubscriptions.courseId))
@@ -1166,6 +1166,7 @@ export class CourseSubscriptionService extends BaseService {
     userName: string | null;
     courseTitle: string | null;
     orgName: string | null;
+    orgSlug: string | null;
     currentPeriodEnd: Date;
   }): void {
     if (!row.userEmail) return;
@@ -1184,7 +1185,7 @@ export class CourseSubscriptionService extends BaseService {
           accessUntil: row.currentPeriodEnd.toLocaleDateString('en-GB', {
             timeZone: 'UTC',
           }),
-          manageUrl: `${this.webAppUrl ?? ''}/account/subscriptions`,
+          manageUrl: this.manageUrl(row.orgSlug),
         },
       });
     } catch (error) {
@@ -2706,7 +2707,7 @@ export class CourseSubscriptionService extends BaseService {
           planName: context.courseTitle,
           priceFormatted: formatPounds(stripeInvoice.amount_due ?? 0),
           retryDate: new Date(nextAttempt * 1000).toLocaleDateString('en-GB'),
-          updatePaymentUrl: this.accountSubscriptionsUrl(),
+          updatePaymentUrl: this.manageUrl(context.orgSlug),
         },
       },
     };
@@ -2740,7 +2741,7 @@ export class CourseSubscriptionService extends BaseService {
         nextBillingDate: item?.current_period_end
           ? new Date(item.current_period_end * 1000).toLocaleDateString('en-GB')
           : 'See account page',
-        manageUrl: this.accountSubscriptionsUrl(),
+        manageUrl: this.manageUrl(context.orgSlug),
       },
     };
   }
@@ -2769,7 +2770,7 @@ export class CourseSubscriptionService extends BaseService {
         ),
         billingDate: new Date().toLocaleDateString('en-GB'),
         nextBillingDate: nextPeriodEnd.toLocaleDateString('en-GB'),
-        manageUrl: this.accountSubscriptionsUrl(),
+        manageUrl: this.manageUrl(context.orgSlug),
       },
     };
   }
@@ -2809,7 +2810,11 @@ export class CourseSubscriptionService extends BaseService {
         accessEndDate: stripeSub.cancel_at
           ? new Date(stripeSub.cancel_at * 1000).toLocaleDateString('en-GB')
           : 'Immediately',
-        resubscribeUrl: this.coursePageUrl(context),
+        resubscribeUrl: coursePageUrl(
+          this.environment,
+          context,
+          this.webAppUrl
+        ),
       },
     };
   }
@@ -2857,25 +2862,9 @@ export class CourseSubscriptionService extends BaseService {
     };
   }
 
-  /** Account › Subscriptions, which now lists course subscriptions. */
-  private accountSubscriptionsUrl(): string {
-    return `${this.webAppUrl ?? ''}/account/subscriptions`;
-  }
-
-  /** The course's page on its organisation, or the organisation's home. */
-  private coursePageUrl(context: {
-    courseSlug: string;
-    courseGone: boolean;
-    orgSlug: string | null;
-  }): string {
-    if (!context.orgSlug || !isEnvName(this.environment)) {
-      return this.accountSubscriptionsUrl();
-    }
-    return buildOrgUrlFromEnv(
-      this.environment,
-      context.orgSlug,
-      context.courseGone ? '/' : `/journeys/${context.courseSlug}`
-    );
+  /** Where a subscriber looks after it. */
+  private manageUrl(orgSlug: string | null): string {
+    return courseManageUrl(this.environment, orgSlug, this.webAppUrl);
   }
 
   // ─── Payout fan-out (Option B platform charge — mirrors writePurchasePayouts) ─

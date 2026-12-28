@@ -700,11 +700,8 @@ describe('Subscription drift — tier subscriptions (Codex-2hxff.15)', () => {
         .where(eq(users.id, subscriberId));
       const cancelled = { ...sub, status: 'canceled' } as Stripe.Subscription;
 
-      // The full-refund path ends it first, with the web app's URL.
-      const first = await service.handleSubscriptionDeleted(
-        cancelled,
-        'https://app.example'
-      );
+      // The full-refund path ends it first.
+      const first = await service.handleSubscriptionDeleted(cancelled);
 
       expect(first).toMatchObject({
         userId: subscriberId,
@@ -713,7 +710,7 @@ describe('Subscription drift — tier subscriptions (Codex-2hxff.15)', () => {
           to: subscriber?.email,
           templateName: 'subscription-cancelled',
           data: {
-            resubscribeUrl: 'https://app.example/account/subscriptions',
+            resubscribeUrl: `http://${org.slug}.lvh.me:3000/pricing`,
           },
         },
       });
@@ -722,12 +719,7 @@ describe('Subscription drift — tier subscriptions (Codex-2hxff.15)', () => {
       );
 
       // Then Stripe's own customer.subscription.deleted lands.
-      expect(
-        await service.handleSubscriptionDeleted(
-          cancelled,
-          'https://app.example'
-        )
-      ).toEqual({});
+      expect(await service.handleSubscriptionDeleted(cancelled)).toEqual({});
     });
 
     it('a late invoice on an ended subscription changes nothing on it and restores no access', async () => {

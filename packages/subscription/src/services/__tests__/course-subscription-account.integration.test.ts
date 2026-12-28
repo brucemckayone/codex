@@ -714,7 +714,7 @@ describe('course subscriptions on the account page (Codex-2hxff.52)', () => {
         data: {
           planName: 'Welcome Course',
           priceFormatted: '£50.00',
-          manageUrl: 'https://app.test/account/subscriptions',
+          manageUrl: `http://${orgSlug}.lvh.me:3000/account/subscriptions`,
         },
       });
     });
@@ -844,7 +844,7 @@ describe('course subscriptions on the account page (Codex-2hxff.52)', () => {
           planName: 'Failing Course',
           priceFormatted: '£50.00',
           retryDate: new Date(retry * 1000).toLocaleDateString('en-GB'),
-          updatePaymentUrl: 'https://app.test/account/subscriptions',
+          updatePaymentUrl: `http://${orgSlug}.lvh.me:3000/account/subscriptions`,
         },
       });
     });

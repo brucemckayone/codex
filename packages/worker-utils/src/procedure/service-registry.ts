@@ -1178,14 +1178,6 @@ export async function createServiceRegistry(
             timeoutMs: PRICE_NOTICE_TIMEOUT_MS,
           });
 
-        // Web-app base URL powers the manage-subscription link inside
-        // the price-change notice. `WEB_APP_URL` is the canonical
-        // binding (same one webhook handlers accept as a method arg).
-        // When missing, the email template falls back to a relative
-        // path — still valid HTML, operator can fix the absolute URL
-        // without needing to re-send.
-        const webAppUrl = env.WEB_APP_URL;
-
         _subscription = new SubscriptionService(
           {
             db: getSharedDb(),
@@ -1198,7 +1190,6 @@ export async function createServiceRegistry(
             // send one payout-released notification after pending→paid,
             // fire-and-forget.
             payoutMailer: sendAfterResponse,
-            webAppUrl,
             // Codex-m644n: inject FeeConfigService so invoice + tier-change
             // flows resolve fees via the 3-tier fallback chain. Per-creator
             // fan-out additionally walks creator-override → org-default →

@@ -313,7 +313,7 @@ describe('handlePaymentWebhook — charge.refunded', () => {
     await handlePaymentWebhook(event, mockStripe, bundle.context);
     await drainWaitUntil(bundle);
 
-    expect(mockTierDeleted).toHaveBeenCalledWith(cancelled, expect.any(String));
+    expect(mockTierDeleted.mock.calls).toEqual([[cancelled]]);
     expect(invalidateForUser).toHaveBeenCalledTimes(1);
     expect(AccessRevocation).toHaveBeenCalledTimes(1);
     expect(mockRevoke).toHaveBeenCalledTimes(1);
@@ -1036,34 +1036,12 @@ describe('handlePaymentWebhook — charge.refunded', () => {
     expect(mockRelease).toHaveBeenCalledOnce();
   });
 
-  // Review R4: the cancellation email's links are built from WEB_APP_URL.
-  it('a full refund with WEB_APP_URL unset is alerted once, and still ends the subscription', async () => {
-    mockCancelForFullRefund.mockResolvedValueOnce({
-      subscription: {
-        kind: 'tier',
-        id: 'local_sub',
-        stripeSubscriptionId: 'sub_no_url',
-        userId: 'user_no_url',
-        organizationId: 'org_no_url',
-        status: 'active',
-      },
-      cancelled: { id: 'sub_no_url', status: 'canceled' },
-    });
-    const bundle = buildContext({ WEB_APP_URL: undefined });
-
-    await handlePaymentWebhook(createRefundEvent(), mockStripe, bundle.context);
-
-    expect(mockTierDeleted).toHaveBeenCalledWith(
-      { id: 'sub_no_url', status: 'canceled' },
-      ''
-    );
-    expect(bundle.mock._obs.error).toHaveBeenCalledExactlyOnceWith(
-      expect.stringContaining('WEB_APP_URL is not set'),
-      expect.objectContaining({ errorId: expect.any(String) })
-    );
-  });
-
-  it('a full refund with WEB_APP_URL set raises no alert', async () => {
+  // The cancellation email's links are on the space's own address, which the
+  // service builds: this worker has no address to hand it.
+  it.each([
+    undefined,
+    'https://revelations.studio',
+  ])('a full refund ends the subscription and raises no alert (WEB_APP_URL %s)', async (webAppUrl) => {
     mockCancelForFullRefund.mockResolvedValueOnce({
       subscription: {
         kind: 'tier',
@@ -1075,14 +1053,13 @@ describe('handlePaymentWebhook — charge.refunded', () => {
       },
       cancelled: { id: 'sub_url', status: 'canceled' },
     });
-    const bundle = buildContext({ WEB_APP_URL: 'https://revelations.studio' });
+    const bundle = buildContext({ WEB_APP_URL: webAppUrl });
 
     await handlePaymentWebhook(createRefundEvent(), mockStripe, bundle.context);
 
-    expect(mockTierDeleted).toHaveBeenCalledWith(
-      { id: 'sub_url', status: 'canceled' },
-      'https://revelations.studio'
-    );
+    expect(mockTierDeleted.mock.calls).toEqual([
+      [{ id: 'sub_url', status: 'canceled' }],
+    ]);
     expect(bundle.mock._obs.error).not.toHaveBeenCalled();
   });
 

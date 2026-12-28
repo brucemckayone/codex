@@ -1425,10 +1425,7 @@ describe('handlePaymentWebhook — access revocation on charge.refunded', () => 
     await handlePaymentWebhook(createRefundEvent(), mockStripe, bundle.context);
     await drainWaitUntil(bundle);
 
-    expect(mockTierDeleted).toHaveBeenCalledWith(
-      cancelledSub,
-      expect.any(String)
-    );
+    expect(mockTierDeleted).toHaveBeenCalledWith(cancelledSub);
     expect(mockRevoke).toHaveBeenCalledTimes(1);
     expect(mockRevoke).toHaveBeenCalledWith(
       'user_refund',
@@ -1456,7 +1453,7 @@ describe('handlePaymentWebhook — access revocation on charge.refunded', () => 
         email: cancelledEmail,
       })
       .mockResolvedValueOnce({});
-    const bundle = buildContext({ WEB_APP_URL: 'https://revelations.studio' });
+    const bundle = buildContext();
 
     await handlePaymentWebhook(createRefundEvent(), mockStripe, bundle.context);
     await handleSubscriptionWebhook(
@@ -1470,12 +1467,10 @@ describe('handlePaymentWebhook — access revocation on charge.refunded', () => 
     );
     await drainWaitUntil(bundle);
 
-    expect(mockTierDeleted).toHaveBeenCalledTimes(2);
-    expect(mockTierDeleted).toHaveBeenNthCalledWith(
-      1,
-      cancelledSub,
-      'https://revelations.studio'
-    );
+    expect(mockTierDeleted.mock.calls).toEqual([
+      [cancelledSub],
+      [cancelledSub],
+    ]);
     expect(sendEmailToWorker).toHaveBeenCalledExactlyOnceWith(
       expect.anything(),
       expect.anything(),
@@ -1542,10 +1537,7 @@ describe('handlePaymentWebhook — access revocation on charge.refunded', () => 
 
     await handlePaymentWebhook(createRefundEvent(), mockStripe, bundle.context);
 
-    expect(mockTierDeleted).toHaveBeenCalledWith(
-      cancelledSub,
-      expect.any(String)
-    );
+    expect(mockTierDeleted).toHaveBeenCalledWith(cancelledSub);
     expect(mockRevoke).not.toHaveBeenCalled();
   });
 

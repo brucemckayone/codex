@@ -73,7 +73,7 @@ function depsOf(service: object) {
 }
 
 describe('createWebhookServices', () => {
-  it('gives the money services the fee config, mailers and web-app URL that routes get', async () => {
+  it('gives the money services the fee config, mailers and environment that routes get', async () => {
     const ctx = fakeExecutionCtx();
     const { services, release } = await createWebhookServices(testEnv(), ctx);
     try {
@@ -87,12 +87,14 @@ describe('createWebhookServices', () => {
       for (const service of [purchase, subscription]) {
         expect(service.mailer).toBeTypeOf('function');
       }
-      for (const service of [subscription, courseSubscription]) {
-        expect(service.webAppUrl).toBe('https://app.example.test');
+      // For a course that belongs to no space: the platform's own page.
+      expect(courseSubscription.webAppUrl).toBe('https://app.example.test');
+      // The links in every other email are on the space's own address, and
+      // purchase's Earnings link on the creators': built from the environment,
+      // not a URL, so the environment is what each must be handed.
+      for (const service of [purchase, subscription, courseSubscription]) {
+        expect(service.environment).toBe('production');
       }
-      // Purchase builds its Earnings link from the environment, not a URL,
-      // so the environment is what it must be handed.
-      expect(purchase.environment).toBe('production');
       expect(subscription.payoutMailer).toBeTypeOf('function');
       // The course's off-sale email is its own, fire-and-forget slot. It
       // sends no price notice of its own: the hourly step does

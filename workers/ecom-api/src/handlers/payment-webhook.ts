@@ -587,19 +587,8 @@ async function endSubscriptionForFullRefund(
       accessEffectsFor(c).invalidateLibrary(subscription.userId);
       return undefined;
     }
-    const webAppUrl = c.env.WEB_APP_URL;
-    if (!webAppUrl) {
-      // The cancellation email's links are built from it: without it they
-      // point nowhere, or the email is refused.
-      c.get('obs')?.error(
-        'WEB_APP_URL is not set: the cancellation email after a full refund has no working links',
-        { errorId: crypto.randomUUID(), chargeId: charge.chargeId }
-      );
-    }
-    const deleted = await subscriptionService.handleSubscriptionDeleted(
-      cancelled,
-      webAppUrl || ''
-    );
+    const deleted =
+      await subscriptionService.handleSubscriptionDeleted(cancelled);
     const effects = accessEffectsFor(c);
     effects.invalidateLibrary(subscription.userId);
     if (deleted?.userId && deleted.orgId) {

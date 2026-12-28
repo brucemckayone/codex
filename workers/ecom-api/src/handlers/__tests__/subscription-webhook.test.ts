@@ -232,10 +232,7 @@ describe('handleSubscriptionWebhook', () => {
       expect(mockStripe.subscriptions.retrieve).toHaveBeenCalledWith(
         'sub_new_123'
       );
-      expect(mockHandleCreated).toHaveBeenCalledWith(
-        expect.anything(),
-        expect.any(String)
-      );
+      expect(mockHandleCreated).toHaveBeenCalledWith(expect.anything());
       expect(mock._obs.info).toHaveBeenCalledWith(
         'Subscription created from checkout',
         expect.objectContaining({ subscriptionId: 'sub_new_123' })
@@ -568,7 +565,7 @@ describe('handleSubscriptionWebhook', () => {
   // ─── customer.subscription.deleted ──────────────────────────────────────────
 
   describe('customer.subscription.deleted', () => {
-    it('should call handleSubscriptionDeleted with subscription object and webAppUrl', async () => {
+    it('should call handleSubscriptionDeleted with the subscription object alone', async () => {
       const event = createEvent(STRIPE_EVENTS.SUBSCRIPTION_DELETED, {
         id: 'sub_del_321',
         status: 'canceled',
@@ -578,8 +575,7 @@ describe('handleSubscriptionWebhook', () => {
       await handleSubscriptionWebhook(event, mockStripe, context);
 
       expect(mockHandleDeleted).toHaveBeenCalledWith(
-        expect.objectContaining({ id: 'sub_del_321' }),
-        expect.any(String)
+        expect.objectContaining({ id: 'sub_del_321' })
       );
       expect(mock._obs.info).toHaveBeenCalledWith(
         'Subscription deleted',
@@ -591,7 +587,7 @@ describe('handleSubscriptionWebhook', () => {
   // ─── invoice.payment_succeeded ──────────────────────────────────────────────
 
   describe('invoice.payment_succeeded', () => {
-    it('should call handleInvoicePaymentSucceeded with invoice object and webAppUrl', async () => {
+    it('should call handleInvoicePaymentSucceeded with the invoice object alone', async () => {
       const event = createEvent(STRIPE_EVENTS.INVOICE_PAYMENT_SUCCEEDED, {
         id: 'in_success_001',
         amount_paid: 999,
@@ -601,8 +597,7 @@ describe('handleSubscriptionWebhook', () => {
       await handleSubscriptionWebhook(event, mockStripe, context);
 
       expect(mockHandleInvoiceSuccess).toHaveBeenCalledWith(
-        expect.objectContaining({ id: 'in_success_001' }),
-        expect.any(String)
+        expect.objectContaining({ id: 'in_success_001' })
       );
       expect(mock._obs.info).toHaveBeenCalledWith(
         'Invoice payment succeeded',
@@ -760,8 +755,7 @@ describe('handleSubscriptionWebhook', () => {
         })
       );
       expect(mockHandleInvoiceFailed).toHaveBeenCalledWith(
-        expect.objectContaining({ id: 'in_fail_002' }),
-        expect.any(String)
+        expect.objectContaining({ id: 'in_fail_002' })
       );
       // Other service methods should not be called
       expect(mockHandleCreated).not.toHaveBeenCalled();
@@ -776,7 +770,7 @@ describe('handleSubscriptionWebhook', () => {
   // Trial-will-end is handled but is a deliberate non-participant in the
   // cache + revocation system:
   //   - Service method (`handleTrialWillEnd`) is called with the Stripe
-  //     subscription object + webAppUrl.
+  //     subscription object.
   //   - Email is dispatched via `sendEmailToWorker` when the service
   //     returns an email payload.
   //   - No revocation write, no cache bump — asserted at the service-level
@@ -800,7 +794,7 @@ describe('handleSubscriptionWebhook', () => {
             userName: 'Trial User',
             planName: 'Basic',
             trialEndDate: '01/01/2026',
-            manageUrl: 'https://example.com/account/subscriptions',
+            manageUrl: 'https://yoga.example.com/account/subscriptions',
           },
         },
       });
@@ -812,10 +806,9 @@ describe('handleSubscriptionWebhook', () => {
 
       await handleSubscriptionWebhook(event, mockStripe, context);
 
-      // Service method dispatched with the subscription object + webAppUrl.
+      // Service method dispatched with the subscription object.
       expect(mockHandleTrialWillEnd).toHaveBeenCalledWith(
-        expect.objectContaining({ id: 'sub_trial_end_1' }),
-        expect.any(String)
+        expect.objectContaining({ id: 'sub_trial_end_1' })
       );
 
       // Email dispatched once via sendEmailToWorker.
