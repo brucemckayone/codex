@@ -72,6 +72,7 @@ export class ResendProvider implements EmailProvider {
           subject: message.subject,
           html: message.html,
           text: message.text,
+          headers: message.headers,
         },
         key ? { idempotencyKey: key } : undefined
       );

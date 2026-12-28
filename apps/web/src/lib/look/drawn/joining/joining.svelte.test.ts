@@ -411,6 +411,53 @@ describe('check your email, and the link in it', () => {
     }
   });
 
+  /** Who offers signing in or joining, round the page itself. */
+  async function offers() {
+    one<HTMLButtonElement>('.vb .dr-burger')?.click();
+    flushSync();
+    await tick();
+    const has = (where: string, word: string) =>
+      [...document.querySelectorAll(`${where} a`)].some((a) =>
+        words(a).startsWith(word)
+      );
+    expect(has('.dr-menu', m.sidebar_explore()), 'the Menu is open').toBe(true);
+    return {
+      bar: has('.vb nav', m.drawn_visit_sign_in()),
+      menu: has('.dr-menu', m.drawn_visit_sign_in()),
+      foot: has('.vf', m.drawn_visit_sign_in()),
+      join: has('.dr-menu', m.drawn_visit_join()),
+    };
+  }
+
+  it('told that they are in, nothing round it offers signing in or joining', async () => {
+    await show('Check', {
+      data: { status: 'success', next: '/', signedIn: true, followed: true },
+    });
+    expect(await offers()).toEqual({
+      bar: false,
+      menu: false,
+      foot: false,
+      join: false,
+    });
+  });
+
+  it.each([
+    ['too old', { status: 'error', why: 'expired', email, redirect: null }],
+    ['not answered', { status: 'error', why: 'failed', email, redirect: null }],
+    [
+      'opened again, signed out',
+      { status: 'success', next: '/login', signedIn: false, followed: null },
+    ],
+  ])('a link %s: they still need to sign in, and can', async (_, data) => {
+    await show('Check', { data });
+    expect(await offers()).toEqual({
+      bar: true,
+      menu: true,
+      foot: true,
+      join: true,
+    });
+  });
+
   it('“Go straight in” lets the next page through, and Back is never held', async () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
     const data = {

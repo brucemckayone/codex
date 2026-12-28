@@ -24,6 +24,7 @@ export interface CloudflareEmailBinding {
     subject: string;
     html: string;
     text: string;
+    headers?: Record<string, string>;
   }): Promise<{ messageId: string }>;
 }
 

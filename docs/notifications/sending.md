@@ -38,6 +38,9 @@ Cloudflare's codes: `cloudflare-provider.ts`. Resend's: `resend-provider.ts`.
   That is the smaller harm: otherwise nobody gets in while it lasts.
 - Resend gets the log row's id as its idempotency key, so asking it again never
   sends twice. Cloudflare has no such key.
+- Both get that id as the header `X-Entity-Ref-ID`. It keeps two emails with the
+  same subject apart in Gmail, which otherwise folds the second one away. It must
+  be the same at every try: Resend refuses a known key with other content.
 - `E_RECIPIENT_SUPPRESSED` is also the answer when OUR address is blocked, which
   stops every email. Many at once means that. A full mailbox blocks an address
   for a day; the dashboard lifts a block by hand.

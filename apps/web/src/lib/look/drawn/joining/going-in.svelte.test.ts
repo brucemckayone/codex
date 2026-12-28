@@ -116,6 +116,7 @@ vi.mock('./lake', () => ({
 }));
 
 import { ownMoves, takeMoves } from '$lib/motion/own-moves';
+import * as m from '$paraglide/messages';
 import Page from './__fixtures__/InShell.test.svelte';
 
 let shown: ReturnType<typeof mount> | null = null;
@@ -226,6 +227,24 @@ describe('going in, with the sun', () => {
     expect(ground()).toBe('day');
     expect(said?.isConnected).toBe(true);
     expect(root.querySelector('form')?.closest('[hidden]')).not.toBeNull();
+  });
+
+  it('“Sign in” leaves the bar and the foot by day, and not while they can be seen to move', async () => {
+    const offered = () =>
+      ['.vb nav a', '.vf a'].map((where) =>
+        [...root.querySelectorAll(where)].some(
+          (a) => a.textContent?.trim() === m.drawn_visit_sign_in()
+        )
+      );
+    await goIn({ slow: true });
+    flushSync();
+    // They fade as the sun begins to rise, with all that was in them.
+    expect(ground()).toBe('turning');
+    expect(offered()).toEqual([true, true]);
+    await pass(300);
+    await pass(1330);
+    expect(ground()).toBe('day');
+    expect(offered()).toEqual([false, false]);
   });
 
   it('the way on is in their hands from the press until the page is there', async () => {
