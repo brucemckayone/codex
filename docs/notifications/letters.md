@@ -19,6 +19,9 @@ when we vouch for it (`mayNameAccountEmails` in `@codex/validation`). The auth
 worker asks, and gives no `organizationId` for any other space. Their links lead
 back to the space either way.
 
+They greet somebody by the name they typed, or as "there" when it reads as an
+address or is longer than a name may be (`nameToGreet` in the auth worker).
+
 ## The letter
 
 - Its words are in `packages/database/scripts/member-letters.ts`, one letter with

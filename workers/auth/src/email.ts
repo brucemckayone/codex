@@ -28,6 +28,7 @@ import {
   welcomeLinks,
 } from './emailed-links';
 import { LINK_HOURS } from './link-hours';
+import { nameToGreet } from './names';
 import type { AuthBindings } from './types';
 
 interface SendParams {
@@ -107,12 +108,12 @@ export async function sendVerificationEmail(
 ): Promise<void> {
   await sendViaNotificationsApi(env, {
     to: user.email,
-    toName: user.name ?? undefined,
+    toName: nameToGreet(user.name),
     templateName: 'email-verification',
     category: 'transactional',
     organizationId: await askedFromSpace(env, db, request?.headers),
     data: {
-      userName: user.name || 'there',
+      userName: nameToGreet(user.name) ?? 'there',
       verificationUrl: confirmationLink(env.WEB_APP_URL ?? '', token, request),
       expiryHours: String(LINK_HOURS.confirmEmail),
     },
@@ -132,12 +133,12 @@ export async function sendPasswordResetEmail(
 ): Promise<void> {
   await sendViaNotificationsApi(env, {
     to: user.email,
-    toName: user.name ?? undefined,
+    toName: nameToGreet(user.name),
     templateName: 'password-reset',
     category: 'transactional',
     organizationId: await askedFromSpace(env, db, request?.headers),
     data: {
-      userName: user.name || 'there',
+      userName: nameToGreet(user.name) ?? 'there',
       resetUrl: newPasswordLink(env.WEB_APP_URL ?? '', token, request),
       expiryHours: String(LINK_HOURS.resetPassword),
     },
@@ -156,12 +157,12 @@ export async function sendPasswordChangedEmail(
 ): Promise<void> {
   await sendViaNotificationsApi(env, {
     to: user.email,
-    toName: user.name ?? undefined,
+    toName: nameToGreet(user.name),
     templateName: 'password-changed',
     category: 'transactional',
     organizationId: await askedFromSpace(env, db, headers),
     data: {
-      userName: user.name || 'there',
+      userName: nameToGreet(user.name) ?? 'there',
     },
   });
 }
@@ -183,12 +184,12 @@ export async function sendWelcomeEmail(
 ): Promise<void> {
   sendEmailToWorker(env, executionCtx, {
     to: user.email,
-    toName: user.name ?? undefined,
+    toName: nameToGreet(user.name),
     templateName: 'welcome',
     category: 'transactional',
     organizationId: await askedFromSpace(env, db, request?.headers),
     data: {
-      userName: user.name || 'there',
+      userName: nameToGreet(user.name) ?? 'there',
       ...welcomeLinks(env.WEB_APP_URL ?? '', request),
     },
   });

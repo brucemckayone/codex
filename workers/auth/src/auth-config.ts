@@ -20,6 +20,7 @@ import {
   wasWelcomeEmailSent,
 } from './email';
 import { LINK_HOURS } from './link-hours';
+import { refuseLongName } from './names';
 import { handlePasswordChangedHook } from './password-changed-hook';
 import { deleteSessionCopies, renewSessionCopy } from './session-copies';
 import type { AuthBindings, AuthEnv } from './types';
@@ -273,6 +274,8 @@ export function createAuthInstance(options: AuthConfigOptions) {
     // routes) and sends the password-changed confirmation email. See
     // password-changed-hook.ts for the full mechanism note.
     hooks: {
+      // `async`: BetterAuth awaits it, and a refusal is its rejection.
+      before: createAuthMiddleware(async (ctx) => refuseLongName(ctx)),
       after: createAuthMiddleware(async (ctx) => {
         await handlePasswordChangedHook(env, db, ctx);
       }),

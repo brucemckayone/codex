@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { PERSON_NAME_MAX_LENGTH } from './pure/limits';
 
 export const authEmailSchema = z
   .string()
@@ -17,7 +18,7 @@ export const authLoginSchema = z.object({
 
 export const authRegisterSchema = z
   .object({
-    name: z.string().max(100).optional(),
+    name: z.string().max(PERSON_NAME_MAX_LENGTH).optional(),
     email: authEmailSchema,
     password: authPasswordSchema,
     confirmPassword: z.string(),
