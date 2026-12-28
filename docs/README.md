@@ -26,6 +26,8 @@ The kind of doc decides its home and its lifetime; the topic doesn't.
 
 - [Architecture rules](architecture/rules.md): every rule the architecture
   gate enforces, generated from its registry.
+- [Who an email is from, and how it looks](notifications/letters.md): the
+  letters to a space's members, the sender's name, the logo.
 
 ## Decisions
 

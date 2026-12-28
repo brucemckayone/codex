@@ -799,9 +799,6 @@ importers:
       '@codex/database':
         specifier: workspace:*
         version: link:../database
-      '@codex/platform-settings':
-        specifier: workspace:*
-        version: link:../platform-settings
       '@codex/service-errors':
         specifier: workspace:*
         version: link:../service-errors
@@ -1441,6 +1438,9 @@ importers:
       '@codex/urls':
         specifier: workspace:*
         version: link:../../packages/urls
+      '@codex/validation':
+        specifier: workspace:*
+        version: link:../../packages/validation
       '@codex/worker-utils':
         specifier: workspace:*
         version: link:../../packages/worker-utils

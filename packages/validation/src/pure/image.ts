@@ -110,3 +110,32 @@ export function sharePictureSize(
   const width = Math.min(SHARE_PICTURE_WIDTH, size.width);
   return { width, height: Math.round(width / (size.width / size.height)) };
 }
+
+/**
+ * The box a logo has in an email, in the reader's pixels: every one is this
+ * high, and none is wider. Its file is three times that, for sharp screens.
+ */
+export const EMAIL_LOGO = { height: 60, width: 190, scale: 3 } as const;
+
+/** Where the small copy of a space's logo is kept, beside the logo. */
+export function emailLogoKey(organizationId: string): string {
+  return `logos/${organizationId}/email.png`;
+}
+
+/**
+ * Where content-api answers with a space's logo as an email shows it, or null
+ * for a space whose logo no email can: none saved, or a kind we make no small
+ * copy of (an SVG). Known from the row alone, so no email waits for a picture.
+ *
+ * `savedAt` is only there to make a new logo a new address, since mail
+ * programs keep a picture by its address: whatever it says, the answer is the
+ * logo the space has now.
+ */
+export function emailLogoPath(
+  organizationId: string,
+  logo: { r2Path: string | null; savedAt: Date }
+): string | null {
+  if (!logo.r2Path || !/\.(png|jpg|webp)$/.test(logo.r2Path)) return null;
+  const version = Math.floor(logo.savedAt.getTime() / 1000).toString(36);
+  return `/api/content/public/email-logo/${organizationId}/${version}.png`;
+}

@@ -23,6 +23,7 @@ vi.mock('@codex/worker-utils', async (original) => ({
   sendEmailToWorker: vi.fn(),
 }));
 
+import { sendEmailToWorker } from '@codex/worker-utils';
 import { createAuthInstance } from '../auth-config';
 import type { AuthBindings } from '../types';
 
@@ -62,11 +63,18 @@ async function ask(path: string, body?: object, from: string | null = FROM) {
 }
 const signUp = (from?: string | null) =>
   ask('/sign-up/email', { name: 'Sam', email, password }, from);
+/** The welcome emails handed over so far. */
+const welcomed = () =>
+  vi
+    .mocked(sendEmailToWorker)
+    .mock.calls.map(([, , message]) => message)
+    .filter(({ templateName }) => templateName === 'welcome');
 const lastLink = () => new URL(sent.links.at(-1) ?? 'nothing:sent');
 const signsIn = (response: Response) =>
   /session_token=[^;]+/.test(response.headers.get('set-cookie') ?? '');
 
 beforeEach(() => {
+  vi.mocked(sendEmailToWorker).mockClear();
   sent.links.length = 0;
 });
 afterEach(async () => {
@@ -103,6 +111,14 @@ describe('the link in "confirm your email"', () => {
     const first = await ask(opened);
     expect(first.status).toBe(200);
     expect(signsIn(first)).toBe(true);
+    // And is welcomed once, to the space they did it on.
+    expect(welcomed().map(({ data }) => data)).toEqual([
+      {
+        userName: 'Sam',
+        loginUrl: 'http://marrow.lvh.me:3000/login',
+        exploreUrl: 'http://marrow.lvh.me:3000',
+      },
+    ]);
     const second = await ask(opened);
     expect(second.status).toBe(200);
     expect(signsIn(second)).toBe(false);

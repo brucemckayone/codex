@@ -330,7 +330,7 @@ describe('the hourly price-moves step (Codex-2hxff.86)', () => {
         stripe: deps.fake.stripe,
         mailer: deps.send,
         obs: deps.obs ?? logger(),
-        webAppUrl: 'https://app.example.test',
+        environment: 'test',
         onMoverScheduled: deps.onMoverScheduled,
       },
       {
@@ -454,7 +454,7 @@ describe('the hourly price-moves step (Codex-2hxff.86)', () => {
         effectiveDate: new Date(NOW + 40 * DAY_MS).toLocaleDateString('en-GB', {
           timeZone: 'UTC',
         }),
-        manageUrl: 'https://app.example.test/account/subscriptions',
+        manageUrl: `http://${o.slug}.lvh.me:3000/account/subscriptions`,
       },
     });
 

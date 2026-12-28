@@ -405,6 +405,7 @@ export async function completeCheckoutSession(
           templateName: 'purchase-receipt',
           category: 'transactional',
           userId: sale.customerId,
+          organizationId: purchase.organizationId,
           data: {
             userName: customerName,
             contentTitle: sale.receipt.title,

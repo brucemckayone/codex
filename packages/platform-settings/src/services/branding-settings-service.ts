@@ -30,6 +30,7 @@ import type { BrandingSettingsResponse } from '@codex/shared-types';
 import {
   ALLOWED_LOGO_MIME_TYPES,
   DEFAULT_BRANDING,
+  emailLogoKey,
   type FrontPicture,
   type FrontPoster,
   type FrontSettings,
@@ -537,6 +538,8 @@ export class BrandingSettingsService extends BaseService {
         }
       }
 
+      if (oldLogoPath) await this.dropEmailLogo();
+
       return this.mapRow(row);
     } catch (error) {
       // Step 4: Compensation, only for a key the row does NOT already address.
@@ -612,9 +615,24 @@ export class BrandingSettingsService extends BaseService {
           updatedAt: new Date(),
         })
         .where(eq(schema.brandingSettings.organizationId, this.organizationId));
+      await this.dropEmailLogo();
     }
 
     return this.get();
+  }
+
+  /**
+   * The small copy of the logo that emails show (`ImageProcessingService.
+   * emailLogo`) goes with the logo it was made from. Never throws: that one is
+   * gone or replaced by now, and a stale copy is never served.
+   */
+  private async dropEmailLogo(): Promise<void> {
+    const key = emailLogoKey(this.organizationId);
+    try {
+      await this.r2?.delete(key);
+    } catch (error) {
+      await this.recordOrphanedLogo(key, 'email-logo', error);
+    }
   }
 
   // ── Intro film ───────────────────────────────────────────────────

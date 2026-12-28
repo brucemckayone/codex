@@ -231,6 +231,21 @@ describe('the page’s words, as the mock says them', () => {
     }
   });
 
+  it('a payment in dispute and set to end: also when it ends', () => {
+    const said = statusLine(
+      member({
+        disputedAt: '2026-12-01T10:00:00.000Z',
+        cancelAtPeriodEnd: true,
+      }),
+      null
+    );
+    expect(said).toContain('looked into');
+    expect(said).toContain(
+      'It ends on 14 December. You are not charged again.'
+    );
+    expect(said).not.toContain('stays open');
+  });
+
   it('the rows: Cancel only while it renews', () => {
     expect(changeRowLine(member())).toBe('Monthly now. Yearly saves 16%.');
     expect(changeRowLine(member({ billingInterval: 'year' }))).toBe(

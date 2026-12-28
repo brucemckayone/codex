@@ -6480,10 +6480,11 @@ describe('SubscriptionService', () => {
       expect(after.status).toBe(status);
     });
 
-    it('should return { userId: undefined, orgId: undefined } for an unknown subscription', async () => {
+    it('should return no ids and no email for an unknown subscription', async () => {
       // Negative path — webhook for a subscription that never reached our DB.
       // Handler must not crash; userId/orgId are undefined so the route
       // skips the cache bump (documented semantics of invalidateForUser).
+      // Nobody is asked to change a card for what we cannot show them.
       const mockInvoice = createMockStripeInvoice({
         customer_email: 'unknown@example.com',
         parent: {
@@ -6493,10 +6494,11 @@ describe('SubscriptionService', () => {
 
       const result = await service.handleInvoicePaymentFailed(mockInvoice);
 
-      // email may still be built (we have customer_email) but ids are absent.
-      expect(result).toBeDefined();
-      expect(result?.userId).toBeUndefined();
-      expect(result?.orgId).toBeUndefined();
+      expect(result).toEqual({
+        userId: undefined,
+        orgId: undefined,
+        email: undefined,
+      });
     });
 
     // Owner Q5 (Codex-2hxff.16, 2026-10-30): the payment-failed email names
@@ -7016,10 +7018,7 @@ describe('SubscriptionService', () => {
         trial_end: trialEndUnix,
       }) as unknown as Stripe.Subscription;
 
-      const result = await service.handleTrialWillEnd(
-        mockSub,
-        'https://example.com'
-      );
+      const result = await service.handleTrialWillEnd(mockSub);
 
       expect(result).toBeDefined();
       expect(result?.userId).toBe(otherCreatorId);
@@ -7037,7 +7036,7 @@ describe('SubscriptionService', () => {
       });
       expect(result?.email?.data.trialEndDate).toBeDefined();
       expect(result?.email?.data.manageUrl).toBe(
-        'https://example.com/account/subscriptions'
+        `http://${org.slug}.lvh.me:3000/account/subscriptions`
       );
     });
 

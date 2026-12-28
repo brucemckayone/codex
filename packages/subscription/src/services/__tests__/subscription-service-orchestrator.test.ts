@@ -100,9 +100,14 @@ function makeDb(overrides: Record<string, unknown> = {}): DbSpy {
       : [];
   let pageIdx = 0;
   const db = {
-    select: vi.fn(() => {
+    select: vi.fn((columns?: Record<string, unknown>) => {
       calls.push('select');
-      const result = pages[pageIdx++] ?? [];
+      // The space an email's links lead to is read by its slug alone. It is
+      // answered by what is asked for, so it never uses up a test's page.
+      const isSpace = Object.keys(columns ?? {}).join() === 'slug';
+      const result = isSpace
+        ? [{ slug: 'the-space' }]
+        : (pages[pageIdx++] ?? []);
       // Support BOTH patterns: `.from().where().limit()` and
       // `.from().where()` (awaited directly, no `.limit()`).
       // We return an object whose `where()` result is both a promise-like

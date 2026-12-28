@@ -136,8 +136,6 @@ describe('bank dates and waiting money on the earnings reads', () => {
         {
           db,
           environment: 'test',
-          // The bare domain, as WEB_APP_URL is: it has no studio route.
-          webAppUrl: 'http://lvh.me:3000',
           ...createTestMoneyDeps(),
           payoutMailer,
         },

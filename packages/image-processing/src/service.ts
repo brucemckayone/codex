@@ -31,6 +31,7 @@ import {
   type CoverEngravingGround,
   coverEngravingKeys,
   coverEngravingWord,
+  emailLogoKey,
   extractMimeType,
   FRONT_POSTER_SIZES,
   type FrontPicture,
@@ -45,6 +46,7 @@ import {
   UNSIZED_SHARE_NAME,
   validateImageSignature,
 } from '@codex/validation';
+import { readImageDimensions } from './image-dimensions';
 import {
   isCoverEngravingReferenced,
   isKeptByDraft,
@@ -57,12 +59,13 @@ import {
   pageImageVariantKeys,
 } from './page-image-keys';
 import {
+  processEmailLogo,
   processExactPicture,
   processShareJpeg,
   processStillVariants,
   type StillVariants,
 } from './processor';
-import { sharedPictureFolder } from './shared-picture';
+import { savedLogoKey, sharedPictureFolder } from './shared-picture';
 import { CALLER_OWNED_STILL_BASE } from './still-bases';
 import {
   deleteStillFiles,
@@ -1654,6 +1657,86 @@ export class ImageProcessingService extends BaseService {
         error: messageForLog(error),
       });
       throw new InternalServiceError('Picture could not be made');
+    }
+  }
+
+  // ── A space's logo in its emails ─────────────────────────────────────
+
+  /**
+   * The small PNG of a space's logo that its emails show, made when a mail
+   * program first asks for it and kept beside the logo (`emailLogoKey`). A
+   * new logo may be saved at the same key, so the copy remembers which file it
+   * was made from and is made again when that has changed.
+   *
+   * @throws {NotFoundError} No such space, no logo, or one that no small copy
+   *   can be made of: an SVG, or a broken file. The email then shows the
+   *   space's name alone, which stands beside every logo.
+   */
+  async emailLogo(organizationId: string): Promise<ArrayBuffer> {
+    const missing = () =>
+      new NotFoundError('Logo not found', { organizationId });
+    const logoKey = await savedLogoKey(this.db, organizationId);
+    if (!logoKey) throw missing();
+
+    const smallKey = emailLogoKey(organizationId);
+    const [kept, source] = await Promise.all([
+      this.r2Service.get(smallKey),
+      this.r2Service.head(logoKey),
+    ]);
+    if (kept && source && kept.customMetadata?.from === source.etag) {
+      return kept.arrayBuffer();
+    }
+    await kept?.body.cancel();
+
+    const file = source && (await this.r2Service.get(logoKey));
+    const png =
+      file &&
+      this.makeEmailLogo(
+        new Uint8Array(await file.arrayBuffer()),
+        organizationId
+      );
+    if (!file || !png) throw missing();
+
+    try {
+      await this.r2Service.put(
+        smallKey,
+        png,
+        { from: file.etag },
+        { contentType: 'image/png' }
+      );
+      // Taken away while this one was made: whoever did it deleted the small
+      // copy before this was there, so it goes here.
+      if (!(await savedLogoKey(this.db, organizationId))) {
+        await this.r2Service.delete(smallKey);
+      }
+    } catch (error) {
+      // It was made, so it is sent; the next to ask makes it again.
+      this.obs.warn('Email logo made but not kept', {
+        organizationId,
+        error: messageForLog(error),
+      });
+    }
+    return png;
+  }
+
+  /**
+   * Null for a file no small copy can be made of. An SVG never reaches Photon,
+   * which stops the worker on one: told from its bytes, since a file's name
+   * says only what somebody called it.
+   */
+  private makeEmailLogo(
+    bytes: Uint8Array,
+    organizationId: string
+  ): ArrayBuffer | null {
+    if (!readImageDimensions(bytes)) return null;
+    try {
+      return new Uint8Array(processEmailLogo(bytes)).buffer;
+    } catch (error) {
+      this.obs.error('Email logo could not be made', {
+        organizationId,
+        error: messageForLog(error),
+      });
+      return null;
     }
   }
 

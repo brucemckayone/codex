@@ -9,12 +9,26 @@
  * In production, Resend delivers real emails.
  */
 
-import { and, type Database, eq, notATestSend, schema } from '@codex/database';
+import {
+  and,
+  type Database,
+  eq,
+  notATestSend,
+  schema,
+  whereNotDeleted,
+} from '@codex/database';
 import { workerFetch } from '@codex/security';
 import { buildServiceUrl as getServiceUrl } from '@codex/urls';
+import { mayNameAccountEmails } from '@codex/validation/pure';
 import { sendEmailToWorker } from '@codex/worker-utils';
-import { confirmationLink, newPasswordLink } from './emailed-links';
+import {
+  confirmationLink,
+  newPasswordLink,
+  spaceAskedFrom,
+  welcomeLinks,
+} from './emailed-links';
 import { LINK_HOURS } from './link-hours';
+import { nameToGreet } from './names';
 import type { AuthBindings } from './types';
 
 interface SendParams {
@@ -22,7 +36,35 @@ interface SendParams {
   toName?: string;
   templateName: string;
   category: 'transactional' | 'marketing';
+  organizationId: string | null;
   data: Record<string, string>;
+}
+
+/**
+ * The space an email was asked for from, if we vouch for it
+ * (`mayNameAccountEmails`): it then carries that space's name, logo and
+ * colours. Null for every other space and the platform, and when it cannot be
+ * read: the email somebody waits for goes out all the same, as ours. Its link
+ * leads back to the space either way.
+ */
+async function askedFromSpace(
+  env: AuthBindings,
+  db: Database,
+  headers: Headers | undefined
+): Promise<string | null> {
+  try {
+    const slug = spaceAskedFrom(env.WEB_APP_URL ?? '', headers);
+    if (!slug || !mayNameAccountEmails(slug)) return null;
+    const { organizations } = schema;
+    const [space] = await db
+      .select({ id: organizations.id })
+      .from(organizations)
+      .where(and(eq(organizations.slug, slug), whereNotDeleted(organizations)))
+      .limit(1);
+    return space?.id ?? null;
+  } catch {
+    return null;
+  }
 }
 
 /**
@@ -59,17 +101,19 @@ async function sendViaNotificationsApi(
  */
 export async function sendVerificationEmail(
   env: AuthBindings,
+  db: Database,
   user: { name?: string | null; email: string },
   token: string,
   request?: Request
 ): Promise<void> {
   await sendViaNotificationsApi(env, {
     to: user.email,
-    toName: user.name ?? undefined,
+    toName: nameToGreet(user.name),
     templateName: 'email-verification',
     category: 'transactional',
+    organizationId: await askedFromSpace(env, db, request?.headers),
     data: {
-      userName: user.name || 'there',
+      userName: nameToGreet(user.name) ?? 'there',
       verificationUrl: confirmationLink(env.WEB_APP_URL ?? '', token, request),
       expiryHours: String(LINK_HOURS.confirmEmail),
     },
@@ -82,17 +126,19 @@ export async function sendVerificationEmail(
  */
 export async function sendPasswordResetEmail(
   env: AuthBindings,
+  db: Database,
   user: { name?: string | null; email: string },
   token: string,
   request?: Request
 ): Promise<void> {
   await sendViaNotificationsApi(env, {
     to: user.email,
-    toName: user.name ?? undefined,
+    toName: nameToGreet(user.name),
     templateName: 'password-reset',
     category: 'transactional',
+    organizationId: await askedFromSpace(env, db, request?.headers),
     data: {
-      userName: user.name || 'there',
+      userName: nameToGreet(user.name) ?? 'there',
       resetUrl: newPasswordLink(env.WEB_APP_URL ?? '', token, request),
       expiryHours: String(LINK_HOURS.resetPassword),
     },
@@ -100,46 +146,51 @@ export async function sendPasswordResetEmail(
 }
 
 /**
- * Send a password changed confirmation email.
+ * Send a password changed confirmation email. `headers` are those of the
+ * request that changed it: they say which space they were on.
  */
 export async function sendPasswordChangedEmail(
   env: AuthBindings,
-  user: { name?: string | null; email: string }
+  db: Database,
+  user: { name?: string | null; email: string },
+  headers?: Headers
 ): Promise<void> {
   await sendViaNotificationsApi(env, {
     to: user.email,
-    toName: user.name ?? undefined,
+    toName: nameToGreet(user.name),
     templateName: 'password-changed',
     category: 'transactional',
+    organizationId: await askedFromSpace(env, db, headers),
     data: {
-      userName: user.name || 'there',
+      userName: nameToGreet(user.name) ?? 'there',
     },
   });
 }
 
 /**
- * Send a welcome email after first-time email verification.
+ * Send a welcome email after first-time email verification. `request` is the
+ * one that confirmed the address: it says which space they did it on.
  *
  * Fires-and-forgets via executionCtx.waitUntil so the verification response
  * is not delayed by the email send. Caller is responsible for the
  * "first-time only" guard — see wasWelcomeEmailSent below.
  */
-export function sendWelcomeEmail(
+export async function sendWelcomeEmail(
   env: AuthBindings,
+  db: Database,
   executionCtx: ExecutionContext,
-  user: { name?: string | null; email: string }
-): void {
-  const webAppUrl = env.WEB_APP_URL || '';
-
+  user: { name?: string | null; email: string },
+  request?: Request
+): Promise<void> {
   sendEmailToWorker(env, executionCtx, {
     to: user.email,
-    toName: user.name ?? undefined,
+    toName: nameToGreet(user.name),
     templateName: 'welcome',
     category: 'transactional',
+    organizationId: await askedFromSpace(env, db, request?.headers),
     data: {
-      userName: user.name || 'there',
-      loginUrl: `${webAppUrl}/login`,
-      exploreUrl: webAppUrl,
+      userName: nameToGreet(user.name) ?? 'there',
+      ...welcomeLinks(env.WEB_APP_URL ?? '', request),
     },
   });
 }

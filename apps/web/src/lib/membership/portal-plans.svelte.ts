@@ -171,11 +171,20 @@ export function createPortalPlans(deps: PortalPlansDeps) {
     busy = null;
     replace(answer.data);
     open = null;
+    const said = {
+      name: plan.course.title,
+      date: formatSentenceDate(plan.currentPeriodEnd),
+    };
+    if (plan.disputedAt !== null) {
+      // Closed already, and it cannot be taken back until that is settled.
+      toast.add({
+        title: m.membership_cancelled_ends(said),
+        variant: 'neutral',
+      });
+      return;
+    }
     toast.add({
-      title: m.membership_pp_cancelled({
-        name: plan.course.title,
-        date: formatSentenceDate(plan.currentPeriodEnd),
-      }),
+      title: m.membership_pp_cancelled(said),
       variant: 'neutral',
       action: { label: m.you_undo(), onPress: () => void keep(answer.data) },
     });

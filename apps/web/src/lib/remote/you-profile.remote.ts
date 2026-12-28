@@ -40,6 +40,7 @@ import {
 } from '$lib/server/api';
 import { extractSessionToken } from '$lib/server/auth-utils';
 import { invalidateCache } from '$lib/server/cache';
+import { passwordChangedAt } from '$lib/server/joining';
 import { PASSWORD_MIN } from '$lib/you/password';
 
 const PASSWORD_MAX = 128;
@@ -113,7 +114,7 @@ export const changeYourPassword = form(
     _newPassword,
     signOutOthers,
   }): Promise<PasswordChangeResult> => {
-    const { platform, cookies, request } = getRequestEvent();
+    const { platform, cookies, request, url } = getRequestEvent();
     const session = cookies.get(COOKIES.SESSION_NAME);
     if (!session) return { ok: false, why: 'failed' };
 
@@ -130,6 +131,7 @@ export const changeYourPassword = form(
             [HEADERS.CONTENT_TYPE]: MIME_TYPES.APPLICATION.JSON,
             Cookie: buildAuthForwardingCookie(session),
             ...(origin ? { Origin: origin } : {}),
+            ...passwordChangedAt(url),
           },
           body: JSON.stringify({
             currentPassword: _currentPassword,

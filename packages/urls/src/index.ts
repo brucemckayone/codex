@@ -6,6 +6,7 @@ export {
   buildCreatorContentUrl,
   buildCreatorsUrl,
   buildJourneyUrl,
+  buildOrgManageUrl,
   buildOrgUrl,
   buildOrgUrlFromEnv,
   buildPlatformUrl,
@@ -13,6 +14,7 @@ export {
   isEnvName,
   type JourneySurface,
   type JourneyUrlTarget,
+  MANAGE_PATH,
 } from './build-url';
 export { getCookieConfig } from './cookie-config';
 export { cookieDomainFor } from './cookie-domain';

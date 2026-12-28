@@ -11,6 +11,7 @@ import {
   billingOptions,
   coursePlanChangeInput,
   membershipChangeInput,
+  planCancelTicks,
   planView,
   retryOf,
   stayYearly,
@@ -41,6 +42,8 @@ function plan(
   };
 }
 
+const DISPUTED = { disputedAt: '2026-11-01T00:00:00.000Z' };
+
 const LOOK = {
   coverImageUrl: 'https://cdn/jade.webp',
   world: null,
@@ -69,13 +72,36 @@ describe('actsOf: what a plan offers', () => {
     });
   });
 
-  it('disputed: no Change', () => {
+  it('disputed: Cancel only, whatever else is true of it', () => {
+    const stopOnly = { kind: 'manage', change: false };
+    expect(actsOf(plan(DISPUTED), false)).toEqual(stopOnly);
+    // Not Change card: billing is held, and the card is not what is wrong.
+    expect(actsOf(plan({ ...DISPUTED, status: 'past_due' }), false)).toEqual(
+      stopOnly
+    );
     expect(
-      actsOf(plan({ disputedAt: '2026-11-01T00:00:00.000Z' }), false)
-    ).toEqual({
-      kind: 'manage',
-      change: false,
-    });
+      actsOf(
+        plan({
+          ...DISPUTED,
+          billingInterval: 'year',
+          waitingBilling: {
+            interval: 'month',
+            amountCents: 800,
+            effectiveAt: '2027-03-09T00:00:00.000Z',
+          },
+        }),
+        false
+      )
+    ).toEqual(stopOnly);
+  });
+
+  it('disputed and set to end: nothing to press, not even Keep', () => {
+    expect(
+      actsOf(
+        plan({ ...DISPUTED, cancelAtPeriodEnd: true, canReactivate: true }),
+        false
+      )
+    ).toEqual({ kind: 'ending' });
   });
 
   it('a payment due: Change card, and nothing else', () => {
@@ -117,6 +143,48 @@ describe('planView: the words on each plan', () => {
       state: 'active',
       cover: 'https://cdn/jade.webp',
     });
+  });
+
+  it('disputed: never that it renews, nor what it opens', () => {
+    const held =
+      'A payment for your plan is being looked into. Until that is settled, what it opens is closed and the plan cannot be changed.';
+    for (const over of [{}, { status: 'past_due' as const }]) {
+      expect(
+        planView(plan({ ...DISPUTED, ...over }), LOOK, null)
+      ).toMatchObject({ state: 'disputed', status: held, opens: '' });
+    }
+    // Set to end as well: also when, so somebody who cancelled sees it was done.
+    expect(
+      planView(plan({ ...DISPUTED, cancelAtPeriodEnd: true }), LOOK, null)
+    ).toMatchObject({
+      state: 'disputed',
+      status: `${held} It ends on 30 December. You are not charged again.`,
+      opens: '',
+    });
+  });
+
+  it('no longer offered: says that is why it ends', () => {
+    const withdrawn = plan({
+      cancelAtPeriodEnd: true,
+      course: { ...plan().course, offSale: true },
+    });
+    expect(planView(withdrawn, LOOK, null)).toMatchObject({
+      state: 'ends',
+      status:
+        'This portal is no longer offered. It stays open until 30 December, and you are not charged again.',
+    });
+  });
+
+  it('cancelling a disputed one says when it ends, and not that it stays open', () => {
+    expect(planCancelTicks(plan(), true)).toEqual([
+      'It stays open until 30 December. You are not charged again.',
+      'After that its stages close. Where you got to is kept, if you come back.',
+      'Your membership is not changed.',
+    ]);
+    expect(planCancelTicks(plan(DISPUTED), false)).toEqual([
+      'It ends on 30 December. You are not charged again.',
+      'After that its stages close. Where you got to is kept, if you come back.',
+    ]);
   });
 
   it('ends, is due (with and without the next try), or waits for monthly', () => {
