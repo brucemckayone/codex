@@ -15,6 +15,7 @@
   import CustomerTable from '$lib/components/studio/CustomerTable.svelte';
   import CustomerDetailDrawer from '$lib/components/studio/CustomerDetailDrawer.svelte';
   import BulkGrantAccessDialog from '$lib/components/studio/BulkGrantAccessDialog.svelte';
+  import LoadFailedAlert from '$lib/components/studio/LoadFailedAlert.svelte';
   import { Pagination } from '$lib/components/ui/Pagination';
   import { PageHeader, Button } from '$lib/components/ui';
   import { FilterBar } from '$lib/components/ui/FilterBar';
@@ -23,6 +24,9 @@
   import Skeleton from '$lib/components/ui/Skeleton/Skeleton.svelte';
   import { gateSearchQuery } from '@codex/validation/pure';
   import { getCustomers, listAdminContent } from '$lib/remote/admin.remote';
+  import { logger } from '$lib/observability';
+  import { queryErrorMessage } from '$lib/remote/query-result';
+  import { connectQueryState } from '$lib/utils/connect-readiness';
   import { formatPrice } from '$lib/utils/format';
   import { downloadCsv } from '$lib/utils/csv-export';
   import { toast } from '$lib/components/ui/Toast/toast-store';
@@ -108,6 +112,19 @@
       : null
   );
 
+  // A failed read is not "no customers": the alert stands in for the list.
+  let retrying = $state(false);
+  const failed = $derived(
+    connectQueryState(customersQuery).kind === 'failed' || retrying
+  );
+  $effect(() => {
+    if (connectQueryState(customersQuery).kind !== 'failed') return;
+    logger.error('studio/customers: customers failed to load', {
+      organizationId: data.org?.id,
+      reason: queryErrorMessage(customersQuery?.error),
+    });
+  });
+
   // ── Sort pipeline (client-side sort of server-filtered results) ────
   function applySorting(items: CustomerListItem[], key: string, order: 'asc' | 'desc'): CustomerListItem[] {
     return [...items].sort((a, b) => {
@@ -132,6 +149,13 @@
   const pagination = $derived(customersQuery?.current?.pagination ?? { page: 1, limit: urlLimit, total: 0, totalPages: 0 });
   const totalCustomers = $derived(pagination.total);
   const pageRevenue = $derived(rawItems.reduce((sum, c) => sum + c.totalSpentCents, 0));
+  const currentPage = $derived(pagination.page ?? 1);
+  const totalPages = $derived(Math.max(1, pagination.totalPages ?? 0));
+  const hasCustomers = $derived(rawItems.length > 0 || currentPage > 1);
+  /** Nobody for a search or a filter isn't nobody at all. */
+  const isFiltered = $derived(
+    Boolean(urlSearch || urlContentId || urlJoined || urlSpend)
+  );
   const avgSpend = $derived(rawItems.length ? Math.round(pageRevenue / rawItems.length) : 0);
 
   // ── FilterBar config ───────────────────────────────────────────────
@@ -256,12 +280,38 @@
 </svelte:head>
 
 <div class="customers-page">
-  {#if customersQuery?.loading}
-    <PageHeader
-      kicker={m.studio_section_audience()}
-      title={m.studio_customers_title()}
-      description={m.studio_customers_description()}
-    />
+  <PageHeader
+    kicker={m.studio_section_audience()}
+    title={m.studio_customers_title()}
+    description={m.studio_customers_description()}
+  >
+    {#snippet meta()}
+      {#if hasCustomers && totalCustomers > 0}
+        <li>{m.studio_customers_stat_total_customers()}: {totalCustomers}</li>
+      {/if}
+    {/snippet}
+    {#snippet actions()}
+      {#if rawItems.length > 0}
+        <Button variant="secondary" size="sm" onclick={exportCsv}>
+          <DownloadIcon size={14} />
+          {m.studio_customers_export_csv()}
+        </Button>
+      {/if}
+    {/snippet}
+  </PageHeader>
+
+  <LoadFailedAlert
+    query={customersQuery}
+    message={m.studio_customers_load_failed()}
+    againMessage={m.studio_customers_load_failed_again()}
+    loadedMessage={m.studio_customers_load_retry_ok()}
+    bind:retrying
+    data-testid="customers-load-error"
+  />
+
+  {#if failed}
+    <!-- The alert above stands in for the list. -->
+  {:else if customersQuery?.loading}
     <div class="table-skeleton">
       <Skeleton class="table-skeleton-header" width="100%" height="var(--space-10)" />
       {#each Array(5) as _}
@@ -274,39 +324,16 @@
       {/each}
     </div>
   {:else}
-    {@const currentPage = pagination.page ?? 1}
-    {@const totalPages = Math.max(1, pagination.totalPages ?? 0)}
-    {@const hasCustomers = rawItems.length > 0 || currentPage > 1}
-
-    <PageHeader
-      kicker={m.studio_section_audience()}
-      title={m.studio_customers_title()}
-      description={m.studio_customers_description()}
-    >
-      {#snippet meta()}
-        {#if hasCustomers && totalCustomers > 0}
-          <li>{m.studio_customers_stat_total_customers()}: {totalCustomers}</li>
-        {/if}
-      {/snippet}
-      {#snippet actions()}
-        {#if rawItems.length > 0}
-          <Button variant="secondary" size="sm" onclick={exportCsv}>
-            <DownloadIcon size={14} />
-            {m.studio_customers_export_csv()}
-          </Button>
-        {/if}
-      {/snippet}
-    </PageHeader>
-
-    {#if hasCustomers}
-      <!-- FilterBar: search + client-side filters -->
+    {#if hasCustomers || isFiltered}
       <FilterBar
         filters={filterConfigs}
         values={filterValues}
         onFilterChange={handleFilterChange}
         showActiveChips
       />
+    {/if}
 
+    {#if hasCustomers}
       <!-- Stats bar -->
       <section class="stats-bar" role="group" aria-label={m.studio_customers_stat_total_customers()}>
         <div class="stat-card">
@@ -369,6 +396,12 @@
           </div>
         </div>
       {/if}
+    {:else if isFiltered}
+      <EmptyState
+        title={m.studio_customers_none_match()}
+        description={m.studio_customers_none_match_description()}
+        icon={UsersIcon}
+      />
     {:else}
       <EmptyState title={m.studio_customers_empty()} description={m.studio_customers_empty_description()} icon={UsersIcon} />
     {/if}
