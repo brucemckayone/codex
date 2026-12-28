@@ -4,7 +4,7 @@
   Masthead + content shell for the organisation settings subtree. It owns the
   page's single `<h1>`; child routes that need their own heading use
   `PageHeader variant="compact"` (which defaults to `<h2>`) plus a `kickerHref`
-  back-link — see `settings/email-templates/+page.svelte`.
+  back-link.
 
   There is deliberately NO tab strip. It listed exactly one destination
   ("General") after branding moved to `/studio/brand` (Codex-cijzb), which made
