@@ -223,7 +223,7 @@
         {#each doc.stages as stage, i (i)}
           <li class="on step" data-k="step.{i}">
             <a href="#stage-{i + 1}">
-              {#if stage.gloss}<span class="st">{stage.name}</span>{/if}
+              {#if stage.gloss}<span class="st-name">{stage.name}</span>{/if}
               <b>{stage.gloss ?? stage.name}</b>
               {#if holds(stage)}<span class="num">{holds(stage)}</span>{/if}
             </a>
