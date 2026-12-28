@@ -341,6 +341,8 @@ export type LateWinRefundStep = 'none' | 'pending' | 'done';
  * - `personal_content`: no org; on the creators host,
  *   `/@{creatorUsername}/content/{slug}`.
  * - `course`: on its org's subdomain, `/journeys/{slug}/…`.
+ * - `library`: the item has no page any more; the buyer's library on its org's
+ *   subdomain, `/library`.
  */
 export type PurchaseItemLink =
   | {
@@ -360,4 +362,5 @@ export type PurchaseItemLink =
       courseId: string;
       slug: string;
       organizationSlug: string;
-    };
+    }
+  | { kind: 'library'; organizationSlug: string };

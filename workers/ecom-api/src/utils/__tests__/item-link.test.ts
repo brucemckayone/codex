@@ -159,8 +159,38 @@ describe('purchaseItemUrl', () => {
   });
 
   it.each(
+    DEPLOYED.flatMap(({ webAppUrl }) =>
+      ['studio-alpha', 'of-blood-and-bones'].map((slug) => ({
+        webAppUrl,
+        slug,
+      }))
+    )
+  )('no page any more ($webAppUrl): the library of its own space, $slug, with a warn of ids', async ({
+    webAppUrl,
+    slug,
+  }) => {
+    const { obs, client } = obsMock();
+
+    const url = await purchaseItemUrl(
+      {
+        findItemLink: async () => ({ kind: 'library', organizationSlug: slug }),
+      },
+      PURCHASE_ID,
+      origin(webAppUrl),
+      client
+    );
+
+    const { host, protocol } = new URL(webAppUrl);
+    expect(url).toBe(`${protocol}//${slug}.${host}/library`);
+    expect(obs.warn).toHaveBeenCalledWith(
+      "A purchase's item has no page to link to, so its email links the library",
+      { purchaseId: PURCHASE_ID }
+    );
+  });
+
+  it.each(
     DEPLOYED
-  )('no page to link to ($webAppUrl): the library on the platform, with a warn of ids', async ({
+  )('of no space, and no page ($webAppUrl): the library on the platform, with a warn of ids', async ({
     webAppUrl,
   }) => {
     const { obs, client } = obsMock();

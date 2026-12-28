@@ -439,6 +439,7 @@ import type {
   SalesStats,
 } from '../types';
 import type { FeeResolver } from './fee-config-service';
+import { contentItemLink, courseItemLink } from './item-link';
 import { ownsPiece } from './piece-ownership';
 import {
   applyMinPlatformFeeFloor,
@@ -925,66 +926,6 @@ function selfHealedSale(metadata: Stripe.Metadata): {
     : null;
 }
 
-/** A row's soft delete, as `findItemLink` reads it. */
-interface Live {
-  deletedAt: Date | null;
-}
-
-/**
- * A content item's page (`findItemLink`): on its org as it is now, or, for
- * personal content, on its creator's profile. Null when it has none.
- */
-function contentItemLink(
-  item: Live & {
-    id: string;
-    slug: string;
-    organization: (Live & { slug: string }) | null;
-    creator: (Live & { username: string | null }) | null;
-  }
-): PurchaseItemLink | null {
-  const { organization, creator } = item;
-  if (item.deletedAt) return null;
-  if (organization) {
-    if (organization.deletedAt) return null;
-    return {
-      kind: 'org_content',
-      contentId: item.id,
-      slug: item.slug,
-      organizationSlug: organization.slug,
-    };
-  }
-  if (!creator?.username || creator.deletedAt) return null;
-  return {
-    kind: 'personal_content',
-    contentId: item.id,
-    slug: item.slug,
-    creatorUsername: creator.username,
-  };
-}
-
-/**
- * A course's dashboard on its org (`findItemLink`). Null when it may have
- * none: one archived or back in draft opens only for someone who may still
- * enter it, and a receipt can outlive that (a refund).
- */
-function courseItemLink(
-  course: Live & {
-    id: string;
-    slug: string;
-    status: string;
-    organization: Live & { slug: string };
-  }
-): PurchaseItemLink | null {
-  if (course.deletedAt || course.organization.deletedAt) return null;
-  if (course.status !== CONTENT_STATUS.PUBLISHED) return null;
-  return {
-    kind: 'course',
-    courseId: course.id,
-    slug: course.slug,
-    organizationSlug: course.organization.slug,
-  };
-}
-
 /**
  * Purchase Service Class
  *
@@ -1376,10 +1317,11 @@ export class PurchaseService extends BaseService {
    * by its slug, so a link built from the id was a 404.
    *
    * Org content links to its org as it is now, not the sale's: that is where
-   * its page is. Null when there is no page to link to: no such purchase; its
-   * item or that item's org is deleted; a course is not published; personal
-   * content's creator is deleted or has no username. The caller links
-   * somewhere that exists.
+   * its page is. An item with no page any more, deleted or a course that is
+   * not published, is the buyer's library on that org. Null when there is
+   * nowhere to link to: no such purchase; the org is deleted; personal content
+   * is, or its creator is or has no username. The caller links somewhere that
+   * exists.
    */
   async findItemLink(purchaseId: string): Promise<PurchaseItemLink | null> {
     try {
