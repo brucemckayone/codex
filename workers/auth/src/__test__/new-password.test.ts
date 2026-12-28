@@ -199,6 +199,53 @@ describe('a forgotten password', () => {
   });
 });
 
+describe('a password changed on the You page', () => {
+  /** As the page's server asks it, from a device that is signed in. */
+  async function change(held: string, to: string, signOutOthers: boolean) {
+    const answer = await ask(
+      '/change-password',
+      {
+        currentPassword: CURRENT,
+        newPassword: to,
+        revokeOtherSessions: signOutOthers,
+      },
+      { Cookie: `better-auth.session_token=${held}`, Origin: PLATFORM }
+    );
+    expect(answer.status).toBe(200);
+    const cookies = answer.headers.get('set-cookie') ?? '';
+    return /session_token=([^;]+)/.exec(cookies)?.[1];
+  }
+  const CURRENT = 'a-password-14';
+  beforeEach(async () => {
+    await forget();
+    await set(link().searchParams.get('token'), CURRENT);
+  });
+
+  it('signs the other devices out when that is asked, and keeps this one in', async () => {
+    const other = await device(CURRENT);
+    const here = await device(CURRENT);
+    expect(await answers(other)).toBe(200);
+
+    const kept = await change(here, 'a-password-15', true);
+
+    expect(await answers(other)).toBe(401);
+    expect(await whoIs(other)).toBeNull();
+    // This browser goes on, with the session it was given for the old one.
+    expect(await answers(kept ?? '')).toBe(200);
+    expect((await signIn(CURRENT)).status).toBe(401);
+  });
+
+  it('leaves the other devices in when it is not', async () => {
+    const other = await device(CURRENT);
+    const here = await device(CURRENT);
+
+    await change(here, 'a-password-16', false);
+
+    expect(await answers(other)).toBe(200);
+    expect(await answers(here)).toBe(200);
+  });
+});
+
 describe('a new password signs every device out', () => {
   /** Set `password` from a device that is not signed in. */
   async function reset(password: string) {

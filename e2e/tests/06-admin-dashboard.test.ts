@@ -29,6 +29,7 @@ import { and, eq } from 'drizzle-orm';
 import { afterAll, describe, expect, test } from 'vitest';
 import { adminFixture } from '../fixtures';
 import { markVideoReady } from '../helpers/media';
+import { streamStatus } from '../helpers/selling-space';
 import {
   createCheckoutCompletedEvent,
   sendSignedWebhook,
@@ -1626,12 +1627,14 @@ describe('Admin Dashboard', () => {
       );
 
       // Admin grants complimentary access to second content
+      expect(await streamStatus(buyerCookie, content2.id)).toBe(403);
       const granted = await adminFixture.grantContentAccess(
         admin,
         buyer.id,
         content2.id
       );
       expect(granted).toBe(true);
+      expect(await streamStatus(buyerCookie, content2.id)).toBe(200);
 
       // A grant is a live `grant` entitlement, the record the access decision
       // and the library read (Codex-2hxff.21). It used to be a content_access
