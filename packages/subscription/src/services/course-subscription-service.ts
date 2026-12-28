@@ -47,7 +47,11 @@ import {
   stripeEnvMetadata,
   subscriptionStatusGrantsAccess,
 } from '@codex/constants';
-import { type DatabaseClient, withPagination } from '@codex/database';
+import {
+  type DatabaseClient,
+  isOnClosingList,
+  withPagination,
+} from '@codex/database';
 import {
   type CourseSubscription,
   courseSubscriptionPlans,
@@ -67,6 +71,7 @@ import {
   type RecordSliceInput,
   recordPlatformFee,
   recordSplitOnce,
+  refuseShutSpace,
   resolveInvoiceCharge,
   resolveOrganisationPayee,
   reverseEarlierRefundsAfterCommit,
@@ -119,9 +124,17 @@ import {
   ForbiddenError,
   SubscriptionCheckoutError,
 } from '../errors';
-import { cancelCourseSubscriptionAtPeriodEnd } from './course-billing-wait';
+import {
+  cancelCourseSubscriptionAtPeriodEnd,
+  OFF_SALE_COMMENT,
+} from './course-billing-wait';
 import { cancelCoursePlan } from './course-plan-cancel';
-import { courseEmailContext, endedForGood } from './course-plan-emails';
+import {
+  type CourseOffSaleMailer,
+  courseEmailContext,
+  endedForGood,
+  tellNoLongerOffered,
+} from './course-plan-emails';
 import {
   builderSetsPrices,
   builderWritesPrices,
@@ -140,7 +153,6 @@ import {
   courseSubscriptionNotFound,
   courseToggleKey,
   definedFilter,
-  formatPounds,
   LISTED_COURSE_SUBSCRIPTION_STATUSES,
   mirroredBilling,
   NO_WAITING_BILLING,
@@ -162,7 +174,8 @@ import {
   platformWriteMetadata,
   recordPlanPriceChange,
 } from './pending-price-change';
-import { cancelNow, NO_ACCOUNT, paidForNobody } from './plan-for-nobody';
+import { cancelNow, paidForNobody } from './plan-for-nobody';
+import { formatPounds } from './pounds';
 import {
   type PriceChangeProgress,
   readPriceChangeProgress,
@@ -186,20 +199,6 @@ const COURSE_PLAN_CREATE_KEY: CreateKeySubject = {
 };
 
 type Tx = Parameters<Parameters<DatabaseClient['transaction']>[0]>[0];
-
-/**
- * Fire-and-forget `course-no-longer-offered` email (Codex-2hxff.64). The
- * cancel never waits on it; the registry wires `sendEmailToWorker`.
- */
-export type CourseOffSaleMailer = (params: {
-  to: string;
-  toName?: string;
-  templateName: 'course-no-longer-offered';
-  category: 'transactional';
-  userId?: string;
-  organizationId?: string | null;
-  data: Record<string, string | number | boolean>;
-}) => void;
 
 /**
  * The money dependencies are required (Codex-2hxff.55, docs/payments/
@@ -1080,7 +1079,8 @@ export class CourseSubscriptionService extends BaseService {
             cancelCourseSubscriptionAtPeriodEnd(
               this.stripe,
               row.stripeSubscriptionId,
-              `course_off_sale_cancel_${row.id}`
+              `course_off_sale_cancel_${row.id}`,
+              { comment: OFF_SALE_COMMENT }
             )
           )
         );
@@ -1110,7 +1110,8 @@ export class CourseSubscriptionService extends BaseService {
               updatedAt: new Date(),
             })
             .where(eq(courseSubscriptions.id, row.id));
-          this.sendCourseNoLongerOffered(row);
+          const manageUrl = this.manageUrl(row.orgSlug);
+          tellNoLongerOffered(this.offSaleMailer, this.obs, row, manageUrl);
         }
       }
 
@@ -1130,45 +1131,6 @@ export class CourseSubscriptionService extends BaseService {
       return { cancelled, failed, remaining };
     } catch (error) {
       this.handleError(error, 'cancelForCoursesOffSale');
-    }
-  }
-
-  /** Tell one subscriber their course is no longer offered. Never throws. */
-  private sendCourseNoLongerOffered(row: {
-    id: string;
-    userId: string;
-    organizationId: string | null;
-    userEmail: string | null;
-    userName: string | null;
-    courseTitle: string | null;
-    orgName: string | null;
-    orgSlug: string | null;
-    currentPeriodEnd: Date;
-  }): void {
-    if (!row.userEmail) return;
-    try {
-      this.offSaleMailer({
-        to: row.userEmail,
-        toName: row.userName || undefined,
-        templateName: 'course-no-longer-offered',
-        category: 'transactional',
-        userId: row.userId,
-        organizationId: row.organizationId,
-        data: {
-          userName: row.userName || 'there',
-          courseTitle: row.courseTitle || 'your course',
-          orgName: row.orgName || 'the organisation',
-          accessUntil: row.currentPeriodEnd.toLocaleDateString('en-GB', {
-            timeZone: 'UTC',
-          }),
-          manageUrl: this.manageUrl(row.orgSlug),
-        },
-      });
-    } catch (error) {
-      this.obs.warn('Course off-sale notice: mailer threw', {
-        courseSubscriptionId: row.id,
-        error: error instanceof Error ? error.message : String(error),
-      });
     }
   }
 
@@ -1266,6 +1228,7 @@ export class CourseSubscriptionService extends BaseService {
         if (row.courseOffSale) {
           throw new CourseNotOnSaleError(row.id);
         }
+        await refuseShutSpace(this.db, row.organizationId);
         await this.stripe.subscriptions.update(
           row.stripeSubscriptionId,
           { cancel_at_period_end: false },
@@ -1352,6 +1315,7 @@ export class CourseSubscriptionService extends BaseService {
         cancelAtPeriodEnd: courseSubscriptions.cancelAtPeriodEnd,
         currentPeriodEnd: courseSubscriptions.currentPeriodEnd,
         updatedAt: courseSubscriptions.updatedAt,
+        organizationId: courses.organizationId,
         courseOffSaleAt: courses.offSaleAt,
         courseDeletedAt: courses.deletedAt,
       })
@@ -1403,6 +1367,7 @@ export class CourseSubscriptionService extends BaseService {
           courseId: input.courseId,
         });
       }
+      await refuseShutSpace(this.db, course.organizationId);
 
       const plan = await this.getPlanForCourse(input.courseId);
       if (!plan) {
@@ -2193,8 +2158,8 @@ export class CourseSubscriptionService extends BaseService {
     const isGone =
       !row.endedAt && subscriptionStatusGrantsAccess(row.status)
         ? ((await portalIsGone(this.db, row.courseId)) ??
-          ((await paidForNobody({ db: this.db, stripe: this.stripe }, row)) &&
-            NO_ACCOUNT))
+          (await paidForNobody({ db: this.db, stripe: this.stripe }, row))
+            ?.goneFor)
         : undefined;
     if (isGone) {
       await this.endRevived(row, isGone, stripeSub.latest_invoice ?? null);
@@ -2307,7 +2272,7 @@ export class CourseSubscriptionService extends BaseService {
         row,
         async (tx) => {
           const newer = subscriptionStatusGrantsAccess(status)
-            ? ((nobody && NO_ACCOUNT) ?? (await this.givesWayTo(tx, row)))
+            ? (nobody?.goneFor ?? (await this.givesWayTo(tx, row)))
             : undefined;
           if (newer) return { supersededBy: newer, renewed: false };
           const written = await tx
@@ -2706,7 +2671,8 @@ export class CourseSubscriptionService extends BaseService {
     stripeSub: Stripe.Subscription
   ): Promise<WebhookEmailPayload | null> {
     const context = await courseEmailContext(this.db, row.id);
-    if (!context) return null;
+    // A closing space writes a letter of its own.
+    if (!context || (await isOnClosingList(this.db, row.id))) return null;
     if (context.offSale) {
       this.obs.info(
         'Course subscription ended off sale: no cancellation email',

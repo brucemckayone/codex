@@ -1136,5 +1136,6 @@ course as the plan.
 | `subscription-tier-price-change` | A price changes — sent at least 30 days before the new price applies, and before the move is scheduled: no accepted notice, no move (`Codex-2hxff.43`). Says the subscription "renews at the new price from {{effectiveDate}}"; migration `0098` rewrote the old "on the next billing cycle" sentence on existing rows (`Codex-2hxff.35`) |
 | `subscription-cancelled` | The subscription ends (the first end only). Not for a course subscription whose course is off sale: `course-no-longer-offered` already went |
 | `course-subscription-ended` | In place of `subscription-cancelled`, for a course subscription whose course is not sold by the month or the year any more: there is nothing to subscribe to again, so it leads to the space |
+| `space-closing` | The subscription ended because its space is [being closed](closing-a-space.md), in place of `subscription-cancelled` |
 | `course-no-longer-offered` | A course subscription is cancelled because the course was taken off sale; gives the date access ends |
 | `trial-ending-soon` | A trial is about to end (no trials are configured today) |

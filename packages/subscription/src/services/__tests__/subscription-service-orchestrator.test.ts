@@ -58,8 +58,15 @@ vi.mock('@codex/cache', () => ({
 // Mock isUniqueViolation so the created-path doesn't short-circuit on
 // DB call mocking oddities. We never want to hit the unique-violation
 // branch in these tests.
+// And no space here is closing (space-closing.integration.test.ts has those).
 vi.mock('@codex/database', () => ({
   isUniqueViolation: vi.fn().mockReturnValue(false),
+  isOnClosingList: vi.fn(async () => false),
+  closedBeforePlan: vi.fn(async () => undefined),
+}));
+vi.mock('@codex/payments', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@codex/payments')>()),
+  refuseShutSpace: vi.fn(async () => undefined),
 }));
 
 // ─── Imports (after mocks) ────────────────────────────────────────────────────

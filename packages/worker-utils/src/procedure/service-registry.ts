@@ -60,6 +60,7 @@ import { ObservabilityClient } from '@codex/observability';
 import { DevDomainService, OrganizationService } from '@codex/organization';
 import { PlatformSettingsFacade } from '@codex/platform-settings';
 import {
+  CheckoutReservations,
   createStripeClient,
   FeeConfigService,
   PurchaseService,
@@ -73,6 +74,7 @@ import {
   MembershipBillingService,
   PortalPlanPrices,
   PRICE_NOTICE_TIMEOUT_MS,
+  SpaceClosingService,
   SubscriptionService,
   TierService,
 } from '@codex/subscription';
@@ -87,6 +89,7 @@ import {
 } from '@codex/transcoding';
 import { buildServiceUrl } from '@codex/urls';
 import { courseOfferCache } from '../cache-fanout';
+import { forgetClosedSpace } from '../closed-space';
 import { contentApiUrlFor, WorkerContentReadyNotifier } from '../content-ready';
 import {
   type SendEmailToWorkerParams,
@@ -484,6 +487,7 @@ export async function createServiceRegistry(
   let _tier: TierService | undefined;
   let _connectAccount: ConnectAccountService | undefined;
   let _courseSubscription: CourseSubscriptionService | undefined;
+  let _spaceClosing: SpaceClosingService | undefined;
   let _membershipBilling: MembershipBillingService | undefined;
   let _coursePlanBilling: CoursePlanBillingService | undefined;
   let _courseAccess: CourseAccessService | undefined;
@@ -1268,6 +1272,34 @@ export async function createServiceRegistry(
         );
       }
       return _courseSubscription;
+    },
+
+    get spaceClosing() {
+      if (!_spaceClosing) {
+        const db = getSharedDb();
+        const stripe = getLazyStripeClient();
+        _spaceClosing = new SpaceClosingService(
+          {
+            db,
+            environment: getEnvironment(),
+            reservations: new CheckoutReservations(
+              db,
+              stripe,
+              _obs ?? new ObservabilityClient('space-closing', getEnvironment())
+            ),
+            agreements: registry.agreements,
+            mailer: sendAfterResponse,
+            onClosed(space) {
+              if (!executionCtx) return;
+              const ctx = { env, executionCtx };
+              forgetClosedSpace(ctx, space, _obs);
+              requestFrontPurge(ctx, space.id, _obs);
+            },
+          },
+          stripe
+        );
+      }
+      return _spaceClosing;
     },
 
     get membershipBilling() {

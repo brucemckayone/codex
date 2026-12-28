@@ -529,6 +529,15 @@ export const courseNoLongerOfferedDataSchema = z.object({
   manageUrl: z.string().url(),
 });
 
+/** A plan ended because its space is being closed. */
+export const spaceClosingDataSchema = z.object({
+  userName: z.string(),
+  orgName: z.string(),
+  planName: z.string(),
+  endedOn: z.string(),
+  moneySentence: z.string().min(1),
+});
+
 /** A course subscription ended, and the course isn't sold so any more. */
 export const courseSubscriptionEndedDataSchema = z.object({
   userName: z.string(),
@@ -636,6 +645,7 @@ export const templateDataSchemas = {
   'removed-from-organisation': removedFromOrganisationDataSchema,
   'course-no-longer-offered': courseNoLongerOfferedDataSchema,
   'course-subscription-ended': courseSubscriptionEndedDataSchema,
+  'space-closing': spaceClosingDataSchema,
   // Fee changes (Codex-2hxff.33)
   'fee-change-notice': feeChangeNoticeDataSchema,
   'fee-change-cancelled': feeChangeCancelledDataSchema,

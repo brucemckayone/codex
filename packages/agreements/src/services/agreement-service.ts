@@ -1421,7 +1421,7 @@ export class AgreementService extends BaseService {
           and(
             eq(creatorOrganizationAgreements.status, 'active'),
             isNull(creatorOrganizationAgreements.expiringSoonEmailSentAt),
-            // Window: not yet expired AND within the warning lead time.
+            whereNotDeleted(organizations),
             gt(creatorOrganizationAgreements.effectiveUntil, now),
             lte(creatorOrganizationAgreements.effectiveUntil, windowEnd)
           )

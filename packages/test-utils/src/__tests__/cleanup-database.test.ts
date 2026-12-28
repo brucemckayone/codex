@@ -1,7 +1,7 @@
 /**
  * cleanupDatabase and cleanupDatabaseComplete against the RESTRICT children
  * batch C1 added (migration review M1): price changes and price moves (0124)
- * and a fee notice's marker (0123). A child the helpers miss makes a later
+ * and a fee notice's marker (0123), and a closing space's list (0147). A child the helpers miss makes a later
  * suite's cleanup fail with 23503 on a table it never touched.
  *
  * Real database. Both helpers refuse anything but a disposable one (CI's
@@ -14,6 +14,7 @@ import {
   feeChanges,
   organizations,
   priceChanges,
+  spaceClosingPlans,
   subscriptionPriceMoves,
   subscriptions,
   subscriptionTiers,
@@ -52,7 +53,7 @@ describe('the cleanup helpers clear what C1 added first', () => {
 
   /**
    * An organisation's tier and subscriber, a price change that superseded an
-   * older one, and the subscriber's move.
+   * older one, the subscriber's move, and their line on a closing space's list.
    */
   async function priceMove(): Promise<{ organizationId: string }> {
     const [ownerId, memberId] = (await seedTestUsers(db, 2)) as [
@@ -112,6 +113,9 @@ describe('the cleanup helpers clear what C1 added first', () => {
       organizationId,
       userId: memberId,
     });
+    await db
+      .insert(spaceClosingPlans)
+      .values({ organizationId, subscriptionId: subscription?.id });
     return { organizationId };
   }
 

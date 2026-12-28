@@ -102,6 +102,8 @@ export function createTestOrganization(
     websiteUrl: null,
     createdAt: now,
     updatedAt: now,
+    closingAt: null,
+    closingByUserId: null,
     deletedAt: null,
     ...overrides,
   };

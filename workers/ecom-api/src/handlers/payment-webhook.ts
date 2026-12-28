@@ -49,6 +49,7 @@ import type { Bindings } from '@codex/shared-types';
 import {
   type CourseSubscriptionService,
   invalidateForUser,
+  isClosingRefund,
   type SubscriptionService,
 } from '@codex/subscription';
 import {
@@ -64,6 +65,11 @@ import {
   isTransientError,
 } from '../utils/error-classification';
 import { purchaseItemUrl, webAppOrigin } from '../utils/item-link';
+import {
+  duplicateSubscriptionNote,
+  type SubscriptionRefundNote,
+  supersededSubscriptionNote,
+} from '../utils/refund-notes';
 import {
   accessRestoredMail,
   mailOf,
@@ -225,24 +231,6 @@ interface RefundedPurchase {
   restOwed?: boolean;
 }
 
-type RefundCancellation = NonNullable<
-  Awaited<ReturnType<SubscriptionService['cancelForFullRefund']>>
->;
-/** A duplicate subscription's refund, as `cancelForFullRefund` describes it. */
-type DuplicateSubscriptionRefund = NonNullable<RefundCancellation['duplicate']>;
-/** An ended old subscription's refund beside the one that stands, likewise. */
-type SupersededSubscriptionRefund = NonNullable<
-  RefundCancellation['superseded']
->;
-
-/**
- * A subscription charge's refund that ends nothing of the buyer's, and what
- * its email says instead (Codex-2hxff.15).
- */
-type SubscriptionRefundNote =
-  | { duplicate: DuplicateSubscriptionRefund; superseded?: never }
-  | { superseded: SupersededSubscriptionRefund; duplicate?: never };
-
 /**
  * Email the payer about each refund of the charge not yet emailed, once per
  * refund, with that refund's amount (owner decision 2026-10-19, "One per
@@ -257,6 +245,7 @@ async function sendRefundEmails(
   service: PurchaseService,
   subscriptionService: SubscriptionService,
   charge: Stripe.Charge,
+  refunds: readonly Stripe.Refund[],
   purchase: RefundedPurchase | undefined,
   subscriptionNote?: SubscriptionRefundNote
 ): Promise<void> {
@@ -273,7 +262,12 @@ async function sendRefundEmails(
     : subscriptionNote?.superseded
       ? supersededSubscriptionNote(subscriptionNote.superseded)
       : purchaseNote(charge, purchase);
+  // One that a closing space made is told by that space's own letter.
+  const toldElsewhere = new Set(
+    refunds.filter(isClosingRefund).map(({ id }) => id)
+  );
   for (const refund of claimed) {
+    if (toldElsewhere.has(refund.stripeRefundId)) continue;
     sendEmailToWorker(c.env, c.executionCtx, {
       to,
       templateName: 'refund-processed',
@@ -374,57 +368,6 @@ function londonShortDate(iso: string): string {
       .map(({ type, value }) => [type, value])
   );
   return `${part.get('day')} ${SHORT_MONTHS[Number(part.get('month')) - 1]} ${part.get('year')}`;
-}
-
-/**
- * A second subscription the buyer already had was cancelled and refunded
- * (owner decision 2026-10-22): say so, and for another tier than the one that
- * stands, that Change plan switches to it.
- */
-function duplicateSubscriptionNote(duplicate: DuplicateSubscriptionRefund): {
-  contentTitle: string;
-  accessNote: string;
-} {
-  const settled = 'We cancelled the second subscription and refunded it.';
-  if (duplicate.kind === 'course') {
-    return {
-      contentTitle: `${duplicate.courseTitle} subscription`,
-      accessNote: `You were already subscribed to ${duplicate.courseTitle}. ${settled}`,
-    };
-  }
-  const switchTo = duplicate.otherTier
-    ? ` You can switch to ${duplicate.tierName} with Change plan.`
-    : '';
-  return {
-    contentTitle: `${duplicate.tierName} subscription to ${duplicate.organizationName}`,
-    accessNote: `You were already subscribed to ${duplicate.organizationName}. ${settled}${switchTo}`,
-  };
-}
-
-/**
- * An old subscription, revived next to the newer one that stands, was ended and
- * its payment refunded (owner decision 7): the buyer still subscribes. Or its
- * portal is gone, which is said as for a purchase.
- */
-function supersededSubscriptionNote(superseded: SupersededSubscriptionRefund): {
-  contentTitle: string;
-  accessNote: string;
-} {
-  const refunds =
-    'This refunds a payment on your old subscription, which has ended.';
-  if (superseded.kind === 'course') {
-    const { courseTitle, gone } = superseded;
-    return {
-      contentTitle: `${courseTitle} subscription`,
-      accessNote: gone
-        ? `${courseTitle} is no longer available, so we've refunded you in full.`
-        : `You still subscribe to ${courseTitle}. ${refunds}`,
-    };
-  }
-  return {
-    contentTitle: `${superseded.tierName} subscription to ${superseded.organizationName}`,
-    accessNote: `You still subscribe to ${superseded.organizationName}. ${refunds}`,
-  };
 }
 
 function extractPaymentIntentId(
@@ -550,6 +493,7 @@ async function handleChargeRefunded(
     service,
     subscriptionService,
     charge,
+    listed,
     refundResult,
     subscriptionNote
   );
@@ -758,7 +702,14 @@ async function handleRefundUpdated(
   // Usually emailed at charge.refunded already; one that was waiting on the
   // customer then is emailed now. A failed refund is never emailed.
   if (refund.status === 'succeeded') {
-    await sendRefundEmails(c, service, subscriptionService, charge, purchase);
+    await sendRefundEmails(
+      c,
+      service,
+      subscriptionService,
+      charge,
+      [refund],
+      purchase
+    );
   }
 }
 

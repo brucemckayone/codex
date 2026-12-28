@@ -73,7 +73,7 @@ export async function cancelCoursePlan(
     stripe,
     row.stripeSubscriptionId,
     courseToggleKey('course-cancel', row),
-    live
+    { known: live }
   );
   // Active at Stripe although ours says that a payment is due: it was paid
   // just now, and Stripe's event is still on its way.

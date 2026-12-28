@@ -1,6 +1,6 @@
 # @codex/worker-utils
 
-Hono worker factory, `procedure()` handler, and shared middleware stack. This is the most-used package in the platform — every API worker builds on it.
+Hono worker factory, `procedure()` handler, and shared middleware stack. Every API worker builds on it.
 
 ## Key Exports
 
@@ -24,6 +24,7 @@ app.post('/path',
       roles: ['creator', 'admin'],          // requires auth: 'required'
       requireOrgMembership: true,            // resolves ctx.organizationId + ctx.organizationRole
       requireOrgManagement: false,           // checks management permission
+      requireOrgOwner: false,                // the owner alone
       rateLimit: 'api' | 'auth' | 'strict' | 'streaming' | 'web',  // omitted = 'api' (100/min per subject); auth: 'worker' routes are exempt
       allowedIPs: ['1.2.3.4'],
     },

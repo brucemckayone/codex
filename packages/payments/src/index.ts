@@ -135,6 +135,8 @@ export {
 // refund block, the clawback's wait and the re-pay hold all read, and the
 // wait's own error (Codex-2hxff.70)
 export { isSettlingWin, WinSettlingError } from './settling-win';
+// A space that is closing sells nothing
+export { refuseShutSpace } from './shut-space';
 // Money waiting for a payee to finish Connect setup: the Studio banner and
 // the monthly reminder share one query (Codex-2hxff.34)
 export * from './waiting-money';

@@ -37,7 +37,7 @@ the gate fails closed: no logo can be set at all.
 | `get` | `(id: string)` | Returns `Organization \| null`. Not scoped by user — caller must check ownership. |
 | `getBySlug` | `(slug: string)` | Used for subdomain resolution. Normalizes to lowercase. |
 | `update` | `(id: string, input: UpdateOrganizationInput)` | Transaction. Throws `ConflictError` on slug collision. Caller must verify ownership. |
-| `delete` | `(id: string)` | Soft delete via `deletedAt`. Caller must verify ownership. |
+| `delete` | `(id: string)` | Soft delete. Caller must verify ownership. Refused while plans are left (`SpaceHasPlansError`). |
 | `list` | `(filters: OrganizationFilters, pagination?)` | Paginated. Supports search (name/description) + sort. NOT scoped by user — caller applies membership filter. |
 | `isSlugAvailable` | `(slug: string)` | Checks `RESERVED_SUBDOMAINS_SET` + DB uniqueness. |
 
@@ -122,7 +122,7 @@ One owner per organisation — the DB enforces it (`uq_org_memberships_one_activ
 ## Rules
 
 - **MUST** validate slugs against `RESERVED_SUBDOMAINS_SET` before creating/updating
-- **MUST** soft delete only — NEVER hard-delete organizations
+- **NEVER** hard-delete organizations
 - **NEVER** allow reserved subdomains as org slugs
 - `get()` and `update()` are NOT user-scoped — route handlers must enforce ownership via `getMyMembership()`
 - `getPublicCreators()` returns `avatarUrl ?? image` (handles both R2 and legacy image URLs)

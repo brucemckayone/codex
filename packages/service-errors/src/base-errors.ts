@@ -165,6 +165,24 @@ export class PortalInMakerError extends ServiceError {
 }
 
 /**
+ * Somebody would join, buy, change a plan or publish in a space whose owner is
+ * closing it, or has closed it (409). Here because four packages refuse it.
+ * Cancelling is never refused.
+ */
+export class SpaceClosingError extends ServiceError {
+  constructor(
+    space: { name: string; closedAt: Date | null },
+    what: 'joined or bought' | 'published' = 'joined or bought'
+  ) {
+    super(
+      `${space.name} ${space.closedAt ? 'has closed' : 'is closing'}, so nothing can be ${what} here any more.`,
+      ERROR_CODES.SPACE_CLOSING,
+      409
+    );
+  }
+}
+
+/**
  * Precondition failed error (412)
  * Thrown when a write names the revision it was made from and the stored row
  * has moved on since (optimistic concurrency): the caller's copy is out of

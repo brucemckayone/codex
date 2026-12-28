@@ -16,7 +16,8 @@
  * Stripe webhooks in a single Worker (no separate payouts-sweep deploy).
  *
  * The same wake first settles disputes whose webhook events were missed
- * (./dispute-reconcile.ts, Codex-2hxff.58), then runs the course off-sale,
+ * (./dispute-reconcile.ts, Codex-2hxff.58), then runs the course off-sale, the
+ * space closing (./space-closing-sweep.ts),
  * owed-duplicate and waiting-tier-move sweeps (Codex-2hxff.16), the price
  * moves (Codex-2hxff.86), and last, on the 08:00 London run, the daily bank
  * payout (Codex-2hxff.29).
@@ -41,6 +42,7 @@ import type Stripe from 'stripe';
 import { runCourseOffSaleSweep } from './course-off-sale-sweep';
 import { runDisputeReconcile } from './dispute-reconcile';
 import { createAccessEffects } from './payment-webhook';
+import { runSpaceClosingSweep } from './space-closing-sweep';
 
 /** Default age threshold — only sweep rows old enough that the
  *  account.updated webhook would already have fired by now if it was
@@ -420,6 +422,7 @@ export async function runScheduledPayoutsSweep(
     // throws, so the pool is always released below. The bank payout goes
     // last.
     await runCourseOffSaleSweep(webhookServices.services, obs);
+    await runSpaceClosingSweep(webhookServices.services, scheduledTime, obs);
     await runOwedDuplicatesSweep(webhookServices.services, obs);
     await runTierMoveBackstopSweep(
       webhookServices.services.subscription,

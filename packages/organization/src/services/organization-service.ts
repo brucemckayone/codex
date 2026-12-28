@@ -85,6 +85,7 @@ import {
   NotFoundError,
   OrganizationNotFoundError,
   OwnershipTransferRequiredError,
+  SpaceHasPlansError,
 } from '../errors';
 import type {
   ActiveMembership,
@@ -115,6 +116,7 @@ import {
   withdrawOfferForIneligibleRecipient,
   withdrawOwnershipOffer,
 } from './ownership-transfer';
+import { hasPlansLeft } from './plans-left';
 
 /**
  * Narrows an org's creators list to the members whose name or username
@@ -521,13 +523,18 @@ export class OrganizationService extends BaseService {
    *
    * Note: Content belonging to this organization will remain but show as "deleted organization"
    *
+   * Refused while somebody has a plan in it, which Stripe would go on billing
+   * for: closing it ends those first (docs/payments/closing-a-space.md).
+   *
    * @param id - Organization ID
    * @throws {OrganizationNotFoundError} If organization doesn't exist
+   * @throws {SpaceHasPlansError} (409) Plans are left
    */
   async delete(id: string): Promise<void> {
     try {
       await this.db.transaction(async (tx) => {
         await this.findOrgByIdOrThrow(tx, id);
+        if (await hasPlansLeft(tx, id)) throw new SpaceHasPlansError(id);
 
         await tx
           .update(organizations)
@@ -538,9 +545,6 @@ export class OrganizationService extends BaseService {
           .where(eq(organizations.id, id));
       });
     } catch (error) {
-      if (error instanceof OrganizationNotFoundError) {
-        throw error;
-      }
       this.handleError(error, 'delete');
     }
   }

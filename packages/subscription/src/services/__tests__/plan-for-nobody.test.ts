@@ -1,11 +1,13 @@
 /**
- * When a plan, or a payment for it, came for an account that is gone. The
+ * When a plan, or a payment for it, came for an account that is gone, or for a
+ * space that was closing. The
  * services' own suites (subscription-drift, course-subscription-drift) prove
  * what is then done with it, against a real database.
  */
+import { organizations } from '@codex/database/schema';
 import type Stripe from 'stripe';
 import { describe, expect, it, vi } from 'vitest';
-import { paidForNobody } from '../plan-for-nobody';
+import { NO_ACCOUNT, NO_SPACE, paidForNobody } from '../plan-for-nobody';
 
 const DELETED_AT = new Date('2026-12-28T12:00:00.000Z');
 const HOUR = 60 * 60;
@@ -13,7 +15,8 @@ const secondsAfter = (seconds: number) => DELETED_AT.getTime() / 1000 + seconds;
 
 function asked(
   live: Partial<Stripe.Subscription>,
-  deletedAt: Date | null = DELETED_AT
+  deletedAt: Date | null = DELETED_AT,
+  closingAt: Date | null = null
 ) {
   const retrieve = vi.fn(async () => ({
     id: 'sub_1',
@@ -23,11 +26,17 @@ function asked(
     ended_at: null,
     ...live,
   }));
-  // The query asks for a deleted account only, so one that is there is no row.
-  const rows = deletedAt ? [{ deletedAt }] : [];
+  // The queries ask for a deleted account, and for a space that was closing
+  // with the plan not on its list: what is as it should be is no row.
+  const accounts = deletedAt ? [{ deletedAt }] : [];
+  const spaces = closingAt ? [{ name: 'MARROW', closingAt }] : [];
   const db = {
     select: () => ({
-      from: () => ({ where: () => ({ limit: async () => rows }) }),
+      from: (table: unknown) => ({
+        where: () => ({
+          limit: async () => (table === organizations ? spaces : accounts),
+        }),
+      }),
     }),
   };
   const deps = {
@@ -39,7 +48,12 @@ function asked(
     of: (invoice?: { id: string; paidAt: number | null }) =>
       paidForNobody(
         deps,
-        { userId: 'user_1', stripeSubscriptionId: 'sub_1' },
+        {
+          id: 'plan_1',
+          userId: 'user_1',
+          organizationId: 'space_1',
+          stripeSubscriptionId: 'sub_1',
+        },
         invoice &&
           ({
             id: invoice.id,
@@ -68,6 +82,7 @@ describe('paidForNobody', () => {
     expect(await asked({ status }).of()).toMatchObject({
       isInvoiceToo: false,
       live: { status },
+      goneFor: NO_ACCOUNT,
     });
   });
 
@@ -109,5 +124,34 @@ describe('paidForNobody', () => {
     expect(
       await asked({ status: 'canceled', ended_at: secondsAfter(60) }).of(late)
     ).toMatchObject({ isInvoiceToo: true });
+  });
+});
+
+describe('paidForNobody: a space that was closing', () => {
+  /** Not on its list: the query itself asks for that. */
+  const late = (live: Partial<Stripe.Subscription>) =>
+    asked(live, null, DELETED_AT);
+
+  it('a plan that came after, with what was paid for it', async () => {
+    const paid = { id: 'in_latest', paidAt: secondsAfter(60) };
+    expect(await late({}).of(paid)).toMatchObject({
+      goneFor: NO_SPACE,
+      isInvoiceToo: true,
+    });
+  });
+
+  it('also one that is set to end: there is no time left for it to run', async () => {
+    expect(await late({ cancel_at_period_end: true }).of()).toMatchObject({
+      goneFor: NO_SPACE,
+    });
+  });
+
+  it('not one that had ended before, whatever is told of it again', async () => {
+    const ended = late({ status: 'canceled', ended_at: secondsAfter(-HOUR) });
+    expect(await ended.of()).toBe(undefined);
+    // Paid late, for the time they had.
+    expect(
+      await ended.of({ id: 'in_latest', paidAt: secondsAfter(HOUR) })
+    ).toBe(undefined);
   });
 });

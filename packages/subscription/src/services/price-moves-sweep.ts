@@ -9,8 +9,7 @@
  * payout has to itself.
  *
  *   1. RESTART a stopped change support asked to restart, and re-open a
- *      finished one that has rows support queued again (Retry, Retry the
- *      move).
+ *      finished one with rows support queued again (Retry, Retry the move).
  *   2. CLAIM up to PRICE_MOVES_PER_RUN rows, `due` or `notified`, on running
  *      changes, oldest first, in one UPDATE under FOR UPDATE SKIP LOCKED
  *      (`attempts + 1`, `attempted_at = now`), as the payout drain claims:
@@ -74,6 +73,7 @@ import {
   sendPriceChangeNotice,
 } from './pending-price-change';
 import { priceNoticeData } from './price-notice';
+import { notWhileClosing } from './space-closing-list';
 import { MOVE_TIER_ID_KEY } from './tier-move';
 
 /**
@@ -554,7 +554,7 @@ async function claimRows(run: Run, perRun: number): Promise<Claim[]> {
               OR m."next_attempt_at" <= ${run.now}::timestamptz)
          AND (m."attempted_at" IS NULL
               OR m."attempted_at" < ${reclaimBefore}::timestamptz)
-         AND c."state" = 'running'
+         AND c."state" = 'running' AND ${notWhileClosing(sql`m."organization_id"`)}
          ${onlyChanges(run, sql`c."id"`)}
        ORDER BY m."created_at", m."id"
        LIMIT ${perRun}::int

@@ -33,6 +33,7 @@ export * from './refund-reviews';
 export * from './refunds';
 export * from './saved-items';
 export * from './settings';
+export * from './space-closings';
 export * from './storage';
 export * from './subscriptions';
 export * from './test';

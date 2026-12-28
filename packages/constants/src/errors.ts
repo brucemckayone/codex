@@ -12,6 +12,7 @@ export const ERROR_CODES = {
   PORTAL_NOT_PUBLISHED: 'PORTAL_NOT_PUBLISHED',
   /** A write from today's builder to a portal the portal maker has taken over. */
   PORTAL_IN_MAKER: 'PORTAL_IN_MAKER',
+  SPACE_CLOSING: 'SPACE_CLOSING',
   MEDIA_USAGE_CHANGED: 'MEDIA_USAGE_CHANGED',
   MEDIA_DELETED: 'MEDIA_DELETED',
   // A publish, or a save to live content, refused because its thumbnail is a

@@ -21,6 +21,7 @@ export {
   ServiceError,
   type ServiceErrorOptions,
   ServiceUnavailableError,
+  SpaceClosingError,
   StripeNotConfiguredError,
   UnauthorizedError,
   UnsupportedCurrencyError,

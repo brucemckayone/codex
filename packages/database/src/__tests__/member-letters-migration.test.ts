@@ -33,7 +33,7 @@ type Name = keyof typeof before;
 type Row = { subject: string; html: string; text: string };
 const NAMES = Object.keys(before) as Name[];
 /** Written after this migration: the seed puts them in as they are. */
-const LATER = ['course-subscription-ended'];
+const LATER = ['course-subscription-ended', 'space-closing'];
 const newest = (name: Name): Row => {
   const [version] = before[name];
   if (!version) throw new Error(name);

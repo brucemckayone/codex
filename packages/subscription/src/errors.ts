@@ -328,6 +328,21 @@ export class MoveAlreadyLandedError extends ConflictError {
 // ============================================================================
 
 /**
+ * What was typed isn't the space's name (400). The code is the ownership
+ * transfer's, which asks for the name the same way.
+ */
+export class SpaceNameMismatchError extends ServiceError {
+  constructor() {
+    super(
+      "The name you typed isn't the name of this space.",
+      'CONFIRM_NAME_MISMATCH',
+      400,
+      { field: 'name' }
+    );
+  }
+}
+
+/**
  * Reactivating a course subscription whose course is no longer offered
  * (Codex-2hxff.52): the off-sale sweep cancelled it, and reactivating would
  * undo that. A plan that was only switched off (course still on sale) may be

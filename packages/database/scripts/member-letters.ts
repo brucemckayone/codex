@@ -231,4 +231,19 @@ export const MEMBER_LETTERS = {
     ],
     button: ['Visit {{orgName}}', 'spaceUrl'],
   }),
+  // No button: there is nowhere left to go. The code composes `moneySentence`.
+  'space-closing': letter({
+    title: '{{orgName}} is closing',
+    says: [
+      '<strong>{{orgName}}</strong> is closing, so your plan has ended. What came with it can no longer be opened.',
+      '{{moneySentence}}',
+    ],
+    details: [
+      ['Your plan', '{{planName}}'],
+      ['Ended on', '{{endedOn}}'],
+    ],
+    after: [
+      'If something here isn\'t right, write to <a href="mailto:{{supportEmail}}" class="l-ink" style="color:{{lookInk}}">{{supportEmail}}</a>.',
+    ],
+  }),
 } as const;

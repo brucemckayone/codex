@@ -23,6 +23,7 @@
  */
 
 import { ACCESS_GRANTING_SUBSCRIPTION_STATUSES } from '@codex/constants';
+import { closedBeforePlan } from '@codex/database';
 import {
   courseSubscriptions,
   courses,
@@ -100,6 +101,12 @@ export type SupersededSubscriptionRefund =
       courseTitle: string;
       /** Nothing stands: the portal was deleted before the plan was recorded. */
       gone?: true;
+    }
+  | {
+      /** Nothing stands: the plan came after its space began to close. */
+      kind: 'space_closing';
+      organizationName: string;
+      planName: string;
     };
 
 /**
@@ -195,7 +202,10 @@ export async function cancelForFullRefund(
     return { duplicate };
   }
   const superseded = await supersededRefund(deps, subscription);
-  if (superseded?.kind === 'course' && superseded.gone) {
+  if (
+    superseded?.kind === 'space_closing' ||
+    (superseded?.kind === 'course' && superseded.gone)
+  ) {
     // None of its payments bought anything, so none is to follow. The refund
     // may be support's, made because ours was refused (`endRevived`), which
     // cancels only after it. Its deletion's own event ends our row.
@@ -210,7 +220,7 @@ export async function cancelForFullRefund(
           stripeSubscriptionId,
           {
             prorate: false,
-            cancellation_details: { comment: 'Refunded: its portal is gone' },
+            cancellation_details: { comment: 'Refunded: it bought nothing' },
           },
           { idempotencyKey: `${charge.chargeId}_refund_gone` }
         );
@@ -220,7 +230,7 @@ export async function cancelForFullRefund(
       }
     }
     deps.obs.info(
-      'Full refund of a plan whose portal was gone before it was recorded',
+      'Full refund of a plan whose portal or space was gone before it was recorded',
       { ...context, cancelled: !wasOver }
     );
     return { superseded };
@@ -343,6 +353,30 @@ async function duplicateRefund(
   };
 }
 
+async function nameOfPlan(
+  { db }: SubscriptionRefundDeps,
+  { kind, id }: ChargedSubscription
+): Promise<string> {
+  const [plan] =
+    kind === 'course'
+      ? await db
+          .select({ name: courses.title })
+          .from(courseSubscriptions)
+          .innerJoin(courses, eq(courses.id, courseSubscriptions.courseId))
+          .where(eq(courseSubscriptions.id, id))
+          .limit(1)
+      : await db
+          .select({ name: subscriptionTiers.name })
+          .from(subscriptions)
+          .innerJoin(
+            subscriptionTiers,
+            eq(subscriptionTiers.id, subscriptions.tierId)
+          )
+          .where(eq(subscriptions.id, id))
+          .limit(1);
+  return plan?.name ?? 'Your';
+}
+
 /**
  * What the refund email of a subscription that is not live says while the
  * user holds a live one for the same org (course plan: the same course);
@@ -358,6 +392,11 @@ async function supersededRefund(
   subscription: ChargedSubscription
 ): Promise<SupersededSubscriptionRefund | undefined> {
   const liveStatuses = [...ACCESS_GRANTING_SUBSCRIPTION_STATUSES];
+  const space = await closedBeforePlan(deps.db, subscription);
+  if (space) {
+    const planName = await nameOfPlan(deps, subscription);
+    return { kind: 'space_closing', organizationName: space.name, planName };
+  }
   if (subscription.kind === 'course') {
     const [forNothing] = await deps.db
       .select({ courseTitle: courses.title })

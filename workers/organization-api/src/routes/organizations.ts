@@ -60,6 +60,7 @@ import {
 } from '@codex/validation';
 import {
   cachedRead,
+  forgetClosedSpace,
   invalidateOrgSlugCacheEntry,
   PaginatedResult,
   procedure,
@@ -839,7 +840,7 @@ app.delete(
   procedure({
     policy: {
       auth: 'required',
-      requireOrgManagement: true,
+      requireOrgOwner: true,
       rateLimit: 'strict', // 20/min for destructive operations
     },
     input: { params: z.object({ id: uuidSchema }) },
@@ -855,35 +856,7 @@ app.delete(
         // A deleted org's Front must not go on being served from its copy
         // (Codex-4mxee.13.3).
         purgeOrgFront(ctx, org.id, ctx.obs, { slugs: [org.slug] });
-        const invalidations: Promise<unknown>[] = [];
-        if (ctx.env.CACHE_KV) {
-          const cache = new VersionedCache({
-            kv: ctx.env.CACHE_KV,
-            waitUntil: (promise) => ctx.executionCtx.waitUntil(promise),
-            obs: ctx.obs,
-          });
-          invalidations.push(invalidateOrgPublicCaches(cache, org.slug));
-          // content-api caches the org's public content list and its topics
-          // under the org's ID for up to 2h, so a deleted org's catalogue went
-          // on being served to direct API clients until then. Bump both so
-          // the next read misses and re-reads through a live-org rule (listPublic
-          // for the list, listPublicForOrg for the topics), which drops a deleted org.
-          invalidations.push(
-            cache.invalidate(CacheType.COLLECTION_ORG_CONTENT(org.id)),
-            cache.invalidate(CacheType.CATEGORIES(org.id))
-          );
-          // Drop the `slug -> id` entry too — its 24h TTL is a backstop, far too
-          // long to rely on here — so the freed hostname
-          // stops resolving from cache (Codex-kgrdp.23 defect 1).
-          invalidations.push(
-            invalidateOrgSlugCacheEntry(ctx.env.CACHE_KV, org.slug)
-          );
-        }
-        if (invalidations.length > 0) {
-          ctx.executionCtx.waitUntil(
-            Promise.all(invalidations).catch(() => {})
-          );
-        }
+        forgetClosedSpace(ctx, org, ctx.obs);
 
         // Dev-only: tear down the Cloudflare Custom Domain that was
         // provisioned at org-create time so the hostname is freed up.

@@ -8,6 +8,7 @@ import {
   uuid,
   varchar,
 } from 'drizzle-orm/pg-core';
+import { users } from './users';
 
 /**
  * Organizations table
@@ -37,6 +38,13 @@ export const organizations = pgTable(
       .defaultNow()
       .notNull()
       .$onUpdate(() => new Date()),
+    // Its owner is closing it: from then on nothing is joined or bought here,
+    // and its plans are ended and paid back (`space_closing_plans`). `deletedAt`
+    // follows when the last one is done, and this stays.
+    closingAt: timestamp('closing_at', { withTimezone: true }),
+    closingByUserId: text('closing_by_user_id').references(() => users.id, {
+      onDelete: 'set null',
+    }),
     deletedAt: timestamp('deleted_at', { withTimezone: true }),
   },
   (table) => [

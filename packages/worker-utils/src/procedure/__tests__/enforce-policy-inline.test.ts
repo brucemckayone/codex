@@ -676,6 +676,67 @@ describe('enforcePolicyInline · requireOrgMembership', () => {
 });
 
 // ============================================================================
+// The owner alone
+// ============================================================================
+describe('enforcePolicyInline · requireOrgOwner', () => {
+  const UUID_A = '11111111-1111-4111-8111-111111111111';
+  const asked = async (role: string | null, userRole = 'user') => {
+    const { checkOrganizationMembership } = await import('../org-helpers');
+    vi.mocked(checkOrganizationMembership).mockResolvedValue(
+      role ? { role, status: 'active', joinedAt: new Date() } : null
+    );
+    const { ctx } = makeCtx({
+      vars: { user: { id: 'u1', role: userRole } },
+      params: { id: UUID_A },
+    });
+    return enforcePolicyInline(ctx, {
+      auth: 'required',
+      requireOrgOwner: true,
+    });
+  };
+
+  it.each([
+    'admin',
+    'creator',
+    'member',
+    'subscriber',
+    null,
+  ])('refuses %s', async (role) => {
+    await expect(asked(role)).rejects.toBeInstanceOf(ForbiddenError);
+  });
+
+  it('passes the owner', async () => {
+    await expect(asked('owner')).resolves.toBeUndefined();
+  });
+
+  // As on every route that names the space in its address.
+  it("passes the platform's own owner, who is in no space", async () => {
+    await expect(asked(null, 'platform_owner')).resolves.toBeUndefined();
+  });
+
+  // An admin passes that one, so the two together must not let one through.
+  it('stands beside requireOrgManagement', async () => {
+    const { checkOrganizationMembership } = await import('../org-helpers');
+    vi.mocked(checkOrganizationMembership).mockResolvedValue({
+      role: 'admin',
+      status: 'active',
+      joinedAt: new Date(),
+    });
+    const { ctx } = makeCtx({
+      vars: { user: { id: 'u1', role: 'user' } },
+      params: { id: UUID_A },
+    });
+    await expect(
+      enforcePolicyInline(ctx, {
+        auth: 'required',
+        requireOrgManagement: true,
+        requireOrgOwner: true,
+      })
+    ).rejects.toBeInstanceOf(ForbiddenError);
+  });
+});
+
+// ============================================================================
 // Organization management
 // ============================================================================
 describe('enforcePolicyInline · requireOrgManagement', () => {

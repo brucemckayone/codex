@@ -19,13 +19,14 @@ import {
   PRICE_LIMITS,
   requiresPayoutsToPublish,
 } from '@codex/constants';
+import { shutSpace } from '@codex/database';
 import {
   mediaItems,
   organizationMemberships,
   organizations,
   stripeConnectAccounts,
 } from '@codex/database/schema';
-import { ValidationError } from '@codex/service-errors';
+import { SpaceClosingError, ValidationError } from '@codex/service-errors';
 import {
   type PosterFrameSource,
   playedMediaItemId,
@@ -225,6 +226,7 @@ export function assertSaveKeepsContentFilled(
  * money has a creator who can be paid.
  *
  * @throws {NotOnOrgTeamError} The creator is no longer on the org's team
+ * @throws {SpaceClosingError} Its space is being closed, or has been
  * @throws {MediaRequiredToPublishError} Video or audio with no media
  * @throws {MediaNotFoundError} Its media item is another creator's
  *   (Codex-vmi6m)
@@ -250,6 +252,8 @@ export async function assertPublishable(
   // row's state from the refusal.
   if (row.organizationId) {
     await assertCanFileInOrg(tx, row.organizationId, row.creatorId, 'publish');
+    const shut = await shutSpace(tx, row.organizationId);
+    if (shut) throw new SpaceClosingError(shut, 'published');
   }
 
   assertContentFilled(row);

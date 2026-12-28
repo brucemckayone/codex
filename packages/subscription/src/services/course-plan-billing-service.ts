@@ -29,6 +29,7 @@ import {
   courseSubscriptions,
   courses,
 } from '@codex/database/schema';
+import { refuseShutSpace } from '@codex/payments';
 import { stripeErrorCode } from '@codex/purchase';
 import {
   BaseService,
@@ -427,6 +428,7 @@ export class CoursePlanBillingService extends BaseService {
       organizationId,
       courseSubscriptionId
     );
+    await refuseShutSpace(this.db, organizationId);
     // Our row's refusals first, so a refused change never reads Stripe.
     const prices = row.courseOffSale ? null : row.onSale;
     const early = refuseOnRow({

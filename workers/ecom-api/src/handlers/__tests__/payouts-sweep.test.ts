@@ -20,6 +20,8 @@
 import { createStripeClient, PurchaseService } from '@codex/purchase';
 import {
   CourseSubscriptionService,
+  PLANS_PER_RUN,
+  SpaceClosingService,
   SubscriptionService,
 } from '@codex/subscription';
 import {
@@ -113,6 +115,8 @@ describe('ecom-api payouts-sweep handler', () => {
   let offSaleCancel: MockInstance<
     CourseSubscriptionService['cancelForCoursesOffSale']
   >;
+  // And the space closing's, which has tests of its own.
+  let closing: MockInstance<SpaceClosingService['carryOn']>;
   // And the dispute reconcile's first step (owner D34): no stale appeal mark
   // to clear.
   let staleMarks: MockInstance<PurchaseService['clearStaleDisputeAppealMarks']>;
@@ -170,6 +174,9 @@ describe('ecom-api payouts-sweep handler', () => {
     offSaleCancel = vi
       .spyOn(CourseSubscriptionService.prototype, 'cancelForCoursesOffSale')
       .mockResolvedValue({ cancelled: 0, failed: 0, remaining: 0 });
+    closing = vi
+      .spyOn(SpaceClosingService.prototype, 'carryOn')
+      .mockResolvedValue({ done: 0, failed: 0, closed: 0 });
     clawbackRetry = vi
       .spyOn(SubscriptionService.prototype, 'retryFailedClawbacks')
       .mockResolvedValue({
@@ -181,6 +188,7 @@ describe('ecom-api payouts-sweep handler', () => {
   afterEach(() => {
     clawbackRetry.mockRestore();
     offSaleCancel.mockRestore();
+    closing.mockRestore();
     staleMarks.mockRestore();
     disputeRows.mockRestore();
     lostRows.mockRestore();
@@ -422,6 +430,13 @@ describe('ecom-api payouts-sweep handler', () => {
       limit: COURSE_OFF_SALE_SWEEP_LIMIT,
     });
     expect(offSaleCancel.mock.invocationCallOrder[0]).toBeLessThan(
+      ctx.waitUntil.mock.invocationCallOrder[0] ?? 0
+    );
+    // And goes on with the spaces that are closing, likewise.
+    expect(closing).toHaveBeenCalledWith(
+      expect.objectContaining({ limit: PLANS_PER_RUN })
+    );
+    expect(closing.mock.invocationCallOrder[0]).toBeLessThan(
       ctx.waitUntil.mock.invocationCallOrder[0] ?? 0
     );
     expect(obs.error).not.toHaveBeenCalled();

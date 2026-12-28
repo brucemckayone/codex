@@ -41,6 +41,7 @@ const TO_MEMBERS: ReadonlySet<string> = new Set([
   'purchase-access-restored',
   'course-no-longer-offered',
   'course-subscription-ended',
+  'space-closing',
   'email-verification',
   'password-reset',
   'password-changed',

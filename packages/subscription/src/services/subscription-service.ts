@@ -43,6 +43,7 @@ import {
 import {
   dateWindow,
   isForeignKeyViolation,
+  isOnClosingList,
   isUniqueViolation,
   toIso,
 } from '@codex/database';
@@ -95,6 +96,7 @@ import {
   recordPlatformFee,
   recordSplitOnce,
   recordTransferFailure,
+  refuseShutSpace,
   renewPayoutAttempt,
   reportPlatformFailures,
   resolveInvoiceCharge,
@@ -150,7 +152,6 @@ import { alias } from 'drizzle-orm/pg-core';
 import type Stripe from 'stripe';
 import {
   AlreadySubscribedError,
-  ConflictError,
   ConnectAccountNotReadyError,
   ForbiddenError,
   MoveAlreadyLandedError,
@@ -181,6 +182,12 @@ import {
 } from './credit-paid-invoice';
 import { endedOn, endMembershipNow, membershipName } from './ended-by-member';
 import {
+  type PendingTierChange,
+  SUBSCRIBER_HIDDEN_COLUMNS,
+  type SubscriptionWithOrg,
+  type SubscriptionWithTier,
+} from './member-plan';
+import {
   isLiveStatus,
   LIVE_STATUSES,
   MEMBER_STATUSES,
@@ -199,17 +206,20 @@ import {
   cancelNow,
   closeSubscriberPlace,
   endedAtStripeStatus,
+  isForNobody,
   latestInvoiceId,
-  NO_ACCOUNT,
   paidForNobody,
   refundReviving,
+  whyRetired,
 } from './plan-for-nobody';
+import { assertMayChange } from './plan-may-change';
 import {
   type PriceMoveStepOptions,
   type PriceMoveStepResult,
   runPriceMoveStep,
 } from './price-moves-sweep';
 import { calculateRevenueSplit } from './revenue-split';
+import { closingNoteOf } from './space-closing-list';
 import { type SpaceLinks, spaceLinks } from './space-links';
 import {
   mapStripeSubscriptionStatus,
@@ -257,7 +267,6 @@ import {
 } from './tier-move';
 
 type Subscription = typeof subscriptions.$inferSelect;
-type SubscriptionTier = typeof subscriptionTiers.$inferSelect;
 type Tx = Parameters<
   Parameters<typeof import('@codex/database')['dbWs']['transaction']>[0]
 >[0];
@@ -370,101 +379,6 @@ const TIER_MOVE_BACKSTOP_GRACE_MS = TIER_MOVE_HOUR_MS;
  * run, least recently checked first.
  */
 const SWEEP_PAYEE_LIMIT = 50;
-
-/**
- * The columns a subscriber's own reads ({@link SubscriptionService.getSubscription},
- * {@link SubscriptionService.getUserSubscriptions}) leave out (Codex-mbs2l):
- * the org's revenue-share terms, which is what the fee split is, and the
- * internal bookkeeping fields. Every ecom route that returns these reads
- * answers the subscriber, never the org. A `false` entry excludes that column
- * and keeps the rest; `satisfies` catches a misspelt key, which drizzle would
- * drop without a word. Because a column added later IS read, the service test
- * fails until every column of `subscriptions` is listed here or on its
- * visible list, so a new money column cannot reach subscribers unnoticed.
- */
-export const SUBSCRIBER_HIDDEN_COLUMNS = {
-  platformFeeCents: false,
-  organizationFeeCents: false,
-  creatorPayoutCents: false,
-  duplicateOfSubscriptionId: false,
-  duplicateSettledAt: false,
-  churnReason: false,
-  // A waiting move reaches the subscriber as `pendingTierChange` instead,
-  // with the target's name and billing (Codex-2hxff.16). `heldAmountCents`
-  // stays visible: the account card shows it while a move waits.
-  pendingTierId: false,
-  pendingTierFrom: false,
-  // A waiting change of billing reaches them the same way (Codex-2hxff.97),
-  // and the schedule carrying it is Stripe's bookkeeping.
-  pendingBillingInterval: false,
-  pendingAmountCents: false,
-  stripeScheduleId: false,
-} as const satisfies Partial<Record<keyof Subscription, false>>;
-
-/**
- * A subscription as its subscriber reads it. apps/web's wire types are built
- * on this, so a column hidden here leaves the web's types too.
- */
-export type SubscriberSubscription = Omit<
-  Subscription,
-  keyof typeof SUBSCRIBER_HIDDEN_COLUMNS
->;
-
-/**
- * A change that waits for the renewal (Codex-2hxff.16, data design §2.3), as
- * the pricing page, the paywall and the account card read it: "Moving to
- * Basic on 12 November · Keep current plan". Until then the member keeps the
- * current tier, and `heldAmountCents` is what they pay.
- *
- * Leaving yearly billing waits for the year's end too (Codex-2hxff.97): a
- * change of billing alone, or of plan and billing together. One Keep undoes
- * the whole change (Q4).
- */
-export interface PendingTierChange {
-  /**
-   * What waits: `plan`, a move to a cheaper plan on the same billing;
-   * `billing`, a switch to monthly billing on the same plan ("Keep yearly
-   * billing"); `plan_and_billing`, another plan billed monthly ("Keep current
-   * plan").
-   */
-  kind: 'plan' | 'billing' | 'plan_and_billing';
-  tierId: string;
-  tierName: string;
-  /**
-   * The next bill, at the target's price on `billingInterval`. For a plan
-   * move it is the row's `amountCents`; for a change of billing the row's
-   * `amountCents` is still the yearly price paid now.
-   */
-  amountCents: number;
-  /** The billing the change lands on: the waiting interval for a change of billing. */
-  billingInterval: 'month' | 'year';
-  /** ISO: the renewal the move lands on (`pending_tier_from`). */
-  effectiveAt: string;
-  /**
-   * A price change on the target that lands after the move (T6), or null:
-   * the newest change on the target they have been told about
-   * (`subscription_price_moves`, scheduled, or told with its Stripe write
-   * still to land), as their own email named it. Read from our record, never
-   * from Stripe.
-   */
-  laterPrice: null | { amountCents: number; effectiveAt: string };
-}
-
-export interface SubscriptionWithTier extends SubscriberSubscription {
-  tier: SubscriptionTier;
-  pendingTierChange: PendingTierChange | null;
-}
-
-export interface SubscriptionWithOrg extends SubscriberSubscription {
-  tier: SubscriptionTier;
-  organization: {
-    id: string;
-    name: string;
-    slug: string;
-    logoUrl: string | null;
-  };
-  pendingTierChange: PendingTierChange | null;
-}
 
 interface SubscriptionStats {
   totalSubscribers: number;
@@ -1277,6 +1191,8 @@ export class SubscriptionService extends BaseService {
         throw new TierNotFoundError(tierId, { organizationId: orgId });
       }
 
+      await refuseShutSpace(this.db, orgId);
+
       // Check user doesn't already have an active subscription to this org
       const [existing] = await this.db
         .select({ id: subscriptions.id })
@@ -1987,7 +1903,7 @@ export class SubscriptionService extends BaseService {
    * `charge.refunded` emails the buyer. What customer credit paid of it is
    * not given back: support is told after the Stripe steps (Codex-2hxff.98).
    *
-   * Also for a plan whose account is gone (`NO_ACCOUNT` as the one kept, see
+   * Also for a plan that is nobody's (`goneFor` as the one kept, see
    * plan-for-nobody.ts): recording it gave them a place in the space again,
    * which is closed with it.
    */
@@ -2009,10 +1925,7 @@ export class SubscriptionService extends BaseService {
         (await this.stripe.subscriptions.retrieve(row.stripeSubscriptionId));
       revived = await refundReviving(this.ledger(), atStripe, reviving);
       await cancelNow(this.stripe, row.stripeSubscriptionId, atStripe, {
-        comment:
-          keptSubscriptionId === NO_ACCOUNT
-            ? 'Its account was deleted before it was recorded'
-            : 'Revived next to a newer subscription to the same org',
+        comment: whyRetired(keptSubscriptionId, 'same org'),
         idempotencyKey: `revived_cancel_${row.stripeSubscriptionId}`,
       });
     } catch (error) {
@@ -2050,7 +1963,7 @@ export class SubscriptionService extends BaseService {
             updatedAt: at,
           })
           .where(eq(subscriptions.id, row.id));
-        if (keptSubscriptionId === NO_ACCOUNT) {
+        if (isForNobody(keptSubscriptionId)) {
           await closeSubscriberPlace(tx, row);
         }
       }
@@ -2289,7 +2202,7 @@ export class SubscriptionService extends BaseService {
     if (nobody) {
       await this.retireRevived(
         result.subscription,
-        NO_ACCOUNT,
+        nobody.goneFor,
         undefined,
         nobody.live
       );
@@ -2494,7 +2407,7 @@ export class SubscriptionService extends BaseService {
     if (nobody) {
       await this.retireRevived(
         sub,
-        NO_ACCOUNT,
+        nobody.goneFor,
         nobody.isInvoiceToo && sourceTransaction
           ? { invoice: stripeInvoice, chargeId: sourceTransaction }
           : undefined,
@@ -3281,7 +3194,7 @@ export class SubscriptionService extends BaseService {
 
     // Build cancellation email
     const email = await this.buildSubscriptionCancelledEmail(
-      userId,
+      row,
       stripeSubscription,
       plans
     );
@@ -3577,13 +3490,15 @@ export class SubscriptionService extends BaseService {
 
   /**
    * Build the subscription-cancelled email payload.
-   * Looks up user email/name and tier name from DB.
+   * Looks up user email/name and tier name from DB. None for a plan that a
+   * closing space ends: that space writes a letter of its own.
    */
   private async buildSubscriptionCancelledEmail(
-    userId: string,
+    { id, userId }: Subscription,
     stripeSubscription: Stripe.Subscription,
     plansUrl: string
   ): Promise<WebhookEmailPayload | null> {
+    if (await isOnClosingList(this.db, id)) return null;
     const [user] = await this.db
       .select({ email: users.email, name: users.name })
       .from(users)
@@ -4003,7 +3918,7 @@ export class SubscriptionService extends BaseService {
     beforeStripe?: (sub: Subscription) => void
   ): Promise<TierChangePlan> {
     const sub = await this.getSubscriptionOrThrow(userId, orgId);
-    this.assertNotDisputed(sub, orgId);
+    await assertMayChange(this.db, sub);
     // Q2: picking a plan never reactivates a subscription set to cancel, and
     // a move would wait for a date the plan ends on anyway.
     if (
@@ -5063,6 +4978,7 @@ export class SubscriptionService extends BaseService {
     organizationId: string
   ): Promise<{ userId: string; orgId: string; subscription: Subscription }> {
     try {
+      await refuseShutSpace(this.db, organizationId);
       const [sub] = await this.db
         .select()
         .from(subscriptions)
@@ -5164,7 +5080,7 @@ export class SubscriptionService extends BaseService {
   ): Promise<{ userId: string; orgId: string; subscription: Subscription }> {
     try {
       const sub = await this.getSubscriptionOrThrow(userId, orgId);
-
+      await refuseShutSpace(this.db, orgId);
       if (
         sub.status !== SUBSCRIPTION_STATUS.CANCELLING &&
         !sub.cancelAtPeriodEnd
@@ -6118,13 +6034,21 @@ export class SubscriptionService extends BaseService {
         eq(subscriptions.organizationId, orgId),
         inArray(subscriptions.status, MEMBER_STATUSES)
       ),
-      with: { tier: true },
+      with: {
+        tier: true,
+        organization: { columns: { name: true, closingAt: true } },
+      },
       orderBy: RUNNING_FIRST,
     });
     if (!result) return null;
 
     const moves = await this.pendingTierChanges([result]);
-    return { ...result, pendingTierChange: moves.get(result.id) ?? null };
+    const { organization, ...plan } = result;
+    return {
+      ...plan,
+      ...(await closingNoteOf(this.db, organization, plan)),
+      pendingTierChange: moves.get(plan.id) ?? null,
+    };
   }
 
   /**
@@ -6254,17 +6178,30 @@ export class SubscriptionService extends BaseService {
         // (Codex-kk6zx). The `as SubscriptionWithOrg[]` cast this replaced
         // let the whole row pass for these four.
         organization: {
-          columns: { id: true, name: true, slug: true, logoUrl: true },
+          columns: {
+            id: true,
+            name: true,
+            slug: true,
+            logoUrl: true,
+            closingAt: true,
+          },
         },
       },
       orderBy: [desc(subscriptions.createdAt)],
     });
 
     const moves = await this.pendingTierChanges(results);
-    return results.map((row) => ({
-      ...row,
-      pendingTierChange: moves.get(row.id) ?? null,
-    }));
+    return Promise.all(
+      results.map(async ({ organization, ...row }) => {
+        const { closingAt, ...space } = organization;
+        return {
+          ...row,
+          organization: space,
+          ...(await closingNoteOf(this.db, { ...space, closingAt }, row)),
+          pendingTierChange: moves.get(row.id) ?? null,
+        };
+      })
+    );
   }
 
   /**
@@ -7927,21 +7864,6 @@ export class SubscriptionService extends BaseService {
   }
 
   // ─── Private Helpers ─────────────────────────────────────────────────────
-
-  /**
-   * Refuse a tier change, and its preview, while a chargeback on one of the
-   * subscription's invoices is open (`disputedAt` set): its access and billing
-   * are paused until the dispute ends (Codex-2hxff.60). Called before any
-   * Stripe call. The context is sent to the client: nothing about the dispute
-   * itself.
-   */
-  private assertNotDisputed(sub: Subscription, orgId: string): void {
-    if (!sub.disputedAt) return;
-    throw new ConflictError(
-      'The plan cannot be changed while a payment dispute on this subscription is open.',
-      { code: 'SUBSCRIPTION_DISPUTED', organizationId: orgId }
-    );
-  }
 
   private async getSubscriptionOrThrow(
     userId: string,

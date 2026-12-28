@@ -1023,6 +1023,13 @@
       "when": 1798462363763,
       "tag": "0145_membership_moves",
       "breakpoints": true
+    },
+    {
+      "idx": 147,
+      "version": "7",
+      "when": 1798471266668,
+      "tag": "0147_space_closings",
+      "breakpoints": true
     }
   ]
 }

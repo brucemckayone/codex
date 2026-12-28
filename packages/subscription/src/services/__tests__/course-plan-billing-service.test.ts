@@ -6,6 +6,8 @@
  * in course-plan-billing-service.integration.test.ts; here a refused select
  * is simply no row.
  */
+import { refuseShutSpace } from '@codex/payments';
+import { SpaceClosingError } from '@codex/service-errors';
 import type Stripe from 'stripe';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
@@ -21,6 +23,12 @@ import {
   toUserCourseSubscription,
 } from '../course-subscription-cards';
 import { tierChangeQuote } from '../tier-move';
+
+// The space is open, but where a test says otherwise.
+vi.mock('@codex/payments', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@codex/payments')>()),
+  refuseShutSpace: vi.fn(async () => undefined),
+}));
 
 const USER_ID = 'buyerusid99999999999999999999';
 const ORG_ID = '323e4567-e89b-12d3-a456-426614174002';
@@ -248,6 +256,30 @@ describe('toUserCourseSubscription, sellsBoth', () => {
   });
 });
 
+describe('toUserCourseSubscription, in a space that is closing', () => {
+  const closing = { ...CARD_ROW, orgClosingAt: new Date() };
+
+  it('says what becomes of the plan, and offers no change of it', () => {
+    expect(toUserCourseSubscription(CARD_ROW)).not.toHaveProperty(
+      'closingNote'
+    );
+    const card = toUserCourseSubscription({
+      ...closing,
+      wasSetToEnd: false,
+      cancelAtPeriodEnd: true,
+    });
+    expect(card).toMatchObject({ sellsBoth: false, canReactivate: false });
+    // They cancelled after it began to close, and lose nothing by it.
+    expect(card.closingNote).toContain('the days that are left are paid back');
+  });
+
+  it('says so to somebody who had cancelled before', () => {
+    expect(
+      toUserCourseSubscription({ ...closing, wasSetToEnd: true }).closingNote
+    ).toContain('You had already cancelled');
+  });
+});
+
 describe('toUserCourseSubscription, waitingBilling', () => {
   it("reads the row's waiting move, landing at this period's end; none, or half of one, is null", () => {
     const at = new Date('2027-06-01T00:00:00.000Z');
@@ -334,6 +366,8 @@ const CARD_ROW = {
   orgName: 'Hollow Oak',
   orgSlug: 'hollow-oak',
   orgLogoUrl: null,
+  orgClosingAt: null,
+  wasSetToEnd: null,
 };
 
 /** A database whose selects answer `answers` in turn, and records writes. */
@@ -724,6 +758,20 @@ describe('CoursePlanBillingService.changeBilling, into yearly', () => {
       )
     ).toEqual({ status: 409, code: 'TIER_CHANGE_PREVIEW_EXPIRED' });
     expect(stripe.subscriptions.retrieve).not.toHaveBeenCalled();
+  });
+
+  it('in a space that is closing: refused before Stripe is read', async () => {
+    const { svc, stripe, writes } = build({});
+    vi.mocked(refuseShutSpace).mockRejectedValueOnce(
+      new SpaceClosingError({ name: 'Hollow Oak', closedAt: null })
+    );
+
+    expect(
+      await refusalOf(svc.changeBilling(USER_ID, ORG_ID, PLAN_ID, confirm({})))
+    ).toEqual({ status: 409, code: 'SPACE_CLOSING' });
+    expect(refuseShutSpace).toHaveBeenLastCalledWith(expect.anything(), ORG_ID);
+    expect(stripe.subscriptions.retrieve).not.toHaveBeenCalled();
+    expect(writes).toEqual([]);
   });
 
   it('no quote: 400, nothing written', async () => {

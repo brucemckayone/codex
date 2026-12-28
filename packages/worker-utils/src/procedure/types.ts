@@ -57,6 +57,7 @@ import type {
   CoursePlanBillingService,
   CourseSubscriptionService,
   MembershipBillingService,
+  SpaceClosingService,
   SubscriptionService,
   TierService,
 } from '@codex/subscription';
@@ -193,6 +194,7 @@ export interface ServiceRegistry {
    * Stripe-backed, so lazily constructed with the deferred Stripe client.
    */
   courseSubscription: CourseSubscriptionService;
+  spaceClosing: SpaceClosingService;
   /**
    * Your membership inside an org (Codex-4mxee.10.7): each plan's card, the
    * plans' invoices and a purchase's receipt, read at Stripe from the
@@ -294,6 +296,12 @@ export interface ProcedurePolicy {
    * Require organization management privileges (owner/admin)
    */
   requireOrgManagement?: boolean;
+
+  /**
+   * Require the organization's OWNER: an admin is refused. For what only one
+   * person may decide, such as closing the space. It implies the two above.
+   */
+  requireOrgOwner?: boolean;
 
   /**
    * Rate limiting preset, enforced by `enforcePolicyInline`.
@@ -637,16 +645,19 @@ export interface ProcedureContext<
   // Organization context
   // organizationId is guaranteed for:
   // - requireOrgMembership: true (extracted from subdomain/params + membership check)
-  // - requireOrgManagement: true (gates the same `needsOrg` resolver as membership;
-  //   enforcePolicy throws ValidationError if organizationId can't be resolved)
+  // - requireOrgManagement or requireOrgOwner: true (gate the same `needsOrg`
+  //   resolver as membership; enforcePolicy throws ValidationError if
+  //   organizationId can't be resolved)
   // - auth: 'platform_owner' (automatically looked up from user's membership)
   organizationId: TPolicy['requireOrgMembership'] extends true
     ? string
     : TPolicy['requireOrgManagement'] extends true
       ? string
-      : TPolicy['auth'] extends 'platform_owner'
+      : TPolicy['requireOrgOwner'] extends true
         ? string
-        : string | undefined;
+        : TPolicy['auth'] extends 'platform_owner'
+          ? string
+          : string | undefined;
   organizationRole: string | undefined;
 
   // Environment bindings

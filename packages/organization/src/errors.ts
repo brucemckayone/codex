@@ -29,6 +29,18 @@ export class OrganizationNotFoundError extends NotFoundError {
   }
 }
 
+/** Deleting it would leave plans that Stripe goes on billing for. */
+export class SpaceHasPlansError extends ServiceError {
+  constructor(organizationId: string) {
+    super(
+      'People still have plans in this space. Close it instead: that ends their plans first.',
+      'SPACE_HAS_PLANS',
+      409,
+      { organizationId }
+    );
+  }
+}
+
 export class MemberNotFoundError extends NotFoundError {
   constructor(userId: string) {
     super('Member not found', { userId });

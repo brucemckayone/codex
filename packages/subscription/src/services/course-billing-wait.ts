@@ -24,6 +24,9 @@ import type { BillingPlan, OwnedPlan } from './course-billing-rules';
 import { CLEAR_PENDING_PRICE_METADATA } from './pending-price-change';
 import { cancelNow } from './plan-for-nobody';
 
+/** On a plan the space has set to end, for its portal's creator left. */
+export const OFF_SALE_COMMENT = 'Its portal is no longer offered';
+
 interface WaitLogger {
   info(message: string, metadata?: Record<string, unknown>): void;
   error(message: string, metadata?: Record<string, unknown>): void;
@@ -59,13 +62,14 @@ const MONTHLY_FLIP: Record<string, string> = {
  * `endNow`, which a member's own Cancel asks first. The sweep leaves one with
  * a payment due to its period's end: they did not ask to stop.
  *
- * `known`: the subscription, when the caller has just read it.
+ * `known`: the subscription, when the caller has just read it. `comment`: why,
+ * for whoever asks later who had set it to end (space-closing-plan.ts).
  */
 export async function cancelCourseSubscriptionAtPeriodEnd(
   stripe: Stripe,
   stripeSubscriptionId: string,
   idempotencyKey: string,
-  known?: Stripe.Subscription
+  { known, comment }: { known?: Stripe.Subscription; comment?: string } = {}
 ): Promise<void> {
   const live =
     known ?? (await stripe.subscriptions.retrieve(stripeSubscriptionId));
@@ -92,6 +96,7 @@ export async function cancelCourseSubscriptionAtPeriodEnd(
     stripeSubscriptionId,
     {
       cancel_at_period_end: true,
+      ...(comment && { cancellation_details: { comment } }),
       ...(waiting && { metadata: CLEAR_BILLING_METADATA }),
     },
     // Its own key when it also clears a record: the same key with other

@@ -90,3 +90,60 @@ export const endedForGood = (
   userId,
   data: { userName, courseTitle, orgName: orgName ?? 'the space', spaceUrl },
 });
+
+/**
+ * Fire-and-forget `course-no-longer-offered` email (Codex-2hxff.64). The
+ * cancel never waits on it; the registry wires `sendEmailToWorker`.
+ */
+export type CourseOffSaleMailer = (params: {
+  to: string;
+  toName?: string;
+  templateName: 'course-no-longer-offered';
+  category: 'transactional';
+  userId?: string;
+  organizationId?: string | null;
+  data: Record<string, string | number | boolean>;
+}) => void;
+
+/** Tell one subscriber their course is no longer offered. Never throws. */
+export function tellNoLongerOffered(
+  mailer: CourseOffSaleMailer,
+  obs: { warn(message: string, metadata?: Record<string, unknown>): void },
+  row: {
+    id: string;
+    userId: string;
+    organizationId: string | null;
+    userEmail: string | null;
+    userName: string | null;
+    courseTitle: string | null;
+    orgName: string | null;
+    currentPeriodEnd: Date;
+  },
+  manageUrl: string
+): void {
+  if (!row.userEmail) return;
+  try {
+    mailer({
+      to: row.userEmail,
+      toName: row.userName || undefined,
+      templateName: 'course-no-longer-offered',
+      category: 'transactional',
+      userId: row.userId,
+      organizationId: row.organizationId,
+      data: {
+        userName: row.userName || 'there',
+        courseTitle: row.courseTitle || 'your course',
+        orgName: row.orgName || 'the organisation',
+        accessUntil: row.currentPeriodEnd.toLocaleDateString('en-GB', {
+          timeZone: 'UTC',
+        }),
+        manageUrl,
+      },
+    });
+  } catch (error) {
+    obs.warn('Course off-sale notice: mailer threw', {
+      courseSubscriptionId: row.id,
+      error: error instanceof Error ? error.message : String(error),
+    });
+  }
+}

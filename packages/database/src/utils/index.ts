@@ -29,3 +29,5 @@ export * from './portal-lock';
 export * from './portal-practices';
 // Query helper utilities
 export * from './query-helpers';
+// A space that is closing, and what came too late for it
+export * from './space-closing';

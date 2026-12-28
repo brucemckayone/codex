@@ -191,6 +191,11 @@ const spaceShape = { organizationId: uuidSchema };
 /** Every request names its space; the server checks who asks. */
 export const portalSpaceQuerySchema = z.object(spaceShape);
 
+/** Closing a space: its name, typed to confirm. */
+export const closeSpaceBodySchema = z.object({
+  name: z.string().trim().min(1).max(255),
+});
+
 const pageShape = (limit: number) => ({
   page: z.coerce.number().int().min(1).default(1),
   limit: z.coerce.number().int().min(1).max(limit).default(limit),

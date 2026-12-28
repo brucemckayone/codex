@@ -40,6 +40,7 @@ import fees from './routes/fees';
 import portalPublish from './routes/portal-publish';
 import purchases from './routes/purchases';
 import sales from './routes/sales';
+import spaceClosing from './routes/space-closing';
 import subscriptions from './routes/subscriptions';
 import { isDevEnvironment } from './utils/dev-env-guard';
 import { routeDevWebhook } from './utils/dev-webhook-router';
@@ -149,6 +150,9 @@ app.route('/studio/courses', courseMonetisation);
  * The portal maker's publish.
  */
 app.route('/studio/portals', portalPublish);
+
+/** Closing a space: `/studio/space/closing`, its owner's alone. */
+app.route('/studio/space/closing', spaceClosing);
 
 /**
  * Connect routes

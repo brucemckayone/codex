@@ -24,6 +24,7 @@ All routes use `procedure()`. Mounted in `src/index.ts`:
 | `/fees` | `routes/fees.ts` | `GET /upcoming` (a session only; `organizationId?`): the fee changes coming for the caller, for the Studio fee note (Codex-2hxff.33) |
 | `/courses` | `routes/courses.ts` | `GET /:courseId/offer` |
 | `/studio/courses` | `routes/course-monetisation.ts` | `PUT`/`DELETE /:courseId/subscription-plan`, `PUT /:courseId/tier-access` · `GET /:courseId/subscription-plan/price-changes?organizationId=` (organisation management, `private`): how the plan's price changes are going, for the Offer panel's note; read once, then Check again (Codex-2hxff.86) |
+| `/studio/space/closing` | `routes/space-closing.ts` | `GET`/`POST /`, `POST /held`: [closing-a-space.md](../../docs/payments/closing-a-space.md) |
 | `/connect` | `routes/connect.ts` | self: `POST /me/onboard`, `/me/sync`, `/me/dashboard` · `GET /me/status`, `/me/balance` (the caller's own live Stripe balance, `MyStripeBalance`, KV-cached 10 min per user; a Stripe failure is a 503, never cached; Codex-2hxff.29, .30). Org, read-only, any member: `GET /organization-status` (status fields only). The old organisation routes (`/onboard`, `/status`, `/sync`, `/dashboard`) are retired — `/dashboard` was an IDOR (`Codex-2hxff.1`); never add an org-keyed route that acts on a Connect account |
 | `/agreements` | `routes/agreements.ts` | see [agreements.md → Routes](../../docs/payments/agreements.md#routes) |
 
@@ -46,7 +47,7 @@ Local: `stripe listen --forward-to http://localhost:42072/webhooks/stripe/dev`
 with every `STRIPE_WEBHOOK_SECRET_*` set to the CLI's secret.
 
 The payouts sweep runs from `scheduled` (`handlers/payouts-sweep.ts`), cron
-`0 * * * *`, production only.
+`0 * * * *`, production only, on the same services as the webhooks.
 
 ## Handler shape
 
@@ -60,8 +61,6 @@ verifyStripeSignature → createWebhookHandler (logs; 200, or 500 on a transient
     → waitUntil(promise): KV cache invalidation and emails
     → finally: release() — closes the pool once background work settles
 ```
-
-The payouts cron builds its services the same way (`handlers/payouts-sweep.ts`).
 
 ## Strict Rules
 
@@ -104,8 +103,7 @@ worker (`ecom-api-production`) at deploy time.
 
 ## Reference Files
 
-- `src/index.ts` — worker setup, route + webhook mounts, required env
-- `src/routes/*.ts` — the route files above
+- `src/index.ts` — worker setup, mounts, required env
 - `src/handlers/checkout.ts`, `payment-webhook.ts`, `subscription-webhook.ts`,
   `connect-webhook.ts`, `payouts-sweep.ts`
 - `src/middleware/verify-signature.ts` — HMAC verification, secret per path

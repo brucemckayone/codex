@@ -21,11 +21,13 @@
 import * as schema from '@codex/database/schema';
 import {
   createTestContentInput,
+  createTestSubscriptionInput,
   createTestTierInput,
   createUniqueSlug,
   type Database,
   seedTestUsers,
   setupTestDatabase,
+  takeFirst,
   teardownTestDatabase,
   validateDatabaseConnection,
 } from '@codex/test-utils';
@@ -411,6 +413,43 @@ describe('OrganizationService', () => {
 
       const result = await service.get(created.id);
       expect(result).toBeNull();
+    });
+
+    it('refuses while somebody has a plan in it, and not once that has ended', async () => {
+      const { id } = await service.create(
+        { name: 'With plans', slug: createUniqueSlug('delete-plans') },
+        defaultTestUserId
+      );
+      const tier = takeFirst(
+        await db
+          .insert(schema.subscriptionTiers)
+          .values(createTestTierInput(id))
+          .returning()
+      );
+      const [memberId] = await seedTestUsers(db, 1);
+      const plan = takeFirst(
+        await db
+          .insert(schema.subscriptions)
+          .values(
+            createTestSubscriptionInput(memberId ?? '', id, tier.id, {
+              status: 'cancelling',
+            })
+          )
+          .returning()
+      );
+
+      await expect(service.delete(id)).rejects.toMatchObject({
+        code: 'SPACE_HAS_PLANS',
+        statusCode: 409,
+      });
+      expect(await service.get(id)).not.toBeNull();
+
+      await db
+        .update(schema.subscriptions)
+        .set({ status: 'cancelled', endedAt: new Date() })
+        .where(eq(schema.subscriptions.id, plan.id));
+      await service.delete(id);
+      expect(await service.get(id)).toBeNull();
     });
 
     it('should throw OrganizationNotFoundError if organization does not exist', async () => {

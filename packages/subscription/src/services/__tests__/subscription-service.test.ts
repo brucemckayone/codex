@@ -73,10 +73,8 @@ import {
   TierChangePreviewExpiredError,
   TierNotFoundError,
 } from '../../errors';
-import {
-  SUBSCRIBER_HIDDEN_COLUMNS,
-  SubscriptionService,
-} from '../subscription-service';
+import { SUBSCRIBER_HIDDEN_COLUMNS } from '../member-plan';
+import { SubscriptionService } from '../subscription-service';
 
 /**
  * Empty the payouts ledger, for a test that reads it globally (the sweeps).

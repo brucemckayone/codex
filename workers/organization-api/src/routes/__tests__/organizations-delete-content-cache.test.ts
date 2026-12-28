@@ -143,4 +143,17 @@ describe('DELETE /api/organizations/:id', () => {
     expect(topicsAfter).not.toBeNull();
     expect(topicsAfter).not.toBe(topicsBefore);
   });
+
+  it('is for its owner alone: an admin is refused, and nothing is deleted', async () => {
+    kv.store.set(
+      membershipCacheKey(ORG_ID, OWNER.id),
+      JSON.stringify({
+        role: 'admin',
+        status: 'active',
+        joinedAt: '2026-01-01T00:00:00.000Z',
+      })
+    );
+    expect((await dispatchDelete()).status).toBe(403);
+    expect(orgSpies.delete).not.toHaveBeenCalled();
+  });
 });

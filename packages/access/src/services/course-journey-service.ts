@@ -35,6 +35,7 @@ import { articleReadingSeconds } from '@codex/content';
 import {
   practiceOnOffer,
   scopedNotDeleted,
+  shutSpace,
   stageOnOffer,
 } from '@codex/database';
 import type { CourseGuide } from '@codex/database/schema';
@@ -69,6 +70,7 @@ import {
   NotFoundError,
   PreconditionFailedError,
   type ServiceConfig,
+  SpaceClosingError,
   ValidationError,
 } from '@codex/service-errors';
 import type {
@@ -3007,6 +3009,10 @@ export class CourseJourneyService extends BaseService {
         }
 
         const publishing = status === 'published';
+        if (publishing && existing.status !== 'published') {
+          const shut = await shutSpace(tx, organizationId);
+          if (shut) throw new SpaceClosingError(shut, 'published');
+        }
         const nowPublishedAt =
           publishing && !existing.publishedAt ? new Date() : undefined;
 

@@ -28,6 +28,8 @@ The kind of doc decides its home and its lifetime; the topic doesn't.
   gate enforces, generated from its registry.
 - [Who an email is from, and how it looks](notifications/letters.md): the
   letters to a space's members, the sender's name, the logo.
+- [Closing a space](payments/closing-a-space.md): how its plans end, what is
+  paid back, what is refused meanwhile.
 
 ## Decisions
 

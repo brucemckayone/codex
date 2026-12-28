@@ -16,6 +16,7 @@ Last reviewed: 2026-10-13.
 |---|---|
 | [purchases.md](purchases.md) | One-off purchases of content and courses: checkout, completion, refunds, disputes |
 | [subscriptions.md](subscriptions.md) | Organisation tiers and course plans: subscribing, renewals, tier and price changes, failed payments, cancellation |
+| [closing-a-space.md](closing-a-space.md) | Closing a space: how its plans end, what is paid back, what is refused meanwhile |
 | [fees-and-splits.md](fees-and-splits.md) | Fee configuration and exactly how each sale is divided |
 | [agreements.md](agreements.md) | Revenue-share agreements between an organisation and its creators |
 | [connect-and-payouts.md](connect-and-payouts.md) | Stripe Connect accounts, organisation ownership, the payouts ledger and how money reaches creators |

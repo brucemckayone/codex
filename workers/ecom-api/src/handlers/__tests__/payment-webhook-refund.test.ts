@@ -50,7 +50,11 @@ import type Stripe from 'stripe';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { StripeWebhookEnv } from '../../types';
 
-vi.mock('@codex/subscription', () => ({
+vi.mock('@codex/subscription', async (importOriginal) => ({
+  // The real one: which refunds have no email here is what a test below proves.
+  isClosingRefund: (
+    await importOriginal<typeof import('@codex/subscription')>()
+  ).isClosingRefund,
   invalidateForUser: vi.fn(),
 }));
 
@@ -1058,6 +1062,64 @@ describe('handlePaymentWebhook — charge.refunded', () => {
       }),
     ]);
     expect(mockCourseDeleted).not.toHaveBeenCalled();
+  });
+
+  it('a plan that came too late for a closing space says so, and revokes nothing', async () => {
+    mockProcessRefund.mockResolvedValueOnce(undefined);
+    mockCancelForFullRefund.mockResolvedValueOnce({
+      superseded: {
+        kind: 'space_closing',
+        organizationName: 'Hollow Oak',
+        planName: 'Circle',
+      },
+    });
+    const bundle = buildContext();
+
+    await handlePaymentWebhook(createRefundEvent(), mockStripe, bundle.context);
+
+    expect(emails()).toEqual([
+      expect.objectContaining({
+        contentTitle: 'Circle subscription',
+        accessNote: "Hollow Oak is closing, so we've refunded you in full.",
+      }),
+    ]);
+    expect(mockTierDeleted).not.toHaveBeenCalled();
+    expect(mockRevoke).not.toHaveBeenCalled();
+  });
+
+  it("a closing space's own refund has no email here, and one beside it has", async () => {
+    mockProcessRefund.mockResolvedValueOnce(undefined);
+    mockRecordChargeRefunds.mockResolvedValueOnce([
+      {
+        id: 're_closing',
+        status: 'succeeded',
+        amount: 667,
+        created: 2,
+        metadata: { codex_space_closing: 'a line of its list' },
+      },
+      {
+        id: 're_support',
+        status: 'succeeded',
+        amount: 100,
+        created: 1,
+        metadata: {},
+      },
+    ]);
+    mockClaimRefundEmails.mockResolvedValueOnce([
+      { stripeRefundId: 're_closing', amountCents: 667 },
+      { stripeRefundId: 're_support', amountCents: 100 },
+    ]);
+    const bundle = buildContext();
+
+    await handlePaymentWebhook(
+      createRefundEvent({ amount_refunded: 767 }),
+      mockStripe,
+      bundle.context
+    );
+
+    expect(emails()).toEqual([
+      expect.objectContaining({ refundAmount: '£1.00' }),
+    ]);
   });
 
   it('a full-refund cancel that fails for good still lets the generic refund email go, then is rethrown', async () => {

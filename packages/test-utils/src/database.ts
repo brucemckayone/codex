@@ -221,6 +221,8 @@ export async function cleanupDatabase(db: Database): Promise<void> {
   // superseded_by self-FK is fine in one DELETE.
   await db.delete(schema.subscriptionPriceMoves);
   await db.delete(schema.priceChanges);
+  // 0147: a closing space's line RESTRICTs its plan and its organisation.
+  await db.delete(schema.spaceClosingPlans);
   // Codex-2hxff.23: subscriptions, course subscriptions and the legacy
   // pending_payouts RESTRICT their user, organisation and course (money
   // history is never deleted with its owner), so they go before all three.
@@ -281,6 +283,8 @@ export async function cleanupDatabaseComplete(db: Database): Promise<void> {
   // superseded_by self-FK is fine in one DELETE.
   await db.delete(schema.subscriptionPriceMoves);
   await db.delete(schema.priceChanges);
+  // 0147: a closing space's line RESTRICTs its plan and its organisation.
+  await db.delete(schema.spaceClosingPlans);
   // Codex-2hxff.23: subscriptions, course subscriptions and the legacy
   // pending_payouts RESTRICT their user, organisation and course (money
   // history is never deleted with its owner), so they go before all three.

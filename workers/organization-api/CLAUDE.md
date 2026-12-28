@@ -20,8 +20,8 @@ Organization CRUD, membership management, subscription tiers, follower relations
 | GET | `/api/organizations/public/:slug/members` | `none` | params + query: page/limit/role | 200 | Public member profiles; not KV-cached |
 | GET | `/api/organizations/:id` | `required` | params: `id` | 200 | Get org by ID |
 | PATCH | `/api/organizations/:id` | `required`, `requireOrgManagement` | body: `updateOrganizationSchema` | 200 | Invalidates brand KV + VersionedCache on slug change |
-| GET | `/api/organizations` | `required` | query: pagination + filters | 200 | List EVERY live org (not scoped to the user) |
-| DELETE | `/api/organizations/:id` | `required`, `requireOrgManagement`, `rateLimit: 'strict'` | params: `id` | 204 | Soft delete; invalidates KV |
+| GET | `/api/organizations` | `required` | query: pagination + filters | 200 | Lists EVERY live org, unscoped |
+| DELETE | `/api/organizations/:id` | `required`, `requireOrgOwner`, `rateLimit: 'strict'` | params: `id` | 204 | Soft delete; 409 `SPACE_HAS_PLANS` while plans are left |
 
 ### Member Routes (`/api/organizations/:id/members/*`)
 

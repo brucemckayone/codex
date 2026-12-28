@@ -5,6 +5,7 @@
  * everything it names is asked again here, of this space's own rows, and those
  * rows are held first, so that what is found stays so until the end.
  */
+import { shutSpace } from '@codex/database';
 import {
   courseStages,
   courses,
@@ -17,6 +18,7 @@ import {
   BusinessLogicError,
   ConflictError,
   PreconditionFailedError,
+  SpaceClosingError,
   ValidationError,
 } from '@codex/service-errors';
 import type { PortalDoc, PortalNeed } from '@codex/shared-types';
@@ -81,6 +83,8 @@ export async function readyToPublish(
     throw new ConflictError(
       'There is nothing to publish: no change waits here'
     );
+  const shut = await shutSpace(tx, organizationId);
+  if (shut) throw new SpaceClosingError(shut, 'published');
   if (portal.course?.offSaleAt)
     throw new ConflictError(
       'Whoever made this portal has left this space, and what people pay for it by the month is ending. So it can’t be put on sale again from here.'

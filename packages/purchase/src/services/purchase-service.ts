@@ -49,6 +49,7 @@ import {
   dbErrorFacts,
   isLockNotAvailable,
   isUniqueViolation,
+  shutSpace,
   toIso,
   withPagination,
 } from '@codex/database';
@@ -61,7 +62,6 @@ import {
   emailTemplates,
   entitlements,
   moneyNotices,
-  organizations,
   payoutReversals,
   purchases,
   type RefundStatus,
@@ -83,6 +83,7 @@ import {
   oldestWaitingPayoutId,
   recordPlatformFee,
   recordSlice,
+  refuseShutSpace,
   repayDispute,
   resolveOrganisationPayee,
   reverseCharge,
@@ -551,9 +552,9 @@ type PurchaseListStatus = (typeof PURCHASE_LIST_STATUSES)[number];
 type Tx = Parameters<Parameters<DatabaseClient['transaction']>[0]>[0];
 
 /**
- * Whether an item's organisation is soft-deleted; false for orgless content.
- * Completion passes `'share'`: the row is then read FOR SHARE, so an
- * organisation delete in flight is waited out (`isItemUnavailable`).
+ * Whether an item's organisation is soft-deleted, or being closed; false for
+ * orgless content. Completion passes `'share'`: the row is then read FOR SHARE,
+ * so a delete or a closing in flight is waited out (`isItemUnavailable`).
  * Checkout creation reads it plainly: completion decides again.
  */
 async function isOrganizationDeleted(
@@ -561,13 +562,7 @@ async function isOrganizationDeleted(
   organizationId: string | null,
   lock?: 'share'
 ): Promise<boolean> {
-  if (organizationId == null) return false;
-  const read = db
-    .select({ deletedAt: organizations.deletedAt })
-    .from(organizations)
-    .where(eq(organizations.id, organizationId));
-  const [org] = lock ? await read.for(lock) : await read;
-  return org?.deletedAt != null;
+  return (await shutSpace(db, organizationId, lock)) !== undefined;
 }
 
 /**
@@ -1053,6 +1048,7 @@ export class PurchaseService extends BaseService {
           'not_sold_separately'
         );
       }
+      await refuseShutSpace(this.db, contentRecord.organizationId, 'closing');
       // Nor what its buyer could not open (Codex-z1t3c): completion would
       // block and refund it, and Stripe would keep its fee. The checks above
       // leave one case of `contentRefusesBuyers`, a deleted organisation;
@@ -2456,6 +2452,7 @@ export class PurchaseService extends BaseService {
           { priceCents: course.priceCents }
         );
       }
+      await refuseShutSpace(this.db, course.organizationId, 'closing');
       // Nor a course its buyer could not open (Codex-z1t3c): its
       // organisation deleted (`courseRefusesBuyers`; the checks above cover
       // the rest). Completion would block and refund it.

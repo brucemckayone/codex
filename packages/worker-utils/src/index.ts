@@ -30,6 +30,8 @@ export {
   invalidateOrgSlugCache,
   type MemberCacheCtx,
 } from './cache-fanout';
+// A space that is gone, out of every cache
+export { forgetClosedSpace } from './closed-space';
 // Publish when ready (Codex-a6ofh.2.8): media-api tells content-api a file changed
 export {
   CONTENT_MEDIA_READY_ROUTE,

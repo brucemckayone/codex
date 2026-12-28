@@ -68,6 +68,7 @@ export {
   // Tier change refusals and Keep current plan (Codex-2hxff.16)
   MoveAlreadyLandedError,
   PendingMoveKeepFirstError,
+  SpaceNameMismatchError,
   SubscriptionCheckoutError,
   SubscriptionNotFoundError,
   SubscriptionScheduledElsewhereError,
@@ -108,6 +109,14 @@ export {
   type CourseSubscriptionCheckoutVerifyResult,
   type CourseSubscriptionWebhookResult,
 } from './services/course-subscription-service';
+export {
+  // A move to a cheaper plan waiting for the renewal (Codex-2hxff.16)
+  type PendingTierChange,
+  SUBSCRIBER_HIDDEN_COLUMNS,
+  type SubscriberSubscription,
+  type SubscriptionWithOrg,
+  type SubscriptionWithTier,
+} from './services/member-plan';
 export { MembershipBillingService } from './services/membership-billing-service';
 export {
   applyDuePendingPriceChange,
@@ -135,6 +144,11 @@ export {
   calculateRevenueSplit,
   type RevenueSplit,
 } from './services/revenue-split';
+export { isClosingRefund } from './services/space-closing-plan';
+export {
+  PLANS_PER_RUN,
+  SpaceClosingService,
+} from './services/space-closing-service';
 // A second subscription the user already had (Codex-2hxff.15)
 export {
   cancelAndRefundDuplicate,
@@ -159,20 +173,14 @@ export type {
   PayoutDisplayStatus,
   PayoutSummary,
   PayoutWithCreator,
-  // A move to a cheaper plan waiting for the renewal (Codex-2hxff.16)
-  PendingTierChange,
   SubscriberListItem,
-  SubscriberSubscription,
   SubscriptionCheckoutVerifyResult,
-  SubscriptionWithOrg,
-  SubscriptionWithTier,
   TierChangePreview,
   WebhookEmailPayload,
   WebhookHandlerResult,
 } from './services/subscription-service';
 export {
   type PayoutReleasedMailer,
-  SUBSCRIBER_HIDDEN_COLUMNS,
   SubscriptionService,
 } from './services/subscription-service';
 export { MOVE_TIER_ID_KEY } from './services/tier-move';

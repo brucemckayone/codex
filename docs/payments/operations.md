@@ -227,7 +227,8 @@ Both run at minute `0` so they share one database wake
 (`Codex-2hxff.29`) is not a cron of its own: it is the payouts sweep's run whose
 London hour is 8, last in that wake. The price-move step (`Codex-2hxff.86`)
 rides the same sweep, on every run but that one
-([held price moves](#held-price-moves)).
+([held price moves](#held-price-moves)). So does what is left of a space that is
+closing ([closing-a-space.md](closing-a-space.md#when-it-stops-halfway)).
 
 ## Changing fees
 

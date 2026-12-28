@@ -185,6 +185,7 @@ describe('service registry with NO Stripe key bound (WP-12 no-regression)', () =
     // Your membership's Stripe reads (Codex-4mxee.10.7).
     'membershipBilling',
     'coursePlanBilling',
+    'spaceClosing',
   ] as const;
 
   it.each(

@@ -495,6 +495,16 @@ If you have any questions, please contact our support team at {{supportEmail}}.
     description:
       'Sent when a course subscription ends and the course is not sold by subscription any more, so there is nothing to resubscribe to. Where it is, `subscription-cancelled` goes instead.',
   },
+  {
+    name: 'space-closing',
+    scope: 'global' as const,
+    subject: '{{orgName}} is closing, and your plan has ended',
+    htmlBody: MEMBER_LETTERS['space-closing'],
+    textBody: `Hi {{userName}},\n\n{{orgName}} is closing, so your plan has ended. What came with it can no longer be opened.\n\n{{moneySentence}}\n\nYour plan: {{planName}}\nEnded on: {{endedOn}}\n\nIf something here isn't right, write to {{supportEmail}}.\n\n{{platformName}}`,
+    status: 'active' as const,
+    description:
+      'Sent to each member as their plan, a membership or a portal, ends because the owner closes the space. What it says about the money is composed by the code, for each case (docs/payments/closing-a-space.md).',
+  },
   // ============ Ownership transfer (Codex-2hxff.2) ============
   //
   // Copy is the owner-reviewed mockup's state 10.

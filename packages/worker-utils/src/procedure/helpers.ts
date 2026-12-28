@@ -523,16 +523,21 @@ async function resolveOrganizationId(
 }
 
 /**
- * Enforce org membership (and optionally management) for a resolved org ID.
+ * Enforce org membership (and optionally management, or ownership) for a
+ * resolved org ID.
  * Sets `organizationId`, `organizationRole`, and `organizationMembership` in context.
  *
- * @throws ForbiddenError when user is not a member, or lacks management when required
+ * @throws ForbiddenError when user is not a member, or lacks management or ownership when required
  */
 async function enforceOrganizationAccess(
   c: Context<HonoEnv>,
   user: NonNullable<UserLike>,
   organizationId: string,
-  opts: { requireManagement: boolean; skipMembershipCheck: boolean },
+  opts: {
+    requireManagement: boolean;
+    requireOwner: boolean;
+    skipMembershipCheck: boolean;
+  },
   obs?: ObservabilityClient
 ): Promise<void> {
   if (opts.skipMembershipCheck) {
@@ -554,6 +559,14 @@ async function enforceOrganizationAccess(
     throw new ForbiddenError('You are not a member of this organization', {
       organizationId,
       userId: user.id,
+    });
+  }
+
+  if (opts.requireOwner && membership.role !== 'owner') {
+    throw new ForbiddenError('Only the owner can do this', {
+      organizationId,
+      userRole: membership.role,
+      required: ['owner'],
     });
   }
 
@@ -590,7 +603,7 @@ async function enforceOrganizationAccess(
  *   6. `auth: 'optional'`        → short-circuit return
  *   7. Platform-owner role gate + auto-resolve org
  *   8. Role-based access control
- *   9. Organization membership (+management)
+ *   9. Organization membership (+management, or the owner alone)
  *
  * @throws UnauthorizedError | ForbiddenError | ValidationError
  * @throws RateLimitExceededError when the declared preset is exhausted
@@ -605,6 +618,7 @@ export async function enforcePolicyInline(
     roles: policy.roles ?? [],
     requireOrgMembership: policy.requireOrgMembership ?? false,
     requireOrgManagement: policy.requireOrgManagement ?? false,
+    requireOrgOwner: policy.requireOrgOwner ?? false,
     // Consumed by enforceRateLimit below. The 'api' fallback is the policy an
     // undeclared route inherits — 100 requests/minute per subject.
     rateLimit: policy.rateLimit ?? ('api' as RateLimitPresetName),
@@ -649,7 +663,9 @@ export async function enforcePolicyInline(
   enforceRole(user, mergedPolicy.roles);
 
   const needsOrg =
-    mergedPolicy.requireOrgMembership || mergedPolicy.requireOrgManagement;
+    mergedPolicy.requireOrgMembership ||
+    mergedPolicy.requireOrgManagement ||
+    mergedPolicy.requireOrgOwner;
   if (!needsOrg) return;
 
   const { organizationId, skipMembershipCheck } = await resolveOrganizationId(
@@ -670,6 +686,7 @@ export async function enforcePolicyInline(
     organizationId,
     {
       requireManagement: mergedPolicy.requireOrgManagement,
+      requireOwner: mergedPolicy.requireOrgOwner,
       skipMembershipCheck,
     },
     obs

@@ -14,6 +14,7 @@ import {
   courseSubscriptions,
   courses,
   organizations,
+  spaceClosingPlans,
 } from '@codex/database/schema';
 import { InternalServiceError, NotFoundError } from '@codex/service-errors';
 import type { WaitingPlanBilling } from '@codex/shared-types';
@@ -24,6 +25,7 @@ import {
   type CoursePlanSaleRow,
   sellsBothBillings,
 } from './course-billing-rules';
+import { closingNote } from './space-closing-words';
 
 /** The course subscription statuses Account › Subscriptions lists. */
 export const LISTED_COURSE_SUBSCRIPTION_STATUSES = [
@@ -54,14 +56,18 @@ export interface UserCourseSubscription {
   /**
    * Set to cancel, and the course is still offered: Reactivate is offered. A
    * plan that only stopped taking new subscribers may be reactivated (Q6).
+   * Never in a space that is closing.
    */
   canReactivate: boolean;
   /**
    * The portal sells this plan both monthly and yearly now, so a change of
    * billing is open to it (`sellsBothBillings`, the rule the change itself
-   * refuses by). Your membership offers Change only when this is true.
+   * refuses by), and its space isn't closing. Your membership offers Change
+   * only when this is true.
    */
   sellsBoth: boolean;
+  /** Only while its space is closing: what becomes of the plan, in words. */
+  closingNote?: string;
   course: {
     id: string;
     title: string;
@@ -134,6 +140,9 @@ export const USER_COURSE_SUBSCRIPTION_COLUMNS = {
   orgName: organizations.name,
   orgSlug: organizations.slug,
   orgLogoUrl: organizations.logoUrl,
+  orgClosingAt: organizations.closingAt,
+  // Its line on the list of a closing space (`space_closing_plans`), if any.
+  wasSetToEnd: spaceClosingPlans.wasSetToEnd,
 };
 
 /**
@@ -156,6 +165,10 @@ export function selectUserCourseSubscriptions(db: DatabaseClient, where: SQL) {
     .innerJoin(courses, eq(courses.id, courseSubscriptions.courseId))
     .leftJoin(courseSubscriptionPlans, livePlanOfCourse)
     .leftJoin(organizations, eq(organizations.id, courses.organizationId))
+    .leftJoin(
+      spaceClosingPlans,
+      eq(spaceClosingPlans.courseSubscriptionId, courseSubscriptions.id)
+    )
     .where(where)
     .$dynamic();
 }
@@ -186,9 +199,12 @@ export function toUserCourseSubscription(
     orgName: string | null;
     orgSlug: string | null;
     orgLogoUrl: string | null;
+    orgClosingAt: Date | null;
+    wasSetToEnd: boolean | null;
   }
 ): UserCourseSubscription {
   const offSale = row.courseOffSaleAt !== null || row.courseDeletedAt !== null;
+  const isClosing = row.orgClosingAt !== null;
   return {
     id: row.id,
     status: row.status,
@@ -210,8 +226,16 @@ export function toUserCourseSubscription(
             effectiveAt: row.currentPeriodEnd.toISOString(),
           }
         : null,
-    canReactivate: row.cancelAtPeriodEnd && !offSale,
-    sellsBoth: sellsBothBillings(row),
+    canReactivate: row.cancelAtPeriodEnd && !offSale && !isClosing,
+    sellsBoth: !isClosing && sellsBothBillings(row),
+    ...closingNote(
+      { name: row.orgName, closingAt: row.orgClosingAt },
+      {
+        ...row,
+        wasSetToEnd: row.wasSetToEnd ?? false,
+        offSaleAt: row.courseOffSaleAt,
+      }
+    ),
     course: {
       id: row.courseId,
       title: row.courseTitle,
@@ -237,11 +261,6 @@ export function toUserCourseSubscription(
  */
 export function courseOwnedBy(organizationId: string): SQL {
   return sql`${courseSubscriptions.courseId} in (select ${courses.id} from ${courses} where ${courses.organizationId} = ${organizationId})`;
-}
-
-/** Pence as the emails print them (GBP). */
-export function formatPounds(pence: number): string {
-  return `£${(pence / 100).toFixed(2)}`;
 }
 
 /**

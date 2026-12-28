@@ -132,6 +132,9 @@ export interface SqlExecutor {
  * video impossible to delete. Their thumbnail breaks after the purge instead:
  * it was never theirs.
  *
+ * What is in a space that has closed is not in use: nobody can open it, bought
+ * or not. A piece of no space has no row to join, and stays.
+ *
  * `mediaIds` is a list, or a subquery of ids (the library's usage filter
  * passes every id a creator owns): each branch matches it with `inArray`.
  */
@@ -150,6 +153,7 @@ function usesQuery(mediaIds: readonly string[] | SQL): SQL {
       FROM ${content}
       LEFT JOIN ${organizations} ON ${organizations.id} = ${content.organizationId}
      WHERE ${inArray(content.mediaItemId, ids)} AND ${content.deletedAt} IS NULL
+       AND ${organizations.deletedAt} IS NULL
     UNION ALL
     SELECT ${mediaItems.id}, 'content'::text, 'thumbnail'::text, ${content.id}, ${content.title}::text,
            ${content.contentType}::text,
@@ -165,6 +169,7 @@ function usesQuery(mediaIds: readonly string[] | SQL): SQL {
       LEFT JOIN ${organizations} ON ${organizations.id} = ${content.organizationId}
      WHERE ${inArray(mediaItems.id, ids)} AND ${content.deletedAt} IS NULL
        AND ${content.mediaItemId} IS DISTINCT FROM ${mediaItems.id}
+       AND ${organizations.deletedAt} IS NULL
     UNION ALL
     SELECT s.media_id, 'course'::text, s.slot, ${courses.id}, ${courses.title}::text,
            NULL::text, ${courses.organizationId}, ${organizations.name}::text,
