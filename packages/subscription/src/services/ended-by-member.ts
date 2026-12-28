@@ -4,7 +4,11 @@
  *
  * - **Paused.** Pausing moved the period's end to the moment it was paused
  *   (https://docs.stripe.com/billing/subscriptions/pause).
- * - **A payment is due.** The period it is in was never paid. Nothing more is
+ * - **A payment is due.** The period it is in was never paid: only a renewal can
+ *   leave a plan `past_due`. A change that charges a difference mid-period goes
+ *   with `payment_behavior: 'error_if_incomplete'`, so a declined one leaves
+ *   the plan as it was. Any other setting there would make a period they HAVE
+ *   paid look overdue, and this would take it from them. Nothing more is
  *   charged: the open bill is dropped, not only left alone (owner, 28 December
  *   2026: "End failed-payment plans at once."). A payment that fails ends
  *   nothing by itself; Stripe goes on trying, and access stays.

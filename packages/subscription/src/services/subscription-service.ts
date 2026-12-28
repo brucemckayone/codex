@@ -5154,9 +5154,9 @@ export class SubscriptionService extends BaseService {
 
   /**
    * Reactivate a subscription that was set to cancel_at_period_end.
-   * Only works if still within the active period. One with a payment due is
-   * `past_due` again by Stripe's next event, and has only the flag; it takes
-   * Stripe's status back, and stays due.
+   * Only works if still within the active period. One with a payment due that
+   * was set to end at Stripe itself (our own Cancel ends it at once) is
+   * `past_due`, and has only the flag; it stays due.
    */
   async reactivateSubscription(
     userId: string,

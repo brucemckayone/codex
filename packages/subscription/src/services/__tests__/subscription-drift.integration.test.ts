@@ -1525,9 +1525,11 @@ describe('Subscription drift — tier subscriptions (Codex-2hxff.15)', () => {
     });
   });
 
-  // ─── One with a payment due, ended and taken back ────────────────────────
+  // ─── One with a payment due, set to end at Stripe and taken back ─────────
 
-  it('a plan with a payment due is stopped and taken back, and stays due', async () => {
+  // Our own Cancel ends such a plan at once. Set to end with its period, and a
+  // payment due, is what a cancel made at Stripe itself leaves.
+  it('a plan with a payment due that was set to end at Stripe is taken back, and stays due', async () => {
     const { org, tier1 } = await createFullOrg('due-stop');
     const plan = stripeSub(org.id, tier1.id);
     const due = { ...plan, status: 'past_due' } as Stripe.Subscription;
@@ -1535,8 +1537,7 @@ describe('Subscription drift — tier subscriptions (Codex-2hxff.15)', () => {
     await service.handleSubscriptionUpdated(due);
     liveAtStripe(due);
 
-    await service.cancelSubscription(subscriberId, org.id);
-    // Stripe's own event keeps it `past_due`, with the end beside it.
+    // Stripe's event keeps it `past_due`, with the end beside it.
     await service.handleSubscriptionUpdated({
       ...due,
       cancel_at_period_end: true,
