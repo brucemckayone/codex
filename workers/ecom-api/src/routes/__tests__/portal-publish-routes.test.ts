@@ -30,6 +30,7 @@ vi.mock('@codex/access', async (importOriginal) => ({
 
 // Below the mock on purpose: the registry must resolve the mocked class.
 import { PortalNotPublishedError } from '@codex/access';
+import { PortalPlanPrices } from '@codex/subscription';
 import portalPublish from '../portal-publish';
 
 const ME = '7a1d0f2e-3b4c-4d5e-8f60-0000000000b1';
@@ -110,11 +111,12 @@ it('names a draft, and what it goes over', async () => {
   expect(maker.publish).not.toHaveBeenCalled();
 });
 
-it('is given nobody who could set a price at the payment provider', async () => {
+it('is given who sets a price at the payment provider', async () => {
   await publish();
-  expect(made).toHaveBeenCalledExactlyOnceWith(
-    expect.objectContaining({ plans: null })
-  );
+  expect(made).toHaveBeenCalledTimes(1);
+  // As a yes or no: a comparison that fails prints all it was given, and the
+  // payment client and the database together are more than the runtime holds.
+  expect(made.mock.calls[0]?.[0].plans instanceof PortalPlanPrices).toBe(true);
 });
 
 describe('refused', () => {
