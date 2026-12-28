@@ -28,6 +28,8 @@
   interface Props {
     org: { id: string; name: string };
     user: LayoutUser | null;
+    /** In a moment ago, and on their way on: nobody's name is known yet, and there is no signing in or joining to offer. */
+    arrived?: boolean;
     /** The space sells a membership. */
     membership?: boolean;
     menuOpen: boolean;
@@ -37,7 +39,7 @@
     onSearch?: () => void;
   }
 
-  const { org, user, membership = true, menuOpen, onMenuChange, onleave, onSearch }: Props = $props();
+  const { org, user, arrived = false, membership = true, menuOpen, onMenuChange, onleave, onSearch }: Props = $props();
   const menuId = $props.id();
 
   const places = $derived(publicPlaces(membership));
@@ -103,7 +105,7 @@
       {@const ways = accountWays(me, page.url)}
       {#if Account}<Account name={me.name} email={me.email} {ways} />{:else}<a class="vb-me" href={ways[0].href}><span class="ink-under"><span>{me.name}</span></span></a>{/if}
     {:else}
-      <a href={to.signIn} aria-current={current(page.url.pathname === '/login')}><span class="ink-under">{m.drawn_visit_sign_in()}</span></a>
+      {#if !arrived}<a href={to.signIn} aria-current={current(page.url.pathname === '/login')}><span class="ink-under">{m.drawn_visit_sign_in()}</span></a>{/if}
     {/each}
     <Join orgId={org.id} signedIn={!!user} href={to.join} />
   </nav>
@@ -135,14 +137,16 @@
               </li>
             {/if}
             {#each inTheMenu as place (place.href)}{@render way(place.href, place.label, place.line, isAt(place, page.url.pathname))}{/each}
-            {#if !user}{@render way(to.signIn, m.drawn_visit_sign_in(), m.drawn_visit_sign_in_line(), page.url.pathname === '/login')}{/if}
+            {#if !user && !arrived}{@render way(to.signIn, m.drawn_visit_sign_in(), m.drawn_visit_sign_in_line(), page.url.pathname === '/login')}{/if}
           </ul>
         </nav>
         <div class="dr-menu__end">
-          <div class="dr-menu__join">
-            <Join orgId={org.id} signedIn={!!user} href={to.join} onpress={shut} onfollow={leave} />
-            <p>{m.drawn_visit_free()}</p>
-          </div>
+          {#if !arrived}
+            <div class="dr-menu__join">
+              <Join orgId={org.id} signedIn={!!user} href={to.join} onpress={shut} onfollow={leave} />
+              <p>{m.drawn_visit_free()}</p>
+            </div>
+          {/if}
           <div class="dr-menu__own">
             {#each user ? [user] : [] as me (me.email)}
               <p class="vb-who"><b>{me.name}</b><br />{me.email}</p>
