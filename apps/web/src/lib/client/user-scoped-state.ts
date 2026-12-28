@@ -347,6 +347,19 @@ export type StateOwnerOutcome =
   | 'switched';
 
 /**
+ * Who the state on this origin belongs to: null once it is cleared, until the
+ * next person is reconciled, and where storage cannot be read.
+ */
+export function stateOwner(): string | null {
+  if (!browser) return null;
+  try {
+    return localStorage.getItem(STATE_OWNER_KEY);
+  } catch {
+    return null;
+  }
+}
+
+/**
  * Reconcile the persisted client state on this origin against the
  * currently-authenticated user, clearing it when it belongs to someone else.
  *
