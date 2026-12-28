@@ -43,6 +43,7 @@ import {
   markPracticeTakenBack,
   markStartedAgain,
   onLibraryRead,
+  updateProgress,
 } from './library';
 import { purgeLocalCollection } from './purge-collection';
 
@@ -175,6 +176,20 @@ export function updateLocalProgress(
       syncedAt: null,
     });
   }
+  // The library's own row too: Your library reads that store, not this one.
+  updateProgress(contentId, pos, dur);
+}
+
+/**
+ * Whether something was played here that the server has not heard of and this
+ * device's library has no row for: a free piece played for the first time.
+ * Only the server can make its row, so Your library waits for the send.
+ */
+export function libraryLacksAPlay(): boolean {
+  return getUnsyncedProgress().some(
+    ({ contentId, positionSeconds }) =>
+      positionSeconds > 0 && !libraryCollection?.state.has(contentId)
+  );
 }
 
 /**
@@ -263,6 +278,25 @@ function takeAnswer(
 }
 
 /**
+ * The places on their way to the server, each with the moment it was written.
+ * Leaving a page sends them, and Your library asks for the same a moment
+ * later: there is one request, and both hear when it is answered.
+ */
+const sendingPlaces = new Map<string, { of: string; sent: Promise<void> }>();
+
+/** Send one place. Never rejects. */
+function sendPlace(progress: PlaybackProgress): Promise<void> {
+  const held = sendingPlaces.get(progress.contentId);
+  if (held?.of === progress.updatedAt) return held.sent;
+  const sent = persistPlace(progress).finally(() => {
+    if (sendingPlaces.get(progress.contentId)?.sent === sent)
+      sendingPlaces.delete(progress.contentId);
+  });
+  sendingPlaces.set(progress.contentId, { of: progress.updatedAt, sent });
+  return sent;
+}
+
+/**
  * Sync unsynced progress to server
  *
  * Call this periodically or on page visibility change.
@@ -280,39 +314,39 @@ function takeAnswer(
 export async function syncProgressToServer(): Promise<void> {
   if (!browser || !progressCollection) return;
 
-  const unsynced = getUnsyncedProgress();
+  for (const progress of getUnsyncedProgress()) await sendPlace(progress);
+}
 
-  for (const progress of unsynced) {
-    try {
-      const answer = await savePlaybackProgress({
+async function persistPlace(progress: PlaybackProgress): Promise<void> {
+  try {
+    const answer = await savePlaybackProgress({
+      contentId: progress.contentId,
+      positionSeconds: progress.positionSeconds,
+      durationSeconds: progress.durationSeconds,
+      restarts: progress.restarts ?? 0,
+    });
+    takeAnswer(progress, answer);
+    // Your library's In progress reads the server's record of it.
+    markLibrarySent();
+  } catch (error) {
+    if (isForbiddenError(error)) {
+      // Access was revoked (cancellation, refund, etc.). Stop retrying
+      // this entry — mark it "synced" so the unsynced loop doesn't keep
+      // POSTing. Local progress is preserved; the user still sees their
+      // position, we just can't persist it server-side anymore.
+      logger.info('Progress save forbidden — access revoked, dropping', {
         contentId: progress.contentId,
-        positionSeconds: progress.positionSeconds,
-        durationSeconds: progress.durationSeconds,
-        restarts: progress.restarts ?? 0,
       });
-      takeAnswer(progress, answer);
-      // Your library's In progress reads the server's record of it.
-      markLibrarySent();
-    } catch (error) {
-      if (isForbiddenError(error)) {
-        // Access was revoked (cancellation, refund, etc.). Stop retrying
-        // this entry — mark it "synced" so the unsynced loop doesn't keep
-        // POSTing. Local progress is preserved; the user still sees their
-        // position, we just can't persist it server-side anymore.
-        logger.info('Progress save forbidden — access revoked, dropping', {
-          contentId: progress.contentId,
-        });
-        progressCollection.update(progress.contentId, (draft) => {
-          draft.syncedAt = new Date().toISOString();
-        });
-        continue;
-      }
-
-      logger.error('Failed to sync progress', {
-        error: error instanceof Error ? error.message : String(error),
+      progressCollection?.update(progress.contentId, (draft) => {
+        draft.syncedAt = new Date().toISOString();
       });
-      // Will retry next sync
+      return;
     }
+
+    logger.error('Failed to sync progress', {
+      error: error instanceof Error ? error.message : String(error),
+    });
+    // Will retry next sync
   }
 }
 

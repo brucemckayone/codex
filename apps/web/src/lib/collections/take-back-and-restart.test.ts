@@ -327,16 +327,18 @@ describe('starting a piece again', () => {
       percentComplete: 100,
     });
     updateLocalProgress(ID, 600, 600);
+    const day = inLibrary()?.updatedAt;
     const asked = startAgain(ID);
     expect(getProgress(ID)).toMatchObject({
       positionSeconds: 0,
       percentComplete: 0,
       completed: true,
     });
+    // On the day it was last played: starting again is not a play.
     expect(inLibrary()).toMatchObject({
       positionSeconds: 0,
       completed: true,
-      updatedAt: MARCH,
+      updatedAt: day,
     });
     // Nothing of the old run is left to send.
     expect(getUnsyncedProgress()).toHaveLength(0);
