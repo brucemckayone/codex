@@ -58,11 +58,7 @@ import {
 } from '@codex/notifications';
 import { ObservabilityClient } from '@codex/observability';
 import { DevDomainService, OrganizationService } from '@codex/organization';
-import {
-  BrandingSettingsService,
-  ContactSettingsService,
-  PlatformSettingsFacade,
-} from '@codex/platform-settings';
+import { PlatformSettingsFacade } from '@codex/platform-settings';
 import {
   createStripeClient,
   FeeConfigService,
@@ -1562,29 +1558,7 @@ export async function createServiceRegistry(
           fromEmail: env.FROM_EMAIL || 'noreply@example.com',
           fromName: env.FROM_NAME || PLATFORM_NAME,
           environment: getEnvironment(),
-          // Inject brand token resolver so NotificationsService doesn't
-          // create ad-hoc BrandingSettingsService/ContactSettingsService
-          brandTokenResolver: async (orgId) => {
-            const brandingSvc = new BrandingSettingsService({
-              db: getSharedDb(),
-              environment: getEnvironment(),
-              organizationId: orgId,
-            });
-            const contactSvc = new ContactSettingsService({
-              db: getSharedDb(),
-              environment: getEnvironment(),
-              organizationId: orgId,
-            });
-            const [branding, contact] = await Promise.all([
-              brandingSvc.get(),
-              contactSvc.get(),
-            ]);
-            return {
-              primaryColor: branding.primaryColorHex ?? '#000000',
-              logoUrl: branding.logoUrl ?? '',
-              supportEmail: contact.supportEmail ?? '',
-            };
-          },
+          contentApiUrl: buildServiceUrl('content', env),
         });
       }
       return _notifications;

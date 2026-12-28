@@ -18,8 +18,9 @@
  * Stored as a KEY inside the branding `tokenOverrides` JSON, beside
  * CARD_STYLE_KEY, and kept out of the CSS by name (`css-injection.ts`).
  * Nothing on the server limits that map's values, so the one reader
- * (apps/web `$lib/look/look`) whitelists against this list and falls back to
- * DEFAULT_LOOK. Every page asks that reader; none reads the key itself.
+ * ({@link lookIn}) whitelists against this list and falls back to
+ * DEFAULT_LOOK. Every page asks it, through apps/web `$lib/look/look`, and so
+ * do the emails; none reads the key itself.
  */
 export const LOOKS = ['today', 'drawn'] as const;
 export type Look = (typeof LOOKS)[number];
@@ -40,6 +41,37 @@ const MAY_CHOOSE_LOOK: ReadonlySet<string> = new Set(['of-blood-and-bones']);
 /** Whether this space may choose its look. */
 export function mayChooseLook(slug: string | null | undefined): boolean {
   return !!slug && MAY_CHOOSE_LOOK.has(slug);
+}
+
+/**
+ * The stored branding `tokenOverrides` (a JSON string) as a map. A missing,
+ * malformed or non-object value reads as no overrides. That is a state a row
+ * can stay in: the save schema lets text that isn't JSON through on purpose,
+ * and the studio saves it back unchanged (`tokenOverridesJsonSchema`,
+ * Codex-cijzb).
+ */
+export function parseStoredOverrides(
+  raw: string | null | undefined
+): Readonly<Record<string, unknown>> {
+  if (!raw) return {};
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    return parsed && typeof parsed === 'object' && !Array.isArray(parsed)
+      ? (parsed as Record<string, unknown>)
+      : {};
+  } catch {
+    return {};
+  }
+}
+
+/** The look in one overrides map: anything unknown is the default. */
+export function lookIn(
+  slug: string | null | undefined,
+  overrides: Readonly<Record<string, unknown>> | null | undefined
+): Look {
+  if (!mayChooseLook(slug)) return DEFAULT_LOOK;
+  const value = overrides?.[LOOK_KEY];
+  return LOOKS.find((look) => look === value) ?? DEFAULT_LOOK;
 }
 
 // ============================================================================
