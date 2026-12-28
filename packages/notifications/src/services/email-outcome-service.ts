@@ -1,5 +1,5 @@
 import { EMAIL_SEND_STATUS } from '@codex/constants';
-import { schema } from '@codex/database';
+import { emailAuditLogs as log } from '@codex/database/schema';
 import { BaseService } from '@codex/service-errors';
 import type { CloudflareEmailEvent } from '@codex/validation';
 import { and, between, eq, inArray, ne, sql } from 'drizzle-orm';
@@ -9,7 +9,6 @@ const LOOK_BACK_MS = 3 * 24 * 60 * 60 * 1000;
 /** Two clocks: the event's and ours. */
 const CLOCKS_APART_MS = 60 * 1000;
 
-const log = schema.emailAuditLogs;
 type LogRow = typeof log.$inferSelect;
 
 /** What became of the news: whose row it was, and whether it was marked. */
