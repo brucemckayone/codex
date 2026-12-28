@@ -417,7 +417,7 @@ export const unlinkIntroVideo = command(z.string().uuid(), async (orgId) => {
 
 /**
  * Get pricing FAQ items for an organization.
- * Returns parsed PricingFaqItem[] or null if none configured.
+ * An empty list if none are saved: the studio page tells it from a failed read.
  */
 export const getPricingFaq = query(z.string().uuid(), async (orgId) => {
   const { platform, cookies } = getRequestEvent();
@@ -425,12 +425,12 @@ export const getPricingFaq = query(z.string().uuid(), async (orgId) => {
 
   const settings = await api.org.getSettings(orgId);
   const raw = settings?.branding?.pricingFaq;
-  if (!raw) return null;
+  if (!raw) return [];
 
   try {
     return JSON.parse(raw) as import('@codex/validation').PricingFaqItem[];
   } catch {
-    return null;
+    return [];
   }
 });
 

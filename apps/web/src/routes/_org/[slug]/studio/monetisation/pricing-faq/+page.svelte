@@ -9,7 +9,6 @@
   `/studio/monetisation`, which is the tab strip 24px above it.
 -->
 <script lang="ts">
-  import { onMount } from 'svelte';
   import Button from '$lib/components/ui/Button/Button.svelte';
   import * as Dialog from '$lib/components/ui/Dialog';
   import Input from '$lib/components/ui/Input/Input.svelte';
@@ -27,14 +26,28 @@
     ExternalLinkIcon,
   } from '$lib/components/ui/Icon';
   import { toast } from '$lib/components/ui/Toast/toast-store';
+  import LoadFailedAlert from '$lib/components/studio/LoadFailedAlert.svelte';
+  import { logger } from '$lib/observability';
   import { getPricingFaq, updatePricingFaq } from '$lib/remote/branding.remote';
+  import { queryErrorMessage } from '$lib/remote/query-result';
   import type { PricingFaqItem } from '@codex/validation';
+  import { connectQueryState } from '$lib/utils/connect-readiness';
   import { survivingFocus } from '$lib/utils/surviving-focus';
 
   let { data } = $props();
 
+  // A save sends the whole list, so a failed read must never look like an empty
+  // one: whoever added a question to "No questions yet" and saved wrote over all
+  // that were there. Until the read has landed, nothing can be added.
+  const savedQuery = $derived(getPricingFaq(data.org.id));
+  let retrying = $state(false);
+  const failed = $derived(
+    connectQueryState(savedQuery).kind === 'failed' || retrying
+  );
+
   let items = $state<PricingFaqItem[]>([]);
-  let loading = $state(true);
+  /** The list was read. From then on it is what is edited here. */
+  let read = $state(false);
   let saving = $state(false);
   let hasChanges = $state(false);
 
@@ -65,17 +78,20 @@
     );
   }
 
-  onMount(async () => {
-    try {
-      const result = await getPricingFaq(data.org.id);
-      if (result && Array.isArray(result) && result.length > 0) {
-        items = (result as PricingFaqItem[]).sort((a, b) => a.order - b.order);
-      }
-    } catch {
-      toast.error(m.monetisation_faq_load_error());
-    } finally {
-      loading = false;
-    }
+  $effect(() => {
+    const saved = savedQuery.current;
+    // Once: a later read must not take away what is being written.
+    if (read || !saved) return;
+    items = [...saved].sort((a, b) => a.order - b.order);
+    read = true;
+  });
+
+  $effect(() => {
+    if (connectQueryState(savedQuery).kind !== 'failed') return;
+    logger.error('studio/pricing-faq: questions failed to load', {
+      organizationId: data.org.id,
+      reason: queryErrorMessage(savedQuery.error),
+    });
   });
 
   function addItem() {
@@ -175,7 +191,7 @@
     description={m.monetisation_pricing_faq_description()}
   >
     {#snippet meta()}
-      {#if !loading && items.length > 0}
+      {#if items.length > 0}
         <li>
           {items.length === 1
             ? m.monetisation_faq_count_one()
@@ -198,7 +214,18 @@
     {/snippet}
   </PageHeader>
 
-  {#if loading}
+  <LoadFailedAlert
+    query={savedQuery}
+    message={m.monetisation_faq_load_failed()}
+    againMessage={m.monetisation_faq_load_failed_again()}
+    loadedMessage={m.monetisation_faq_load_retry_ok()}
+    bind:retrying
+    data-testid="pricing-faq-load-error"
+  />
+
+  {#if !read && failed}
+    <!-- The alert above stands in for the list. -->
+  {:else if !read}
     <!-- Shaped like the row it becomes: a bounded question line and a wrapped
          answer, not three full-column bars for content that resolves to ~580px. -->
     <div class="faq-loading">

@@ -23,7 +23,12 @@ import {
 
 const loaded = vi.hoisted(() => ({ items: [] as unknown[] }));
 vi.mock('$lib/remote/branding.remote', () => ({
-  getPricingFaq: vi.fn(async () => loaded.items),
+  getPricingFaq: vi.fn(() => ({
+    current: loaded.items,
+    error: undefined,
+    loading: false,
+    refresh: async () => {},
+  })),
   updatePricingFaq: vi.fn(async () => ({ success: true })),
 }));
 
