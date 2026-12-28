@@ -2606,6 +2606,7 @@ export class CourseJourneyService extends BaseService {
             r2PublicUrlBase
           ),
           coverEngraving: resolveCoverEngraving(roll, r2PublicUrlBase),
+          ...(roll?.inMaker && { inMaker: true as const }),
         };
       });
     } catch (error) {
@@ -5255,32 +5256,18 @@ export class CourseJourneyService extends BaseService {
    * `lede`. Counts cover non-deleted stages, their practice associations, and
    * enrolments. A course with no matching row simply doesn't appear in the map.
    */
-  private async loadCourseRollups(
-    organizationId: string,
-    courseIds: string[]
-  ): Promise<
-    Map<
+  private async loadCourseRollups(organizationId: string, courseIds: string[]) {
+    const map = new Map<
       string,
       {
         tagline: string | null;
+        inMaker: boolean;
         /**
          * The RAW `courses.coverImageKey`, not a URL. The CDN base is env-owned
          * and arrives at the public boundary ({@link listJourneysForOrg}), so
          * this private rollup stays base-free and the ONE resolver
          * (`resolveCourseCoverUrl`) keeps deciding which variant a cover means.
          */
-        coverImageKey: string | null;
-        coverEngraving: string | null;
-        stageCount: number;
-        practiceCount: number;
-        enrolledCount: number;
-      }
-    >
-  > {
-    const map = new Map<
-      string,
-      {
-        tagline: string | null;
         coverImageKey: string | null;
         coverEngraving: string | null;
         stageCount: number;
@@ -5298,6 +5285,7 @@ export class CourseJourneyService extends BaseService {
       .select({
         id: courses.id,
         lede: courses.lede,
+        inMaker: sql<boolean>`${courses.words} IS NOT NULL`,
         coverImageKey: courses.coverImageKey,
         coverEngraving: courses.coverEngraving,
       })
@@ -5312,6 +5300,7 @@ export class CourseJourneyService extends BaseService {
     for (const c of courseRows) {
       map.set(c.id, {
         tagline: c.lede ?? null,
+        inMaker: c.inMaker,
         coverImageKey: c.coverImageKey ?? null,
         coverEngraving: c.coverEngraving ?? null,
         stageCount: 0,
