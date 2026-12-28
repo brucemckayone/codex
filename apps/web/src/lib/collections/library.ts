@@ -71,10 +71,16 @@ export const libraryCollection = browser
     )
   : undefined;
 
+/** Moves when this browser forgets a person: a read begun for them is not kept. */
+let person = 0;
+
 // Codex-1g5lh.17 — THIS user's owned content. `clearUserScopedState()`
 // removes the localStorage key; this drops the in-memory rows, which is
 // what readers actually consult. See collections/purge-collection.ts.
-registerUserScopedReset(() => purgeLocalCollection(libraryCollection));
+registerUserScopedReset(() => {
+  person += 1;
+  purgeLocalCollection(libraryCollection);
+});
 
 /**
  * Largest page the API will serve (`paginationSchema.limit.max`). Asking for
@@ -157,17 +163,6 @@ export function libraryNeedsRead(): boolean {
   return (libraryCollection?.state.size ?? 0) === 0 || sentSinceRead;
 }
 
-/** Whether a read of the library has landed since this page was loaded. */
-let readHere = false;
-
-/**
- * Whether this browser knows nothing of the library: it holds none, and has
- * not asked. An empty library that was read is not asked for again.
- */
-export function libraryNeverRead(): boolean {
-  return (libraryCollection?.state.size ?? 0) === 0 && !readHere;
-}
-
 /**
  * Fetch library from server and reconcile with localStorage collection.
  *
@@ -187,7 +182,9 @@ export async function loadLibraryFromServer(): Promise<boolean> {
     // be in its answer, so it marks the store again.
     sentSinceRead = false;
     const startedAt = Date.now();
+    const readFor = person;
     const freshItems = await fetchEntireLibrary();
+    if (readFor !== person) return false;
 
     // Track existing keys to detect removals (access revoked, etc.)
     const existingKeys = new Set<string>();
@@ -231,7 +228,6 @@ export async function loadLibraryFromServer(): Promise<boolean> {
       libraryCollection.delete(key);
     }
     tellProgress?.({ items: freshItems, startedAt });
-    readHere = true;
     return true;
   } catch (error) {
     sentSinceRead = true;

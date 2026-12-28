@@ -3,8 +3,8 @@
  * what the server has under way for them, and this browser's own rows, which
  * are written first. Pure.
  *
- * A piece they finished in another browser is not known here: no page reads
- * the whole of their history, and nothing is guessed.
+ * A piece they finished in another browser is among this one's rows once the
+ * library has been read, which the frame does the first time (`learnFinish`).
  */
 import type { PlaybackProgress } from '$lib/collections';
 import { continueShown } from '$lib/for-you/yours';

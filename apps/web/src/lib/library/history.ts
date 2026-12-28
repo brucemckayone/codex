@@ -29,7 +29,7 @@ export function tickedAt(
 }
 
 /** When the piece was finished (ISO), or null: the clear aside. */
-export function finishedAt(item: HistoryItem): string | null {
+function finishedAt(item: HistoryItem): string | null {
   const ticked = tickedAt(item);
   if (ticked) return ticked;
   return item.progress?.completed ? item.progress.updatedAt : null;

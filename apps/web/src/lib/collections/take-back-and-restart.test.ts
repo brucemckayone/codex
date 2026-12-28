@@ -53,6 +53,7 @@ vi.mock('$lib/remote/journeys.remote', () => ({
   unmarkPracticeCompleted: server.unmarkPracticeCompleted,
 }));
 
+const { clearUserScopedState } = await import('$lib/client/user-scoped-state');
 const { libraryCollection, loadLibraryFromServer } = await import('./library');
 const {
   clearAllProgress,
@@ -316,6 +317,97 @@ describe('a practice taken back on another device', () => {
     await tickedAndSent();
     loadCourseCompletionsFromServer([], { of: ['other'], at: '2027-01-01' });
     expect(getProgress(ID)?.practiceCompletedAt).toBe(MARCH);
+  });
+});
+
+// Every page asks the play store what is finished; the library is the only
+// read that has all of it, whichever browser it was finished in.
+describe('a piece finished in another browser', () => {
+  const FINISHED = {
+    positionSeconds: 600,
+    completed: true,
+    percentComplete: 100,
+  };
+  const LATER = '2099-01-01T10:00:00.000Z';
+
+  it('is finished here once the library is read, on the day it was', async () => {
+    await libraryReads(FINISHED);
+    expect(getProgress(ID)).toMatchObject({
+      ...FINISHED,
+      durationSeconds: 600,
+      updatedAt: MARCH,
+    });
+  });
+
+  it('so is a practice ticked there and never played', async () => {
+    await libraryReads({ practiceCompletedAt: MARCH });
+    expect(getProgress(ID)).toMatchObject({
+      completed: false,
+      practiceCompletedAt: MARCH,
+    });
+    expect(getUnsyncedCompletions()).toHaveLength(0);
+  });
+
+  it('one only begun there is not taken in: the pages are told of it', async () => {
+    await libraryReads({ positionSeconds: 120, percentComplete: 20 });
+    expect(getProgress(ID)).toBeNull();
+  });
+
+  it('is never sent back, and after Start again only the new play is', async () => {
+    await libraryReads({ ...FINISHED, practiceCompletedAt: MARCH });
+    await Promise.all([syncProgressToServer(), syncCompletionsToServer()]);
+    expect(await startAgain(ID)).toEqual(expect.any(Function));
+    await Promise.all([syncProgressToServer(), syncCompletionsToServer()]);
+    expect(server.savePlaybackProgress).not.toHaveBeenCalled();
+    expect(server.markPracticeCompleted).not.toHaveBeenCalled();
+
+    updateLocalProgress(ID, 30, 600);
+    await syncProgressToServer();
+    expect(server.savePlaybackProgress).toHaveBeenCalledTimes(1);
+    expect(server.savePlaybackProgress).toHaveBeenCalledWith(
+      expect.objectContaining({ positionSeconds: 30, restarts: 1 })
+    );
+  });
+
+  it('is taken in over an older play here that was sent', async () => {
+    await playedToMinute8();
+    await libraryReads({ ...FINISHED, updatedAt: LATER });
+    expect(getProgress(ID)).toMatchObject({ ...FINISHED, updatedAt: LATER });
+    expect(getUnsyncedProgress()).toHaveLength(0);
+  });
+
+  it('does not write over a newer play here, sent or not', async () => {
+    updateLocalProgress(ID, 480, 600);
+    await libraryReads({ ...FINISHED, updatedAt: LATER });
+    expect(getProgress(ID)).toMatchObject({ positionSeconds: 480 });
+    expect(getUnsyncedProgress()).toHaveLength(1);
+
+    await playedToMinute8();
+    await libraryReads(FINISHED);
+    expect(getProgress(ID)).toMatchObject({
+      positionSeconds: 480,
+      completed: false,
+    });
+  });
+
+  it('is not left for whoever signs in next, nor is a read still on its way', async () => {
+    await libraryReads(FINISHED);
+    let settle = (_: unknown) => {};
+    server.getUserLibrary.mockReturnValue(
+      Object.assign(
+        new Promise((resolve) => {
+          settle = resolve;
+        }),
+        { ready: false, loading: true }
+      )
+    );
+    const theirs = loadLibraryFromServer();
+    clearUserScopedState();
+    expect(progressCollection?.state.size).toBe(0);
+    settle({ items: [row(FINISHED)], pagination: { totalPages: 1 } });
+    expect(await theirs).toBe(false);
+    expect(progressCollection?.state.size).toBe(0);
+    expect(libraryCollection?.state.size).toBe(0);
   });
 });
 

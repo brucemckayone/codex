@@ -35,6 +35,7 @@ import {
   unfinishPlayback,
 } from '$lib/remote/library.remote';
 import {
+  type LibraryItem,
   libraryCollection,
   markDismissed,
   markFinished as markFinishedInLibrary,
@@ -934,11 +935,59 @@ function forgetTick(
   });
 }
 
+/**
+ * Take in that a piece was finished, or a practice ticked, in another browser:
+ * every page asks this store what is finished, and only the library has it
+ * all. Kept as already sent, so it is never sent back as a play of this one.
+ *
+ * A row this browser has stands, unless its play was sent and the library's
+ * is from after that: what is played here is never written over by an older
+ * line. One only begun elsewhere is left out: the pages are told of those
+ * (`underWay`).
+ */
+function learnFinish(item: LibraryItem): void {
+  const ticked = tickedAt(item);
+  const played = item.progress;
+  if (!progressCollection || !(played?.completed || ticked)) return;
+
+  const contentId = item.content.id;
+  const now = new Date().toISOString();
+  const row = progressCollection.state.get(contentId);
+  if (!row) {
+    progressCollection.insert({
+      contentId,
+      positionSeconds: played?.positionSeconds ?? 0,
+      durationSeconds: played?.durationSeconds ?? 0,
+      completed: played?.completed ?? false,
+      percentComplete: played?.percentComplete ?? 0,
+      updatedAt: played?.updatedAt ?? ticked ?? now,
+      syncedAt: now,
+      restarts: played?.restarts,
+      dismissedAt: played?.dismissedAt ?? null,
+      practiceCompletedAt: ticked,
+      practiceCompletionSource: null,
+      practiceCompletionSyncedAt: ticked && now,
+    });
+    return;
+  }
+  if (!played?.completed || row.completed || !row.syncedAt) return;
+  if (!(Date.parse(played.updatedAt) > Date.parse(row.syncedAt))) return;
+  progressCollection.update(contentId, (draft) => {
+    draft.positionSeconds = played.positionSeconds;
+    draft.durationSeconds = played.durationSeconds;
+    draft.completed = true;
+    draft.percentComplete = played.percentComplete;
+    draft.updatedAt = played.updatedAt;
+    draft.syncedAt = now;
+  });
+}
+
 // A whole read of the library is the server's word on every piece in it: one
 // started again, or taken back, on another device is so here too.
 onLibraryRead(({ items, startedAt }) => {
   for (const item of items) {
     const { content, progress } = item;
+    learnFinish(item);
     if (progress) learnPlace(content.id, progress);
     // Never played, from a worker that does not say when it was ticked:
     // that is not a no.

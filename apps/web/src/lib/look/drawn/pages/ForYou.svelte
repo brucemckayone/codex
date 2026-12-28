@@ -18,17 +18,12 @@
 </script>
 
 <script lang="ts">
-  import { onMount } from 'svelte';
   import { page } from '$app/state';
   import {
-    type LibraryItem,
-    libraryCollection,
-    loadLibraryFromServer,
     type PlaybackProgress,
     progressCollection,
     useLiveQuery,
   } from '$lib/collections';
-  import { libraryNeverRead } from '$lib/collections/library';
   import { claimBarTools } from '$lib/components/layout/ActionBar/bar-tools.svelte';
   import PayLine from '$lib/components/membership/PayLine.svelte';
   import Awaits from '$lib/components/ui/Skeleton/Awaits.svelte';
@@ -52,7 +47,6 @@
     sinceWords,
     yoursIds,
   } from '$lib/for-you/yours';
-  import { finishedAt } from '$lib/library/history';
   import { newSinceTitle } from '$lib/new-since/page';
   import { getLibraryDisputeState } from '$lib/subscription/library-access';
   import type { ContinueWatchingItem } from '$lib/utils/continue-watching';
@@ -115,21 +109,9 @@
     ssrData: [] as PlaybackProgress[],
   });
   const local = $derived((progress.data ?? []) as PlaybackProgress[]);
-  // What they finished in another browser is only in the library.
-  const library = useLiveQuery((q) => q.from({ item: libraryCollection }), undefined, {
-    ssrData: [] as LibraryItem[],
-  });
   const finished = $derived(
-    new Set([
-      ...local.filter((row) => row.completed || row.practiceCompletedAt).map((row) => row.contentId),
-      ...((library.data ?? []) as LibraryItem[])
-        .filter((row) => finishedAt(row))
-        .map((row) => row.content.id),
-    ])
+    new Set(local.filter((row) => row.completed || row.practiceCompletedAt).map((row) => row.contentId))
   );
-  onMount(() => {
-    if (libraryNeverRead()) void loadLibraryFromServer();
-  });
   /** How far they are in a portal's next practice, for its rings. */
   const atOf = (card: ForYouPortal) => {
     const row = local.find((r) => r.contentId === card.path?.next?.contentId);
