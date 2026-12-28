@@ -29,8 +29,8 @@
   Safety:
     - Handlers are idempotent (Melt echo guard) — re-entering with the target
       state already set is a no-op (feedback_melt_controlled_components).
-    - Cross-subdomain Manage link uses `buildPlatformUrl` since
-      /account/subscriptions lives on the platform origin.
+    - Manage goes to /account/subscriptions on the address it is on: a space
+      has its own way in there, the platform its page.
 -->
 <script lang="ts">
   import { browser } from '$app/environment';
@@ -45,7 +45,6 @@
     reactivateSubscription,
     resumeSubscription,
   } from '$lib/remote/subscription.remote';
-  import { buildPlatformUrl } from '$lib/utils/subdomain';
   import { formatDate } from '$lib/utils/format';
   import { scheduledElsewhereLine } from '$lib/utils/scheduled-elsewhere';
   import {
@@ -122,11 +121,9 @@
     })
   );
 
-  // /account/subscriptions lives on the platform origin, not the org
-  // subdomain — always build an absolute URL so the link crosses origins.
-  const manageUrl = $derived(
-    browser ? buildPlatformUrl(page.url, '/account/subscriptions') : '/account/subscriptions'
-  );
+  // Stays on the address it is on: a space has its own way in there
+  // (`_org/[slug]/(space)/account/subscriptions`), the platform its page.
+  const manageUrl = '/account/subscriptions';
 
   // ── Reactivate flow ──────────────────────────────────────────────
   let reactivateLoading = $state(false);

@@ -58,12 +58,6 @@ vi.mock('$app/state', () => ({
   },
 }));
 
-// buildPlatformUrl on the platform origin — stub to a known value so the
-// Manage-plan href is assertable.
-vi.mock('$lib/utils/subdomain', () => ({
-  buildPlatformUrl: vi.fn(() => 'http://lvh.me:3000/account/subscriptions'),
-}));
-
 // formatDate — just passthrough so "Plan ends {date}" stays deterministic.
 vi.mock('$lib/utils/format', () => ({
   formatDate: vi.fn((d: string | Date) =>
@@ -147,9 +141,8 @@ describe('SubscribeButton', () => {
 
     expect(document.body.textContent).toContain('Subscriber');
     const manage = screen.getByTestId('subscribe-button-manage');
-    expect(manage?.getAttribute('href')).toBe(
-      'http://lvh.me:3000/account/subscriptions'
-    );
+    // Here in the space, never away to the platform.
+    expect(manage?.getAttribute('href')).toBe('/account/subscriptions');
     // No reactivate / update / resume primary buttons on the active path.
     expect(screen.getByTestId('subscribe-button-reactivate')).toBeNull();
     expect(screen.getByTestId('subscribe-button-update-payment')).toBeNull();

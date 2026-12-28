@@ -62,7 +62,7 @@
     formatSentenceDate,
   } from '$lib/utils/format';
   import { placeSets } from '$lib/org-copy/place-sets';
-  import { buildJourneyUrl, buildPlatformUrl } from '$lib/utils/subdomain';
+  import { buildJourneyUrl } from '$lib/utils/subdomain';
   import {
     pricingHighlight,
     waitingMoveBody,
@@ -171,10 +171,8 @@
     node.focus();
   };
 
-  // /account/subscriptions lives on the platform origin — on an org
-  // subdomain the link needs a full cross-origin URL. SSR-safe: page.url
-  // is always available.
-  const manageUrl = $derived(buildPlatformUrl(page.url, '/account/subscriptions'));
+  // Their plan, their card and their receipts, here in the space.
+  const manageUrl = '/membership';
 
   // ── Recommended Tier ──────────────────────────────────────────────
   const recommendedTier = $derived(recommendedOf(tiers));
@@ -504,7 +502,7 @@
           {:else if checkout.refusal.manage}
             <a
               class="checkout-error__retry"
-              href={buildPlatformUrl(page.url, '/account/subscriptions')}
+              href={manageUrl}
             >
               {m.pricing_refusal_manage_subscription()}
             </a>
