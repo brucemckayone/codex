@@ -120,6 +120,31 @@ describe('EmailDelivery', () => {
     expect(keys).toEqual(['log-row-1', 'log-row-1', 'log-row-1']);
   });
 
+  const ownIds = () =>
+    [...send.cloudflare.mock.calls, ...send.resend.mock.calls].map(
+      ([message]) => message.headers['X-Entity-Ref-ID']
+    );
+
+  it('gives two emails with the same words two ids of their own', async () => {
+    send.cloudflare.mockResolvedValue(taken('c1'));
+    const delivery = both();
+
+    await delivery.deliver(MESSAGE, FROM, 'log-row-1', CONTEXT);
+    await delivery.deliver(MESSAGE, FROM, 'log-row-2', CONTEXT);
+
+    expect(ownIds()).toEqual(['log-row-1', 'log-row-2']);
+  });
+
+  it('keeps that id at every try, and at the reserve', async () => {
+    send.cloudflare.mockResolvedValue(refusal('busy'));
+
+    await deliver();
+
+    expect(send.cloudflare).toHaveBeenCalledTimes(3);
+    expect(send.resend).toHaveBeenCalledTimes(1);
+    expect(new Set(ownIds())).toEqual(new Set(['log-row-1']));
+  });
+
   it('says what both answered when the reserve refuses too', async () => {
     send.cloudflare.mockResolvedValue(
       refusal('service', 'E_DAILY_LIMIT_EXCEEDED')

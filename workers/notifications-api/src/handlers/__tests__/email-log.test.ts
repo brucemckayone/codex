@@ -94,7 +94,11 @@ describe('a send, and what the log keeps of it', () => {
       if (!url.startsWith('https://api.resend.com/')) {
         return internet(input, init);
       }
-      toResend(new Headers(init?.headers).get('Idempotency-Key'));
+      const { headers } = JSON.parse(String(init?.body));
+      toResend(
+        new Headers(init?.headers).get('Idempotency-Key'),
+        headers['X-Entity-Ref-ID']
+      );
       return Response.json({ id: 'resend-1' });
     });
     const { registry, cleanup } = await createServiceRegistry({
@@ -165,7 +169,19 @@ describe('a send, and what the log keeps of it', () => {
 
     const rows = await rowsTo(to);
     expect(rows).toMatchObject([{ status: 'success', service: 'resend' }]);
-    expect(toResend.mock.calls).toEqual([[rows[0]?.id]]);
+    expect(toResend.mock.calls).toEqual([[rows[0]?.id, rows[0]?.id]]);
+  });
+
+  it('gives the same letter, asked for twice, an id of its own each time', async () => {
+    const to = somebody();
+
+    await send(to, { EMAIL_SERVICE: 'resend' });
+    await send(to, { EMAIL_SERVICE: 'resend' });
+
+    const ownIds = toResend.mock.calls.map(([, ownId]) => ownId);
+    expect(new Set(ownIds).size).toBe(2);
+    const rows = await rowsTo(to);
+    expect(ownIds.sort()).toEqual(rows.map(({ id }) => id).sort());
   });
 
   it('is not shown as sent when the address is blocked', async () => {

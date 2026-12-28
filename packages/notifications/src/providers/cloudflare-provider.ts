@@ -109,6 +109,7 @@ export class CloudflareProvider implements EmailProvider {
           subject: message.subject,
           html: message.html,
           text: message.text,
+          headers: message.headers,
         }),
         new Promise<never>((_, reject) => {
           timer = setTimeout(
