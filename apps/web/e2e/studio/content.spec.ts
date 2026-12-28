@@ -1,5 +1,7 @@
 import { expect } from '@playwright/test';
 import { test } from '../fixtures/auth';
+import { E2E_BASE_URL, orgUrl } from '../helpers/origin';
+import { loginAsSeedViewer } from '../helpers/seed-auth';
 import {
   chooseAccess,
   cleanupSharedStudioAuth,
@@ -8,7 +10,6 @@ import {
   navigateToStudioPage,
   registerSharedStudioUser,
   type SharedStudioAuth,
-  setupStudioUser,
   startDraft,
   waitForEditorSave,
 } from '../helpers/studio';
@@ -290,13 +291,34 @@ test.describe('Studio Content - Publish step', () => {
 });
 
 test.describe('Studio Content - Publish', () => {
+  test.describe.configure({ mode: 'serial' });
+
+  let sharedAuth: SharedStudioAuth;
+  const title = `E2E Article ${Date.now()}`;
+  /** Made live by the first test; the second changes it. */
+  let pieceId = '';
+
+  test.beforeAll(async () => {
+    sharedAuth = await registerSharedStudioUser({ orgRole: 'owner' });
+  });
+
+  test.afterAll(async () => {
+    await cleanupSharedStudioAuth(sharedAuth);
+  });
+
+  test.beforeEach(async ({ page }) => {
+    await injectSharedStudioAuth(page, sharedAuth);
+  });
+
   test('an article with a title and words goes live from the Publish step', async ({
     page,
   }) => {
-    const member = await setupStudioUser(page, { orgRole: 'owner' });
-    const title = `E2E Article ${Date.now()}`;
-
-    await startDraft(page, member.organization.slug, 'written', title);
+    pieceId = await startDraft(
+      page,
+      sharedAuth.member.organization.slug,
+      'written',
+      title
+    );
     // An article needs its words to go live (Codex-a6ofh.2.1).
     const body = page.getByRole('textbox', { name: 'Article', exact: true });
     await body.click();
@@ -317,5 +339,57 @@ test.describe('Studio Content - Publish', () => {
     await expect(page.getByText(title).first()).toBeVisible({
       timeout: 15_000,
     });
+  });
+
+  test('a change to it is not lost by a reload, goes live with Update, and others read it', async ({
+    page,
+    browser,
+  }) => {
+    // The editor twice and a reader's page, each opened for the first time.
+    test.slow();
+
+    const { slug } = sharedAuth.member.organization;
+    const added = 'Added after it went live.';
+    await navigateToStudioPage(page, slug, `/content/${pieceId}/edit`);
+    const body = page.getByRole('textbox', { name: 'Article', exact: true });
+    await expect(body).toContainText('Test article body', { timeout: 30_000 });
+    await expect(page.getByText('Nothing to update')).toBeVisible();
+    await body.click();
+    await page.keyboard.press('End');
+    await page.keyboard.type(` ${added}`);
+    await expect(page.getByText('1 change not live yet')).toBeVisible();
+
+    // A live piece's changes wait for Update, so a reload now would lose them:
+    // the browser asks first, and whoever stays still has their words.
+    const asked = page.waitForEvent('dialog');
+    void page.evaluate(() => window.location.reload()).catch(() => {});
+    const question = await asked;
+    expect(question.type()).toBe('beforeunload');
+    await question.dismiss();
+    await expect(body).toContainText(added);
+
+    await page.getByRole('button', { name: 'Update', exact: true }).click();
+    await expect(
+      page.getByRole('alert', { name: 'Your changes are live.' })
+    ).toBeVisible({ timeout: 30_000 });
+    await page.reload();
+    await expect(body).toContainText(added, { timeout: 30_000 });
+    await expect(page.getByText('Nothing to update')).toBeVisible();
+
+    // Its address, as the page tells the creator under the title.
+    const told = await page.getByText(/…\/content\/\S+/).textContent();
+    const pieceSlug = /\/content\/(\S+)/.exec(told ?? '')?.[1];
+    expect(pieceSlug, told ?? 'no address').toBeTruthy();
+
+    // Somebody else, signed in as themselves. It is free, so open to anybody.
+    const elsewhere = await browser.newContext();
+    try {
+      const reader = await elsewhere.newPage();
+      await loginAsSeedViewer(reader, { navigateTo: null });
+      await reader.goto(orgUrl(E2E_BASE_URL, slug, `/content/${pieceSlug}`));
+      await expect(reader.getByText(added)).toBeVisible({ timeout: 30_000 });
+    } finally {
+      await elsewhere.close();
+    }
   });
 });

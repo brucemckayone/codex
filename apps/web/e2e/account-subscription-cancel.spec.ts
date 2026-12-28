@@ -10,7 +10,8 @@ import { workerUrl } from './helpers/workers';
  *   1. Cancel button → optimistic CANCELLING flip (no hard refresh)
  *   2. currentPeriodEnd remains visible (revocation at period end)
  *   3. Refresh persists CANCELLING (server-reconciled, not just optimistic)
- *   4. Network error during cancel rolls back to ACTIVE
+ *   4. Taken up again, it is ACTIVE, and still so after a refresh
+ *   5. Network error during cancel rolls back to ACTIVE
  *
  * Fixture strategy — seed-based:
  *   The monorepo seed (`packages/database/scripts/seed/commerce.ts`) creates an
@@ -60,12 +61,31 @@ async function reactivateIfCancelling(page: import('@playwright/test').Page) {
   if (!(await reactivateBtn.first().isVisible())) return;
 
   await reactivateBtn.first().click();
-  // Wait for the card to flip back to Active (best-effort — don't fail teardown)
+  // Wait for the card to flip back to Active (best-effort — don't fail teardown;
+  // that taking it up again WORKS has a case of its own below)
   await expect(card.locator('text=/^Active$/i'))
     .toBeVisible({
       timeout: 5000,
     })
     .catch(() => {});
+}
+
+/**
+ * Press `control` and wait for the server's answer to it. The badge changes at
+ * the press, before there is one, so a page loaded again right after would only
+ * end the request. A refusal is answered too: what it did is read after.
+ */
+async function pressAndBeAnswered(
+  page: import('@playwright/test').Page,
+  control: import('@playwright/test').Locator
+) {
+  const answered = page.waitForResponse(
+    (response) =>
+      response.request().method() === 'POST' &&
+      response.url().includes('/_app/remote/')
+  );
+  await control.click();
+  await answered;
 }
 
 test.describe
@@ -210,6 +230,42 @@ test.describe
       await expect(cardAfter).toHaveCount(1, { timeout: 10_000 });
       const badgeAfter = cardAfter.locator('.badge, [class*="badge"]').first();
       await expect(badgeAfter).toHaveText(/Cancelling/i, { timeout: 5000 });
+    });
+
+    test('taken up again, it is Active, and still so after a reload', async ({
+      page,
+    }) => {
+      await loginAsSeedViewer(page);
+      await page.goto('/account/subscriptions');
+      await page.waitForLoadState('networkidle', { timeout: 10_000 });
+
+      const card = subscriptionCard(page);
+      await expect(card).toHaveCount(1);
+      const statusBadge = card.locator('.badge, [class*="badge"]').first();
+      // Active, unless the tidying after the case before could not mend it.
+      if (!(await statusBadge.textContent())?.match(/Cancelling/i)) {
+        await card.getByTestId('subscription-cancel-button').click();
+        await pressAndBeAnswered(
+          page,
+          page.getByTestId('cancel-dialog-confirm-button')
+        );
+      }
+      await expect(statusBadge).toHaveText(/Cancelling/i, { timeout: 10_000 });
+
+      const takeUpAgain = card.getByTestId('subscription-reactivate-button');
+      await pressAndBeAnswered(page, takeUpAgain);
+      await expect(statusBadge).toHaveText(/^\s*Active\s*$/i);
+
+      // Only a page loaded again says what the server kept.
+      await page.reload();
+      await expect(statusBadge).toHaveText(/^\s*Active\s*$/i, {
+        timeout: 10_000,
+      });
+      await expect(card.getByText(/will end on/i)).toHaveCount(0);
+      await expect(
+        card.getByTestId('subscription-cancel-button')
+      ).toBeVisible();
+      await expect(takeUpAgain).toHaveCount(0);
     });
 
     test('network failure mid-cancel rolls back optimistic state to ACTIVE', async ({
