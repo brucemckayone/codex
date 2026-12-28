@@ -51,6 +51,10 @@ export const emailAuditLogs = pgTable(
     recipientEmail: varchar('recipient_email', { length: 255 }).notNull(),
     status: emailSendStatusEnum('status').default('pending').notNull(),
     error: text('error'),
+    // The mail service that answered last, and its number for the email.
+    // Empty on rows from before there were two.
+    service: varchar('service', { length: 20 }),
+    messageId: varchar('message_id', { length: 255 }),
     metadata: text('metadata'), // Using text for simplicity/compatibility if jsonb missing from imports, can upgrade later
     createdAt: timestamp('created_at', { withTimezone: true })
       .defaultNow()
@@ -70,6 +74,9 @@ export const emailAuditLogs = pgTable(
       table.templateName,
       table.createdAt
     ),
+    // News of an email after it was taken comes with this number
+    // (`EmailOutcomeService`).
+    index('idx_email_audit_logs_message_id').on(table.messageId),
   ]
 );
 

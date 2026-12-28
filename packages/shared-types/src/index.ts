@@ -182,6 +182,7 @@ export type {
   AuthenticatedContext,
   Bindings,
   CheckoutResponse,
+  CloudflareEmailBinding,
   ContentBodySource,
   EnrichedAuthContext,
   ErrorResponse,
