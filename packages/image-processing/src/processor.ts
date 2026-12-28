@@ -1,4 +1,5 @@
 import {
+  EMAIL_LOGO,
   MAX_IMAGE_PIXELS,
   MAX_IMAGE_WIDTH,
   SHARE_PICTURE_WIDTH,
@@ -186,6 +187,31 @@ export function processShareJpeg(inputBuffer: Uint8Array): Uint8Array {
   return withVariants(inputBuffer, { share: SHARE_PICTURE_WIDTH }, (image) =>
     image.getBytesJpeg(SHARE_JPEG_QUALITY)
   ).variants.share;
+}
+
+/**
+ * A logo as an email shows it (`EMAIL_LOGO`): a PNG, which every mail program
+ * draws, no larger than the box at three times its size and never enlarged.
+ *
+ * The email gives a picture its height and lets the width follow, since not
+ * every mail program knows a largest width. So a logo too wide for the box
+ * gets clear rows above and below until its shape is the box's own.
+ */
+export function processEmailLogo(inputBuffer: Uint8Array): Uint8Array {
+  const size = readImageDimensions(inputBuffer);
+  if (!size) throw new InvalidImageError(UNREADABLE_IMAGE_MESSAGE);
+  const ratio =
+    readJpegOrientation(inputBuffer) >= 5
+      ? size.height / size.width
+      : size.width / size.height;
+  const { height, width, scale } = EMAIL_LOGO;
+  const logo = Math.max(
+    1,
+    Math.round(Math.min(width * scale, height * scale * ratio))
+  );
+  return withVariants(inputBuffer, { logo }, (image) =>
+    image.getBytesPng(Math.round((image.get_width() * height) / width))
+  ).variants.logo;
 }
 
 /**
