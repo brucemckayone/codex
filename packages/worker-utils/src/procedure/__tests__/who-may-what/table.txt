@@ -1,0 +1,368 @@
+# Who may ask what of our servers: one line for each address.
+#
+# A new address, or another demand, is a decision: write it here, in the same
+# change as the code. The test says which line it misses.
+#
+#   anybody                       signed in or not
+#   anybody, known if signed in   answers more to somebody it knows
+#   signed in                     anybody with an account; what they get is theirs
+#   account: creator              the kind of ACCOUNT, not the place in a space
+#   in the space                  any live place in it, paying members too
+#   owner or admin                of that space
+#   platform owner                whoever runs the platform
+#   another server of ours        by its signature
+#   not said: <what it asks>      no name is asked for; what it checks instead
+#
+# `GET /health`, which `createWorker()` gives every server, isn't in it.
+
+admin-api GET /api/admin/activity | signed in, in the space, owner or admin
+admin-api GET /api/admin/analytics/content-performance | signed in, in the space, owner or admin
+admin-api GET /api/admin/analytics/customers | signed in, in the space, owner or admin
+admin-api GET /api/admin/analytics/dashboard-stats | signed in, in the space, owner or admin
+admin-api GET /api/admin/analytics/followers | signed in, in the space, owner or admin
+admin-api GET /api/admin/analytics/revenue | signed in, in the space, owner or admin
+admin-api GET /api/admin/analytics/revenue-by-creator | signed in, in the space, owner or admin
+admin-api GET /api/admin/analytics/subscribers | signed in, in the space, owner or admin
+admin-api GET /api/admin/analytics/top-content | signed in, in the space, owner or admin
+admin-api GET /api/admin/content | signed in, in the space, owner or admin
+admin-api DELETE /api/admin/content/:contentId | signed in, in the space, owner or admin
+admin-api POST /api/admin/content/:contentId/publish | signed in, in the space, owner or admin
+admin-api POST /api/admin/content/:contentId/unpublish | signed in, in the space, owner or admin
+admin-api GET /api/admin/customers | signed in, in the space, owner or admin
+admin-api GET /api/admin/customers/:customerId | signed in, in the space, owner or admin
+admin-api POST /api/admin/customers/:customerId/grant-access/:contentId | signed in, in the space, owner or admin
+admin-api GET /api/admin/customers/:customerId/grants | signed in, in the space, owner or admin
+admin-api DELETE /api/admin/customers/:customerId/grants/:entitlementId | signed in, in the space, owner or admin
+admin-api GET /api/admin/fees/audit-log | platform owner
+admin-api POST /api/admin/fees/changes/:changeId/cancel | platform owner
+admin-api DELETE /api/admin/fees/org/:orgId | platform owner
+admin-api GET /api/admin/fees/org/:orgId | platform owner
+admin-api PATCH /api/admin/fees/org/:orgId | platform owner
+admin-api DELETE /api/admin/fees/org/:orgId/creator/:creatorId | platform owner
+admin-api GET /api/admin/fees/org/:orgId/creator/:creatorId | platform owner
+admin-api PUT /api/admin/fees/org/:orgId/creator/:creatorId | platform owner
+admin-api GET /api/admin/fees/org/:orgId/creators | platform owner
+admin-api GET /api/admin/fees/platform | platform owner
+admin-api PATCH /api/admin/fees/platform | platform owner
+admin-api POST /api/admin/media/:id/restore | platform owner
+admin-api POST /api/admin/organizations/:orgId/owner | platform owner
+admin-api GET /api/admin/status | signed in, in the space, owner or admin
+admin-api GET /api/admin/support/charges | platform owner
+admin-api GET /api/admin/support/charges/:chargeId | platform owner
+admin-api POST /api/admin/support/charges/:chargeId/paid-another-way | platform owner
+admin-api GET /api/admin/support/charges/:chargeId/refund-preview | platform owner
+admin-api POST /api/admin/support/charges/:chargeId/refunds | platform owner
+admin-api POST /api/admin/support/creator-debts/:reviewId/resolve | platform owner
+admin-api POST /api/admin/support/fee-notices/:noticeId/told-another-way | platform owner
+admin-api POST /api/admin/support/owed-to-creators/:creditId/check | platform owner
+admin-api POST /api/admin/support/owed-to-creators/:creditId/resolve | platform owner
+admin-api POST /api/admin/support/price-changes/:changeId/restart | platform owner
+admin-api POST /api/admin/support/price-moves/:moveId/close | platform owner
+admin-api POST /api/admin/support/price-moves/:moveId/retry | platform owner
+admin-api GET /api/admin/support/queue/counts | platform owner
+admin-api GET /api/admin/support/queue/creator-debts | platform owner
+admin-api GET /api/admin/support/queue/failed-refunds | platform owner
+admin-api GET /api/admin/support/queue/fee-changes | platform owner
+admin-api GET /api/admin/support/queue/fee-notices | platform owner
+admin-api GET /api/admin/support/queue/owed-to-creators | platform owner
+admin-api GET /api/admin/support/queue/price-changes-stopped | platform owner
+admin-api GET /api/admin/support/queue/price-moves | platform owner
+admin-api POST /api/admin/support/refunds/:refundId/resolve | platform owner
+
+auth POST /api/test/fast-register | not said: closed outside development and tests, by the server's own setting
+auth POST /api/test/fast-signin | not said: closed outside development and tests, by the server's own setting
+auth GET /api/test/verification-token/:email | not said: closed outside development and tests, by the server's own setting
+
+content-api GET /api/access/content/:contentId/can-view | anybody, known if signed in
+content-api GET /api/access/content/:id/hls/:variant/index.m3u8 | not said: a signed ticket in the address
+content-api GET /api/access/content/:id/hls/master.m3u8 | not said: a signed ticket in the address
+content-api GET /api/access/content/:id/preview | anybody
+content-api GET /api/access/content/:id/progress | signed in
+content-api POST /api/access/content/:id/progress | signed in
+content-api POST /api/access/content/:id/progress/dismiss | signed in
+content-api POST /api/access/content/:id/progress/restart | signed in
+content-api POST /api/access/content/:id/progress/restore | signed in
+content-api POST /api/access/content/:id/progress/unfinish | signed in
+content-api GET /api/access/content/:id/stream | signed in
+content-api POST /api/access/content/can-view | signed in
+content-api GET /api/access/content/withdrawn | signed in
+content-api GET /api/access/courses/:courseId/can-enter | signed in
+content-api GET /api/access/courses/:courseId/films/:film/stream | anybody
+content-api GET /api/access/courses/:courseId/films/hls/:variant/index.m3u8 | not said: a signed ticket in the address
+content-api GET /api/access/courses/:courseId/films/hls/master.m3u8 | not said: a signed ticket in the address
+content-api GET /api/access/media/:id/hls/:variant/index.m3u8 | not said: a signed ticket in the address
+content-api GET /api/access/media/:id/hls/master.m3u8 | not said: a signed ticket in the address
+content-api GET /api/access/orgs/:organizationId/film/hls/:variant/index.m3u8 | not said: a signed ticket in the address
+content-api GET /api/access/orgs/:organizationId/film/hls/master.m3u8 | not said: a signed ticket in the address
+content-api GET /api/access/orgs/:organizationId/film/stream | anybody
+content-api GET /api/access/user/library | signed in
+content-api GET /api/access/user/saved | signed in
+content-api DELETE /api/access/user/saved/:id | signed in
+content-api PUT /api/access/user/saved/:id | signed in
+content-api GET /api/categories | signed in, account: admin or creator
+content-api POST /api/categories | signed in, account: admin or creator
+content-api DELETE /api/categories/:categoryId | signed in, account: admin or creator
+content-api PATCH /api/categories/:categoryId | signed in, account: admin or creator
+content-api POST /api/categories/:categoryId/cover | signed in, account: admin or creator
+content-api POST /api/categories/reorder | signed in, account: admin or creator
+content-api GET /api/content | signed in
+content-api POST /api/content | signed in, account: admin or creator
+content-api DELETE /api/content/:id | signed in, account: admin or creator
+content-api GET /api/content/:id | signed in
+content-api PATCH /api/content/:id | signed in, account: admin or creator
+content-api POST /api/content/:id/categories | signed in, account: admin or creator
+content-api GET /api/content/:id/portals | signed in
+content-api POST /api/content/:id/publish | signed in, account: admin or creator
+content-api DELETE /api/content/:id/publish-request | signed in, account: admin or creator
+content-api DELETE /api/content/:id/thumbnail | signed in, account: admin or creator
+content-api POST /api/content/:id/thumbnail | signed in, account: admin or creator
+content-api POST /api/content/:id/thumbnail/stage | signed in, account: admin or creator
+content-api POST /api/content/:id/unpublish | signed in, account: admin or creator
+content-api GET /api/content/attention | signed in
+content-api GET /api/content/browse | signed in
+content-api POST /api/content/bulk/access | signed in, account: admin or creator
+content-api POST /api/content/bulk/categories | signed in, account: admin or creator
+content-api POST /api/content/bulk/delete | signed in, account: admin or creator
+content-api POST /api/content/bulk/publish | signed in, account: admin or creator
+content-api POST /api/content/bulk/unpublish | signed in, account: admin or creator
+content-api GET /api/content/check-slug/:slug | signed in
+content-api GET /api/content/public | anybody
+content-api GET /api/content/public/categories | anybody
+content-api GET /api/content/public/discover | anybody
+content-api GET /api/content/public/email-logo/:id/:file | anybody
+content-api GET /api/content/public/share/:kind/:id/:file | anybody
+content-api GET /api/content/where-counts | signed in
+content-api GET /api/journeys/content/:contentId/courses | anybody, known if signed in
+content-api GET /api/journeys/courses | anybody, known if signed in
+content-api GET /api/journeys/courses/:courseId/dashboard | signed in
+content-api POST /api/journeys/courses/:courseId/entry | signed in
+content-api GET /api/journeys/courses/:courseId/practices/:contentSlug | signed in
+content-api GET /api/journeys/courses/:courseId/sell-preview | anybody, known if signed in
+content-api GET /api/journeys/courses/by-slug | anybody, known if signed in
+content-api GET /api/journeys/courses/moved | anybody, known if signed in
+content-api GET /api/journeys/enrolled | signed in
+content-api GET /api/journeys/insights | signed in, owner or admin
+content-api GET /api/journeys/insights/org-revenue | signed in, owner or admin
+content-api GET /api/journeys/pages/by-slug | anybody, known if signed in
+content-api POST /api/journeys/practices/completions | signed in
+content-api DELETE /api/journeys/practices/completions/:contentId | signed in
+content-api GET /api/journeys/published | anybody, known if signed in
+content-api GET /api/journeys/published/practice-names | anybody, known if signed in
+content-api GET /api/journeys/studio/journeys | signed in, owner or admin
+content-api POST /api/journeys/studio/journeys | signed in, owner or admin
+content-api DELETE /api/journeys/studio/journeys/:pageId | signed in, owner or admin
+content-api GET /api/journeys/studio/journeys/:pageId | signed in, owner or admin
+content-api PUT /api/journeys/studio/journeys/:pageId | signed in, owner or admin
+content-api DELETE /api/journeys/studio/journeys/:pageId/cover | signed in, owner or admin
+content-api POST /api/journeys/studio/journeys/:pageId/cover | signed in, owner or admin
+content-api POST /api/journeys/studio/journeys/:pageId/cover/engraving | signed in, owner or admin
+content-api GET /api/journeys/studio/journeys/:pageId/curriculum | signed in, owner or admin
+content-api PUT /api/journeys/studio/journeys/:pageId/curriculum | signed in, owner or admin
+content-api POST /api/journeys/studio/journeys/:pageId/duplicate | signed in, owner or admin
+content-api PATCH /api/journeys/studio/journeys/:pageId/featured | signed in, owner or admin
+content-api DELETE /api/journeys/studio/journeys/:pageId/hero-image | signed in, owner or admin
+content-api POST /api/journeys/studio/journeys/:pageId/hero-image | signed in, owner or admin
+content-api POST /api/journeys/studio/journeys/:pageId/images | signed in, owner or admin
+content-api GET /api/journeys/studio/journeys/:pageId/media | signed in, owner or admin
+content-api PATCH /api/journeys/studio/journeys/:pageId/media | signed in, owner or admin
+content-api PATCH /api/journeys/studio/journeys/:pageId/offer | signed in, owner or admin
+content-api DELETE /api/journeys/studio/journeys/:pageId/pictures | signed in, owner or admin
+content-api POST /api/journeys/studio/journeys/:pageId/pictures | signed in, owner or admin
+content-api DELETE /api/journeys/studio/journeys/:pageId/signature-image | signed in, owner or admin
+content-api POST /api/journeys/studio/journeys/:pageId/signature-image | signed in, owner or admin
+content-api GET /api/journeys/studio/journeys/preview/by-slug | signed in, owner or admin
+content-api GET /api/journeys/user/enrollments | signed in
+content-api GET /api/journeys/user/opened-pieces | signed in
+content-api GET /api/media | signed in
+content-api POST /api/media | signed in, account: admin or creator
+content-api DELETE /api/media/:id | signed in, account: admin or creator
+content-api GET /api/media/:id | signed in
+content-api PATCH /api/media/:id | signed in, account: admin or creator
+content-api GET /api/media/:id/preview | signed in
+content-api POST /api/media/:id/upload | signed in, account: admin or creator
+content-api POST /api/media/:id/upload-complete | signed in, account: admin or creator
+content-api GET /api/media/:id/usage | signed in
+content-api GET /api/media/summary | signed in
+content-api GET /api/studio/portals | signed in, owner or admin
+content-api POST /api/studio/portals | signed in, owner or admin
+content-api GET /api/studio/portals/:portalId | signed in, owner or admin
+content-api PUT /api/studio/portals/:portalId/address | signed in, owner or admin
+content-api DELETE /api/studio/portals/:portalId/draft | signed in, owner or admin
+content-api PUT /api/studio/portals/:portalId/draft | signed in, owner or admin
+content-api POST /api/studio/portals/:portalId/drawings | signed in, owner or admin
+content-api GET /api/studio/portals/:portalId/people | signed in, owner or admin
+content-api POST /api/studio/portals/:portalId/pictures | signed in, owner or admin
+content-api GET /api/studio/portals/earnings | signed in, owner or admin
+content-api GET /api/studio/portals/pieces | signed in, owner or admin
+content-api POST /internal/content/media-ready | another server of ours
+
+ecom-api GET /agreements | signed in, owner or admin
+ecom-api POST /agreements/:agreementId/terminate | signed in
+ecom-api POST /agreements/:proposalId/accept | signed in
+ecom-api POST /agreements/:proposalId/counter | signed in
+ecom-api POST /agreements/:proposalId/decline | signed in
+ecom-api POST /agreements/:proposalId/withdraw | signed in
+ecom-api GET /agreements/me | signed in
+ecom-api GET /agreements/me/portfolio | signed in
+ecom-api GET /agreements/me/threads/:proposalId | signed in
+ecom-api GET /agreements/pending | signed in, owner or admin
+ecom-api POST /agreements/propose | signed in, in the space
+ecom-api GET /agreements/threads/:creatorId | signed in, owner or admin
+ecom-api POST /checkout/complete | signed in
+ecom-api POST /checkout/course | signed in
+ecom-api POST /checkout/course-subscription | signed in
+ecom-api GET /checkout/course-subscription/verify | signed in
+ecom-api POST /checkout/create | signed in
+ecom-api POST /checkout/portal-session | signed in
+ecom-api GET /checkout/verify | signed in
+ecom-api GET /connect/me/balance | signed in
+ecom-api POST /connect/me/dashboard | signed in
+ecom-api POST /connect/me/onboard | signed in
+ecom-api GET /connect/me/status | signed in
+ecom-api POST /connect/me/sync | signed in
+ecom-api GET /connect/organization-status | signed in, in the space
+ecom-api GET /courses/:courseId/offer | anybody, known if signed in
+ecom-api GET /fees/upcoming | signed in
+ecom-api GET /purchases | signed in
+ecom-api GET /purchases/:id | signed in
+ecom-api GET /purchases/:id/receipt | signed in
+ecom-api GET /sales | signed in, owner or admin
+ecom-api GET /sales/me | signed in
+ecom-api GET /sales/me/stats | signed in
+ecom-api GET /sales/stats | signed in, owner or admin
+ecom-api DELETE /studio/courses/:courseId/subscription-plan | signed in, owner or admin
+ecom-api PUT /studio/courses/:courseId/subscription-plan | signed in, owner or admin
+ecom-api GET /studio/courses/:courseId/subscription-plan/price-changes | signed in, owner or admin
+ecom-api PUT /studio/courses/:courseId/tier-access | signed in, owner or admin
+ecom-api POST /subscriptions/cancel | signed in
+ecom-api POST /subscriptions/change-tier | signed in
+ecom-api POST /subscriptions/checkout | signed in
+ecom-api POST /subscriptions/courses/:courseSubscriptionId/cancel | signed in
+ecom-api POST /subscriptions/courses/:courseSubscriptionId/change-billing | signed in
+ecom-api POST /subscriptions/courses/:courseSubscriptionId/keep-current-billing | signed in
+ecom-api POST /subscriptions/courses/:courseSubscriptionId/preview-billing-change | signed in
+ecom-api POST /subscriptions/courses/:courseSubscriptionId/reactivate | signed in
+ecom-api GET /subscriptions/courses/mine | signed in
+ecom-api GET /subscriptions/current | signed in
+ecom-api GET /subscriptions/invoices | signed in
+ecom-api POST /subscriptions/keep-current-plan | signed in
+ecom-api GET /subscriptions/me/earnings-summary | signed in
+ecom-api GET /subscriptions/me/payouts | signed in
+ecom-api GET /subscriptions/mine | signed in
+ecom-api GET /subscriptions/payment-method | signed in
+ecom-api GET /subscriptions/payouts | signed in, owner or admin
+ecom-api GET /subscriptions/payouts/by-creator | signed in, owner or admin
+ecom-api GET /subscriptions/payouts/summary | signed in, owner or admin
+ecom-api POST /subscriptions/preview-tier-change | signed in
+ecom-api POST /subscriptions/reactivate | signed in
+ecom-api POST /subscriptions/resume | signed in
+ecom-api GET /subscriptions/stats | signed in, owner or admin
+ecom-api GET /subscriptions/subscribers | signed in, owner or admin
+ecom-api GET /subscriptions/verify | signed in
+ecom-api POST /webhooks/stripe/booking | not said: Stripe's signature
+ecom-api POST /webhooks/stripe/connect | not said: Stripe's signature
+ecom-api POST /webhooks/stripe/dev | not said: Stripe's signature, and closed outside development
+ecom-api POST /webhooks/stripe/dispute | not said: Stripe's signature
+ecom-api POST /webhooks/stripe/payment | not said: Stripe's signature
+ecom-api POST /webhooks/stripe/subscription | not said: Stripe's signature
+
+identity-api GET /api/organizations/:orgId/membership/:userId | another server of ours
+identity-api GET /api/organizations/:orgId/my-membership | signed in
+identity-api DELETE /api/user/account | signed in
+identity-api DELETE /api/user/avatar | signed in
+identity-api POST /api/user/avatar | signed in
+identity-api GET /api/user/creator-onboarding | signed in
+identity-api PATCH /api/user/creator-onboarding | signed in
+identity-api POST /api/user/history/clear | signed in
+identity-api GET /api/user/notification-preferences | signed in
+identity-api PUT /api/user/notification-preferences | signed in
+identity-api GET /api/user/profile | signed in
+identity-api PATCH /api/user/profile | signed in
+identity-api GET /api/user/public/:username | anybody
+identity-api POST /api/user/upgrade-to-creator | signed in
+identity-api POST /api/user/visits/:orgId | signed in
+
+media-api GET /api/media-status/live | not said: a ticket that is used once
+media-api POST /api/media-status/ticket | signed in, account: admin or creator
+media-api POST /api/transcoding/retry/:id | signed in
+media-api POST /api/transcoding/webhook | not said: the film maker's signature
+media-api POST /internal/media-status | another server of ours
+media-api POST /internal/media/:id/transcode | another server of ours
+media-api POST /internal/mock-runpod | not said: closed outside development and tests, by the server's own setting
+media-api ALL /internal/orphan-cleanup/* | not said: our own servers' signature
+
+notifications-api POST /api/templates/:id/preview | signed in
+notifications-api POST /api/templates/:id/test-send | signed in
+notifications-api GET /api/templates/creator | signed in, account: creator
+notifications-api POST /api/templates/creator | signed in, account: creator
+notifications-api DELETE /api/templates/creator/:id | signed in, account: creator
+notifications-api PATCH /api/templates/creator/:id | signed in, account: creator
+notifications-api GET /api/templates/global | platform owner
+notifications-api POST /api/templates/global | platform owner
+notifications-api DELETE /api/templates/global/:id | platform owner
+notifications-api GET /api/templates/global/:id | platform owner
+notifications-api PATCH /api/templates/global/:id | platform owner
+notifications-api GET /api/templates/organizations/:orgId | signed in, in the space
+notifications-api POST /api/templates/organizations/:orgId | signed in, in the space, owner or admin
+notifications-api DELETE /api/templates/organizations/:orgId/:id | signed in, in the space, owner or admin
+notifications-api PATCH /api/templates/organizations/:orgId/:id | signed in, in the space, owner or admin
+notifications-api POST /internal/send | another server of ours
+notifications-api GET /unsubscribe/:token | not said: the ticket in the link of an email
+notifications-api POST /unsubscribe/:token | not said: the ticket in the link of an email
+
+organization-api POST /__dev__/flush-kv | not said: closed outside development, by the server's own setting
+organization-api GET /api/organizations | signed in
+organization-api POST /api/organizations | signed in, account: admin or creator or platform_owner
+organization-api DELETE /api/organizations/:id | signed in, owner or admin
+organization-api GET /api/organizations/:id | signed in
+organization-api PATCH /api/organizations/:id | signed in, owner or admin
+organization-api DELETE /api/organizations/:id/followers | signed in
+organization-api POST /api/organizations/:id/followers | signed in
+organization-api GET /api/organizations/:id/followers/count | anybody, known if signed in
+organization-api GET /api/organizations/:id/followers/me | signed in
+organization-api GET /api/organizations/:id/members | signed in, owner or admin
+organization-api DELETE /api/organizations/:id/members/:userId | signed in, owner or admin
+organization-api PATCH /api/organizations/:id/members/:userId | signed in, owner or admin
+organization-api GET /api/organizations/:id/members/:userId/departure-preview | signed in, owner or admin
+organization-api POST /api/organizations/:id/members/invite | signed in, owner or admin
+organization-api GET /api/organizations/:id/members/my-membership | signed in
+organization-api GET /api/organizations/:id/ownership | signed in, in the space
+organization-api POST /api/organizations/:id/ownership/offers | signed in, in the space
+organization-api POST /api/organizations/:id/ownership/offers/:offerId/accept | signed in, in the space
+organization-api POST /api/organizations/:id/ownership/offers/:offerId/decline | signed in, in the space
+organization-api POST /api/organizations/:id/ownership/offers/:offerId/withdraw | signed in, in the space
+organization-api GET /api/organizations/:id/settings | signed in, owner or admin
+organization-api GET /api/organizations/:id/settings/branding | signed in, owner or admin
+organization-api PUT /api/organizations/:id/settings/branding | signed in, owner or admin
+organization-api DELETE /api/organizations/:id/settings/branding/front-picture | signed in, owner or admin
+organization-api POST /api/organizations/:id/settings/branding/front-picture | signed in, owner or admin
+organization-api POST /api/organizations/:id/settings/branding/front-poster | signed in, owner or admin
+organization-api DELETE /api/organizations/:id/settings/branding/intro-video | signed in, owner or admin
+organization-api GET /api/organizations/:id/settings/branding/intro-video | signed in, owner or admin
+organization-api POST /api/organizations/:id/settings/branding/intro-video | signed in, owner or admin
+organization-api DELETE /api/organizations/:id/settings/branding/logo | signed in, owner or admin
+organization-api POST /api/organizations/:id/settings/branding/logo | signed in, owner or admin
+organization-api GET /api/organizations/:id/settings/contact | signed in, owner or admin
+organization-api PUT /api/organizations/:id/settings/contact | signed in, owner or admin
+organization-api GET /api/organizations/:id/settings/features | signed in, owner or admin
+organization-api PUT /api/organizations/:id/settings/features | signed in, owner or admin
+organization-api GET /api/organizations/:id/tiers | anybody, known if signed in
+organization-api POST /api/organizations/:id/tiers | signed in, owner or admin
+organization-api DELETE /api/organizations/:id/tiers/:tierId | signed in, owner or admin
+organization-api PATCH /api/organizations/:id/tiers/:tierId | signed in, owner or admin
+organization-api GET /api/organizations/:id/tiers/:tierId/delete-impact | signed in, owner or admin
+organization-api GET /api/organizations/:id/tiers/:tierId/items | signed in, owner or admin
+organization-api POST /api/organizations/:id/tiers/:tierId/items | signed in, owner or admin
+organization-api GET /api/organizations/:id/tiers/access-summary | signed in, owner or admin
+organization-api GET /api/organizations/:id/tiers/price-changes | signed in, owner or admin
+organization-api POST /api/organizations/:id/tiers/reorder | signed in, owner or admin
+organization-api GET /api/organizations/check-slug/:slug | signed in
+organization-api GET /api/organizations/my-organizations | signed in
+organization-api GET /api/organizations/public/:slug | anybody
+organization-api GET /api/organizations/public/:slug/creators | anybody
+organization-api GET /api/organizations/public/:slug/info | anybody
+organization-api GET /api/organizations/public/:slug/members | anybody
+organization-api GET /api/organizations/public/:slug/pricing-questions | anybody
+organization-api GET /api/organizations/public/:slug/stats | anybody
+organization-api GET /api/organizations/slug/:slug | signed in
+organization-api POST /internal/organizations/:id/front/purge | another server of ours
