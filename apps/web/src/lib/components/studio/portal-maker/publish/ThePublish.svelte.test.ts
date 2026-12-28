@@ -428,6 +428,7 @@ describe('a publish that doesn’t end well', () => {
     );
     change();
     await press('Publish it');
+    expect(said()).toContain('Nothing was done. It needs this first:');
     await press('Set them up');
     expect(onfix).toHaveBeenCalledWith(
       expect.objectContaining({ key: 'payouts', step: 'price' })

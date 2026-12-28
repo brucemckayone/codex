@@ -229,10 +229,10 @@ describe('journey sales +page.server load', () => {
       type: 'hero',
       props: { body: 'Ten nights' },
     });
-    expect(data.coursePage.needs).toBe('A blanket');
     expect(data.pageMeta.description).toBe('Ten nights');
     const sent = JSON.stringify([data, await data.sellPreview]);
-    expect(sent).not.toMatch(/"maker"|kept-back|left-off/);
+    // What to have ready is a drawn page's: this space's page has no place for it.
+    expect(sent).not.toMatch(/"maker"|kept-back|left-off|A blanket/);
     expect(sent).toContain(MOCK_SELL_PREVIEW.intro.playlistUrl);
     // The same three reads as for any other portal.
     for (const read of [getCoursePageMock, offerMock, resolveSellPreviewMock])

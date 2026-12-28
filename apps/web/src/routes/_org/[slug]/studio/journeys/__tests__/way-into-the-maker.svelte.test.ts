@@ -44,12 +44,13 @@ const portal = (over: Partial<JourneyListItem>): JourneyListItem => ({
 });
 
 let component: ReturnType<typeof mount> | null = null;
-function show(...items: JourneyListItem[]) {
+const show = (...items: JourneyListItem[]) => showIn('studio-alpha', items);
+function showIn(slug: string, items: JourneyListItem[]) {
   server.list = { current: items, loading: false, refresh: vi.fn() };
   component = mount(Page, {
     target: document.body,
     props: {
-      data: { org: { id: 'o', name: 'Alpha', slug: 'studio-alpha' } },
+      data: { org: { id: 'o', name: 'Alpha', slug } },
     } as never,
   });
   flushSync();
@@ -60,7 +61,7 @@ afterEach(() => {
   document.body.innerHTML = '';
 });
 
-const leads = (el: ParentNode) =>
+const leads = (el: Document | HTMLElement) =>
   [...el.querySelectorAll('a')].map((a) => [
     a.textContent?.replace(/\s+/g, ' ').trim(),
     a.getAttribute('href'),
@@ -106,5 +107,17 @@ describe('the way into the maker', () => {
       'Delete',
       'Feature',
     ]);
+  });
+
+  it('offers to draw no cover that is the maker’s, and still those of the others', () => {
+    const coverImageUrl = 'https://c.test/cover.webp';
+    // Only a space that may choose the drawn look has covers drawn at all.
+    showIn('of-blood-and-bones', [
+      portal({ id: 'p2', title: 'Bone', coverImageUrl }),
+      portal({ inMaker: true, coverImageUrl }),
+    ]);
+    expect(document.querySelector('.covers__count')?.textContent?.trim()).toBe(
+      '1 cover isn’t drawn yet'
+    );
   });
 });
