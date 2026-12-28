@@ -1,12 +1,17 @@
 import { expect } from '@playwright/test';
 import { test } from './fixtures/auth';
+import { E2E_BASE_URL, orgUrl } from './helpers/origin';
 import { workerUrl } from './helpers/workers';
 
 /**
  * Auth Flow E2E Tests
  *
  * Tests the full authentication lifecycle through the browser:
- * register → verify email → login → session persistence → error cases.
+ * register → the emailed link → login → session persistence → error cases.
+ *
+ * Joining starts on a space, on a page only its members see, because that is
+ * the longest way: the page they were going to travels through signing in,
+ * signing up, and the link in the email.
  *
  * Prerequisites:
  * - SvelteKit dev server running (auto-started by Playwright config)
@@ -21,37 +26,35 @@ const TEST_USER = {
   password: 'SecurePass123!@#',
 };
 
+/** A seeded space, and its page that asks for a sign-in first. */
+const SPACE = 'studio-alpha';
+const GOING_TO = '/library';
+/** The page they were going to, on that space, and nowhere else. */
+const ARRIVED = new RegExp(`^http://${SPACE}\\.[^/]+${GOING_TO}(\\?|$)`);
+
 /**
- * Verify email via the auth worker's test endpoint.
- * Retrieves the verification token from KV and calls BetterAuth's verify endpoint.
+ * The link in "confirm your email", as the email holds it: the page of the
+ * space they joined from, with the token and where they were going. The email
+ * itself is not read here. That it holds exactly this is proved in
+ * `workers/auth/src/__test__/emailed-links.test.ts` (`confirmationLink`).
  */
-async function verifyEmail(
+async function emailedLink(
   request: import('@playwright/test').APIRequestContext,
   email: string
-): Promise<void> {
-  // 1. Get verification token from KV via test endpoint
+): Promise<string> {
   const tokenRes = await request.get(
     `${AUTH_WORKER_URL}/api/test/verification-token/${encodeURIComponent(email)}`
   );
-
   if (!tokenRes.ok()) {
     throw new Error(
       `Failed to get verification token for ${email}: ${tokenRes.status()} ${await tokenRes.text()}`
     );
   }
-
   const { token } = (await tokenRes.json()) as { token: string };
-
-  // 2. Call BetterAuth's verify endpoint with the token
-  const verifyRes = await request.get(
-    `${AUTH_WORKER_URL}/api/auth/verify-email?token=${token}`
-  );
-
-  if (!verifyRes.ok()) {
-    throw new Error(
-      `Failed to verify email: ${verifyRes.status()} ${await verifyRes.text()}`
-    );
-  }
+  const link = new URL(orgUrl(E2E_BASE_URL, SPACE, '/verify-email'));
+  link.searchParams.set('token', token);
+  link.searchParams.set('redirect', GOING_TO);
+  return link.href;
 }
 
 test.describe
@@ -69,7 +72,11 @@ test.describe
     test('registers a new user and redirects to /verify-email', async ({
       page,
     }) => {
-      await page.goto('/register');
+      // Signed out, on the way to a page that asks for a sign-in.
+      await page.goto(orgUrl(E2E_BASE_URL, SPACE, GOING_TO));
+      await expect(page).toHaveURL(/\/login\?redirect=%2Flibrary$/);
+      await page.locator('.auth-footer a', { hasText: 'Sign up' }).click();
+      await expect(page).toHaveURL(/\/register\?redirect=%2Flibrary$/);
 
       await page.fill('input[name="name"]', TEST_USER.name);
       await page.fill('input[name="email"]', TEST_USER.email);
@@ -77,7 +84,9 @@ test.describe
       await page.fill('input[name="confirmPassword"]', TEST_USER.password);
       await page.click('button[type="submit"]');
 
-      await expect(page).toHaveURL(/\/verify-email/, { timeout: 10_000 });
+      await expect(page).toHaveURL(/\/verify-email\?redirect=%2Flibrary$/, {
+        timeout: 10_000,
+      });
     });
 
     test('rejects login before email verification', async ({ page }) => {
@@ -94,13 +103,31 @@ test.describe
       await expect(page).toHaveURL(/\/login/);
     });
 
-    test('logs in after email verification and redirects to /library', async ({
+    test('the emailed link lets them in, on the page they were going to', async ({
       page,
       request,
     }) => {
-      // Verify email via auth worker test endpoint
-      await verifyEmail(request, TEST_USER.email);
+      // Asked for here and not sooner: the refused sign-in above sent another.
+      const link = await emailedLink(request, TEST_USER.email);
+      await page.goto(link);
+      await expect(page.getByText('Your email is confirmed.')).toBeVisible();
+      // It goes on by itself, and nobody types a password. Had the page been
+      // lost on the way it would be `/`, a space's own first page.
+      await expect(page).toHaveURL(ARRIVED, { timeout: 30_000 });
 
+      // A mail scanner is often the first to open it. Opened again, signed
+      // out, it is no error: they sign in, and still get to that page.
+      await page.context().clearCookies();
+      await page.goto(link);
+      await expect(page.getByText('Your email is confirmed.')).toBeVisible();
+      await expect(
+        page.locator('.auth-footer a', { hasText: 'Sign in' })
+      ).toHaveAttribute('href', '/login?redirect=%2Flibrary');
+    });
+
+    test('logs in after email verification and redirects to /library', async ({
+      page,
+    }) => {
       await page.goto('/login');
 
       await page.fill('input[name="email"]', TEST_USER.email);
