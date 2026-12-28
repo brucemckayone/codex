@@ -13,6 +13,7 @@
   import type { Snippet } from 'svelte';
   import { page } from '$app/state';
   import StudioSidebar from '$lib/components/layout/StudioSidebar/StudioSidebar.svelte';
+  import StudioGate from '$lib/components/studio/StudioGate.svelte';
   import CommandPalette from '$lib/components/command-palette/CommandPalette.svelte';
   import UploadTray from '$lib/components/studio/media-library/UploadTray.svelte';
   import OwnershipOfferBanner from '$lib/components/studio/ownership/OwnershipOfferBanner.svelte';
@@ -126,7 +127,9 @@
          studio page until they respond. Reads the membership this layout
          already loads — no extra request. -->
     <OwnershipOfferBanner offer={data.pendingOwnershipOffer} orgName={data.org.name} />
-    {@render children()}
+    <StudioGate role={data.userRole} offered={!!data.pendingOwnershipOffer}>
+      {@render children()}
+    </StudioGate>
   </main>
 </div>
 
