@@ -18,6 +18,7 @@ import type {
   SortOrder,
 } from '@codex/shared-types';
 import type { EmailProvider, SendResult } from './providers/types';
+import type { CloudflareRoute } from './services/cloudflare-route';
 
 // ============================================================================
 // API Response Types
@@ -48,6 +49,8 @@ export type { ServiceConfig };
  */
 export interface NotificationsServiceConfig extends ServiceConfig {
   emailProvider: EmailProvider;
+  /** Where it sends, `emailProvider` is the reserve (`EmailDelivery`). */
+  cloudflare?: CloudflareRoute;
   fromEmail?: string;
   fromName?: string;
   replyToEmail?: string;

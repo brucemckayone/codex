@@ -11,6 +11,8 @@ export type {
   EmailFrom,
   EmailMessage,
   EmailProvider,
+  SendFailure,
+  SendFailureKind,
   SendResult,
 } from './providers/types';
 export type {
@@ -57,6 +59,9 @@ export {
 
 export {
   BrandingCache,
+  type CloudflareRoute,
+  cloudflareRoute,
+  EmailOutcomeService,
   NotificationPreferencesService,
   NotificationsService,
   TemplateService,
@@ -68,6 +73,7 @@ export {
 // ============================================================================
 
 export {
+  CloudflareProvider,
   ConsoleProvider,
   createEmailProvider,
   InMemoryEmailProvider,

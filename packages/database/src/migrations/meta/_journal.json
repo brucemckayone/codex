@@ -1023,6 +1023,13 @@
       "when": 1798462363763,
       "tag": "0145_membership_moves",
       "breakpoints": true
+    },
+    {
+      "idx": 146,
+      "version": "7",
+      "when": 1798463845854,
+      "tag": "0146_email_service",
+      "breakpoints": true
     }
   ]
 }

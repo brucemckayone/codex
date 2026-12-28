@@ -1,6 +1,6 @@
 # @codex/notifications
 
-Email template management and sending via Resend. 3-tier template resolution (Org > Creator > Global), notification preferences, unsubscribe token handling, and audit logging.
+Email template management and sending ([which service](../../docs/notifications/sending.md)). 3-tier template resolution (Org > Creator > Global), notification preferences, unsubscribe token handling, and audit logging.
 
 ## Key Exports
 
@@ -11,7 +11,7 @@ import {
   NotificationPreferencesService,
   BrandingCache,
 } from '@codex/notifications';
-import { createEmailProvider, ResendProvider, ConsoleProvider, InMemoryEmailProvider, MailHogHttpProvider } from '@codex/notifications';
+import { createEmailProvider, cloudflareRoute, EmailOutcomeService } from '@codex/notifications';
 import { generateUnsubscribeToken, verifyUnsubscribeToken } from '@codex/notifications';
 import { renderTemplate } from '@codex/notifications';
 import { TemplateRepository } from '@codex/notifications';
@@ -36,7 +36,7 @@ const service = new NotificationsService({
 
 | Method | Signature | Notes |
 |---|---|---|
-| `sendEmail` | `(params: SendEmailParams)` | Resolves template (Org → Creator → Global), checks notification preferences if `userId`+`category` provided, injects branding tokens, renders, sends. Logs to `emailAuditLogs`. Retries up to `DEFAULT_RETRY_CONFIG.maxRetries` (2). |
+| `sendEmail` | `(params: SendEmailParams)` | Resolves template (Org → Creator → Global), checks notification preferences if `userId`+`category` provided, injects branding tokens, renders, sends. Logs to `emailAuditLogs`. |
 | `previewTemplate` | `(templateName: string, data: TemplateData, organizationId?, creatorId?)` | Renders template without sending. Returns rendered HTML/text. |
 
 ### `sendEmail` Params
@@ -109,12 +109,12 @@ First match wins.
 
 | Provider | When to use |
 |---|---|
-| `ResendProvider` | Production |
+| `ResendProvider`, `CloudflareProvider` | Production |
 | `ConsoleProvider` | Development (logs to console) |
 | `MailHogHttpProvider` | Local dev with MailHog SMTP capture |
 | `InMemoryEmailProvider` | Tests (captures emails for assertion) |
 
-Use `createEmailProvider(config: ProviderConfig)` factory to create the appropriate provider.
+`createEmailProvider(config: ProviderConfig)` picks the provider.
 
 ## Branding Injection
 

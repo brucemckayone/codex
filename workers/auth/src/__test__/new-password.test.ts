@@ -331,3 +331,90 @@ describe('a new password signs every device out', () => {
     expect(await answers(held)).toBe(200);
   });
 });
+
+describe('a password changed on the You page, with the other devices signed out', () => {
+  const BEFORE = 'a-password-20';
+  const AFTER = 'a-password-21';
+  beforeEach(async () => {
+    await forget();
+    await set(link().searchParams.get('token'), BEFORE);
+  });
+
+  /** As the page's server asks it, from a device that is signed in. */
+  async function change(held: string, signOutOthers: boolean) {
+    const answer = await ask(
+      '/change-password',
+      {
+        currentPassword: BEFORE,
+        newPassword: AFTER,
+        revokeOtherSessions: signOutOthers,
+      },
+      { Cookie: `better-auth.session_token=${held}`, Origin: PLATFORM }
+    );
+    expect(answer.status).toBe(200);
+    const cookies = answer.headers.get('set-cookie') ?? '';
+    return /session_token=([^;]+)/.exec(cookies)?.[1] ?? '';
+  }
+
+  /** Three devices, the first of them gone from BetterAuth's own list. */
+  async function devices() {
+    const lost = await device(BEFORE);
+    await bindings.AUTH_SESSION_KV.delete(`active-sessions-${userId}`);
+    const counted = await device(BEFORE);
+    const here = await device(BEFORE);
+    for (const held of [lost, counted, here]) {
+      expect(await answers(held)).toBe(200);
+    }
+    return { lost, counted, here };
+  }
+
+  it('is every other one, also one that BetterAuth has lost count of', async () => {
+    const { lost, counted, here } = await devices();
+
+    const now = await change(here, true);
+
+    expect(await answers(counted)).toBe(401);
+    expect(await kept(lost)).toBeNull();
+    expect(await answers(lost)).toBe(401);
+    expect(await whoIs(lost)).toBeNull();
+    // This one goes on, with the session it was given for the old one.
+    expect(await answers(now)).toBe(200);
+    expect(await whoIs(now)).toBe(email);
+  });
+
+  it('and they are when BetterAuth cannot read its list at all', async () => {
+    const { lost, counted, here } = await devices();
+    given = {
+      ...bindings,
+      AUTH_SESSION_KV: new Proxy(bindings.AUTH_SESSION_KV, {
+        get(kv, name) {
+          const own = Reflect.get(kv, name);
+          if (typeof own !== 'function') return own;
+          if (name !== 'get') return own.bind(kv);
+          return async (key: string, ...how: unknown[]) => {
+            if (key.startsWith('active-sessions-')) {
+              throw new Error('KV GET failed: 500 Internal Server Error');
+            }
+            return own.call(kv, key, ...how);
+          };
+        },
+      }),
+    };
+
+    const now = await change(here, true);
+
+    for (const held of [lost, counted]) {
+      expect(await answers(held)).toBe(401);
+    }
+    expect(await answers(now)).toBe(200);
+  });
+
+  it('and none when that is not asked', async () => {
+    const { lost, counted, here } = await devices();
+    await change(here, false);
+    for (const held of [lost, counted, here]) {
+      expect(await kept(held)).not.toBeNull();
+      expect(await answers(held)).toBe(200);
+    }
+  });
+});

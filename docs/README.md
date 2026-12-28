@@ -28,6 +28,8 @@ The kind of doc decides its home and its lifetime; the topic doesn't.
   gate enforces, generated from its registry.
 - [Who an email is from, and how it looks](notifications/letters.md): the
   letters to a space's members, the sender's name, the logo.
+- [Which service sends an email](notifications/sending.md): Cloudflare and
+  Resend, what follows a refusal, the try, the switch and the way back.
 
 ## Decisions
 
