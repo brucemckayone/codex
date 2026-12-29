@@ -49,7 +49,7 @@ function pulls(by: number, ms: number, across = 0) {
 const letGo = () => finger1('touchend', 0, 0, 0);
 
 function open(inside = '') {
-  document.body.innerHTML = `${inside ? `<div ${inside}>` : ''}<div class="film"><div class="film__s"></div></div>${inside ? '</div>' : ''}<div class="small"></div>`;
+  document.body.innerHTML = `${inside ? `<div ${inside}>` : ''}<div class="film"><div class="film__s"></div></div>${inside ? '</div>' : ''}<div class="small-player"></div>`;
   film = document.querySelector('.film') as HTMLElement;
   leave = vi.fn();
   whole = vi.fn();
@@ -71,7 +71,7 @@ beforeEach(() => {
   vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(
     function (this: Element) {
       // Where the small player would stand is asked while it is not shown.
-      return this.matches('.small[data-show]')
+      return this.matches('.small-player[data-show]')
         ? new DOMRect(180, 80, 200, 112)
         : this.matches('.film')
           ? new DOMRect(0, 60, 400, 225)
@@ -103,9 +103,9 @@ describe('a film pulled down', () => {
     expect(film.style.transform).toBe(
       'translate(180.0px, 20.0px) scale(0.5000)'
     );
-    expect(document.querySelector('.small')?.hasAttribute('data-show')).toBe(
-      false
-    );
+    expect(
+      document.querySelector('.small-player')?.hasAttribute('data-show')
+    ).toBe(false);
     letGo();
     expect(leave).not.toHaveBeenCalled();
     vi.advanceTimersByTime(300);

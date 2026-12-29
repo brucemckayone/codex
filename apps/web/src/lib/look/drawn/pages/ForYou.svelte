@@ -426,7 +426,7 @@
         {#if !since.ok}
           <Failed say={m.drawn_new_failed()} />
         {:else if shown.length > 0}
-          <section class="row fy-new" aria-labelledby="{uid}-n">
+          <section class="card-row fy-new" aria-labelledby="{uid}-n">
             <Head
               id="{uid}-n"
               title={newSinceTitle(since.value, now)}
@@ -471,7 +471,7 @@
         {#if !read.ok}
           <Failed say={m.drawn_topics_failed()} />
         {:else if topics.length > 1}
-          <section class="row fy-topics" aria-labelledby="{uid}-t">
+          <section class="card-row fy-topics" aria-labelledby="{uid}-t">
             <Head
               id="{uid}-t"
               level={3}
@@ -532,7 +532,7 @@
           {@const gates = gatesOf(data.fromOrg.portals, data.fromOrg.picks, yours, (portal) => howPortal(portal, access, yours).open)}
           {@const shown = gates.slice(0, GATES_SHOWN)}
           {#if shown.length > 0}
-            <section class="row fy-gates" aria-labelledby="{uid}-g">
+            <section class="card-row fy-gates" aria-labelledby="{uid}-g">
               <Head
                 id="{uid}-g"
                 level={3}

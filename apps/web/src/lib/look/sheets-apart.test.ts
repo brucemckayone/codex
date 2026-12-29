@@ -117,7 +117,7 @@ const ofToday = markup.filter(
 
 const styles = join(LOOK, 'styles');
 const shared = new Set(withImports(join(styles, 'look.css')));
-/** Loaded with one page or part of the look. The shared ones are always there. */
+/** Loaded with one page or part of the look. The shared ones are `everyPage`, below. */
 const lookSheets = filesIn(styles).filter(
   (file) => file.endsWith('.css') && !shared.has(file)
 );
@@ -166,6 +166,18 @@ const meetings = (sheets: string[], pages: string[]) =>
     );
   });
 
+/**
+ * The sheets the look has on every page of its own. A sales page is not one of
+ * those, it is the whole window by itself; but a member has these there too,
+ * for the small player and the menus stand on it. A visitor has none there.
+ */
+const everyPage = [
+  ...new Set([...shared, ...withImports(join(styles, 'visit.css'))]),
+];
+const salesPages = ofToday.filter((file) =>
+  file.includes('/components/portal-page/')
+);
+
 describe('a sheet that stays for the visit', () => {
   it('is found out when it styles another page’s element', () => {
     const page =
@@ -210,6 +222,26 @@ describe('a sheet that stays for the visit', () => {
 
   it('leaves the look’s pages as they are when it is today’s', () => {
     expect(meetings(todaySheets, ofTheLook)).toEqual([]);
+  });
+
+  /*
+    Four names were in both: `.small`, `.row`, `.pr` and `.ink`. The small
+    player's `.small` took the opening words, the prices and the buy button from
+    every member who opened a portal's page, and no visitor saw it (found on 29
+    December 2026). So nothing is meant here, and there is no list of exceptions.
+  */
+  it('leaves a sales page as it is when it is one of those on every page: a member has them there', () => {
+    expect(salesPages.length).toBeGreaterThan(10);
+    expect(
+      everyPage.flatMap((sheet) =>
+        salesPages.flatMap((page) =>
+          reaches(read(sheet), read(page)).map(
+            (name) =>
+              `.${name}: ${relative(SRC, sheet)} in ${relative(SRC, page)}`
+          )
+        )
+      )
+    ).toEqual([]);
   });
 
   it('has no name on the list that no longer meets', () => {

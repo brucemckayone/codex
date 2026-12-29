@@ -163,12 +163,12 @@ describe('what waits', () => {
     );
     flushSync();
     const lines = draw(Waiting, { shape: 'new', count: 1 });
-    expect(lines.querySelector('.row.fy-new > .list')).not.toBeNull();
+    expect(lines.querySelector('.card-row.fy-new > .list')).not.toBeNull();
     expect(bones(lines.querySelector('.list'))).toEqual(bones(list));
 
     const topics = draw(Waiting, { shape: 'topics', count: 6 });
     expect(
-      topics.querySelectorAll('.row.fy-topics > ul > li > .fy-t')
+      topics.querySelectorAll('.card-row.fy-topics > ul > li > .fy-t')
     ).toHaveLength(6);
   });
 

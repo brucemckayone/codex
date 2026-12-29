@@ -57,7 +57,7 @@
 @media (max-width:63.99rem){
   .pt{padding-top:calc(var(--bar) + .4rem)}/* the button is on the first screen: name, rings, what is next, the path; then what the portal is */.pt{display:flex;flex-direction:column}.pt :is(.pt-h,.pt-r,.pt-s){display:contents}.pt-rings .pr-box{width:min(100%,480px,40svh)}.pt .pt-g{order:4}.pt h1+.pt-l{margin-top:var(--gap-8)}.pt .pt-rings{order:1;margin-top:var(--gap-4)}.pt .pt-w{order:2}.pt .pt-k{order:3;margin-top:var(--gap-8);color:var(--color-heading)}.pt .pt-l{order:4}.pt .pt-e{order:5;margin-top:var(--gap-4)}.pt .pt-e .dr-eng{height:auto;aspect-ratio:2}.pt-n{margin-top:var(--gap-4)}
   .pa{display:block;padding-top:calc(var(--bar) + .2rem)}.pa-s{display:none}
-  .pa-o{display:flex;align-items:center;gap:.8rem;width:100%;min-height:3.6rem;margin-bottom:var(--gap-3);padding:0;border:0;background:none;color:inherit;font:inherit;text-align:left;cursor:pointer}.pa-o .pr{width:3rem;height:3rem;flex:none}.pa-o>span{flex:1;min-width:0;font-size:var(--text-sm);line-height:1.35}.pa-o b{display:block;font:500 var(--text-base)/1.3 var(--font-heading);color:var(--color-heading)}
+  .pa-o{display:flex;align-items:center;gap:.8rem;width:100%;min-height:3.6rem;margin-bottom:var(--gap-3);padding:0;border:0;background:none;color:inherit;font:inherit;text-align:left;cursor:pointer}.pa-o .pr-drawing{width:3rem;height:3rem;flex:none}.pa-o>span{flex:1;min-width:0;font-size:var(--text-sm);line-height:1.35}.pa-o b{display:block;font:500 var(--text-base)/1.3 var(--font-heading);color:var(--color-heading)}
 }
 @media (max-width:48rem){.pa-d{font-size:var(--text-base)}.pa-x{width:100%;justify-content:center}.pa-v{gap:var(--gap-3)}.pa-v a[data-main]{grid-column:1/-1}}
 /* very large text: the number stands over the name, so the name has the whole line */
@@ -65,7 +65,7 @@
 
 /* The rings fill the box they are given, so nothing moves when it has been
    measured and they are drawn again at their true size. */
-.pr-box .pr{width:100%;height:auto}
+.pr-box .pr-drawing{width:100%;height:auto}
 @media (max-width:63.99rem) and (max-height:43.7rem){.pt-rings .pr-box{width:min(100%,480px,33svh)}}
 .pt-g{margin-top:var(--gap-2);font-size:var(--text-sm);color:var(--color-text-secondary)}
 .pt-n>.pt-more{margin-bottom:var(--gap-3);color:var(--color-text)}
