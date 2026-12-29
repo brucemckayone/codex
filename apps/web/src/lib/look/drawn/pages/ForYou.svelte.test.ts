@@ -523,7 +523,7 @@ describe('For you, drawn', () => {
     await draw({});
     expect(text()).toContain(m.drawn_empty());
     expect(ids()).toEqual([]);
-    expect(document.querySelectorAll('.row')).toHaveLength(0);
+    expect(document.querySelectorAll('.card-row')).toHaveLength(0);
   });
 
   it('with one piece, begins with it and says that is all', async () => {

@@ -209,7 +209,7 @@ describe('Explore, drawn', () => {
     };
     await show(data({ on: { kinds: few } }));
     expect(root.querySelectorAll('.tp-i')).toHaveLength(5);
-    expect(root.querySelectorAll('.row')).toHaveLength(0);
+    expect(root.querySelectorAll('.card-row')).toHaveLength(0);
     expect(text()).toContain(m.drawn_explore_last());
   });
 

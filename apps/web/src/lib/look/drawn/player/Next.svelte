@@ -51,7 +51,7 @@
 
   /** Its button, on the stage or on the small player: a browser may not have given it the focus. */
   const button = () =>
-    document.querySelector<HTMLElement>(':is(.pl [data-tool="next"], .small[data-show] [data-pl="queue"], [data-now-playing] [data-pl="queue"])');
+    document.querySelector<HTMLElement>(':is(.pl [data-tool="next"], .small-player[data-show] [data-pl="queue"], [data-now-playing] [data-pl="queue"])');
   $effect(() => {
     if (!beside || !column) return;
     const from = document.activeElement;

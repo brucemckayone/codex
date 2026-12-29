@@ -91,7 +91,9 @@ const press = (css: string) => {
   flushSync();
 };
 const media = () =>
-  one<HTMLMediaElement>('.small video, .small audio') as HTMLMediaElement;
+  one<HTMLMediaElement>(
+    '.small-player video, .small-player audio'
+  ) as HTMLMediaElement;
 const offered = () => vi.mocked(toast.add).mock.lastCall?.[0];
 
 /** It plays, away from its own page. */
@@ -156,7 +158,7 @@ describe('in a corner', () => {
     Object.defineProperty(media(), 'currentTime', { value: 60 });
     player.onTime(media());
     flushSync();
-    expect(one('.small')?.dataset.spot).toBe('br');
+    expect(one('.small-player')?.dataset.spot).toBe('br');
     expect(one('.small__a')?.getAttribute('href')).toBe('/content/a');
     expect(words('.small__a')).toBe('Piece a 9:00 left');
     // Today's own drawing of it is not there as well.
@@ -169,7 +171,7 @@ describe('in a corner', () => {
     await plays(piece('a'), [piece('b')]);
     Object.defineProperty(media(), 'currentTime', { value: 125 });
     player.onTime(media());
-    press('.small [data-pl="stop"]');
+    press('.small-player [data-pl="stop"]');
     expect(player.piece).toBeNull();
     expect(offered()?.title).toBe(m.drawn_player_small_stopped());
     const back = offered()?.action;
@@ -215,7 +217,7 @@ describe('in a corner', () => {
     flushSync();
     // In few words, over its buttons. Its page has the whole of it.
     expect(words('.small__bad')).toBe('It would not play. Try again');
-    press('.small [data-pl="toggle"]');
+    press('.small-player [data-pl="toggle"]');
     expect(retry).toHaveBeenCalledOnce();
     player.onFace('video', null);
   });
@@ -251,7 +253,7 @@ function drag(css: string, ...way: [number, number][]) {
   return () => say('pointerup', way.at(-1) as [number, number], window);
 }
 const PLACES: Parameters<typeof stands>[0] = {
-  '.small': [720, 560, 256, 144],
+  '.small-player': [720, 560, 256, 144],
   '.dr-act__bar': [300, 720, 400, 56],
   '.small__bin': [470, 613, 62, 62],
 };
@@ -268,7 +270,7 @@ describe('carried about', () => {
     open();
     await plays(piece('a'));
     const letGo = drag('.small__a', [800, 600], [780, 640], [500, 740]);
-    expect(one('.small')?.dataset.over).toBe('dock');
+    expect(one('.small-player')?.dataset.over).toBe('dock');
     expect(words('.small__let')).toBe(m.drawn_player_small_let_in());
     letGo();
     await Promise.resolve();
@@ -290,7 +292,7 @@ describe('carried about', () => {
     const letGo = drag('.small__a', [800, 600], [780, 640], [500, 640]);
     expect(one('.small__bin')?.dataset.hot).toBe('');
     // The mark comes before the bar under it.
-    expect(one('.small')?.dataset.over).toBe('bin');
+    expect(one('.small-player')?.dataset.over).toBe('bin');
     letGo();
     await vi.waitFor(() => expect(player.piece).toBeNull());
     expect(offered()?.title).toBe(m.drawn_player_small_stopped());
@@ -314,7 +316,7 @@ describe('carried about', () => {
     );
     expect(player.docked).toBe(false);
     // Its middle is where the finger is: 848, 632 is where it would stand.
-    expect(one('.small')?.style.translate).toBe('-648px -432px');
+    expect(one('.small-player')?.style.translate).toBe('-648px -432px');
     letGo();
     await Promise.resolve();
     expect(player.at).not.toBe('dock');
@@ -323,8 +325,8 @@ describe('carried about', () => {
   it('a button on it is pressed, not dragged', async () => {
     open();
     await plays(piece('a'));
-    drag('.small [data-pl="toggle"]', [800, 600], [500, 640]);
-    expect(one('.small')?.dataset.drag).toBeUndefined();
+    drag('.small-player [data-pl="toggle"]', [800, 600], [500, 640]);
+    expect(one('.small-player')?.dataset.drag).toBeUndefined();
   });
 });
 
@@ -333,7 +335,7 @@ describe('Up next', () => {
     open();
     await plays(piece('a'), [piece('b'), piece('c'), piece('d')]);
     expect(one('.un')).toBeNull();
-    press('.small [data-pl="queue"]');
+    press('.small-player [data-pl="queue"]');
     expect(words('.un h2')).toBe(m.drawn_player_next());
     expect(words('.un__f')).toBe('From Carry on');
     expect(
@@ -360,7 +362,7 @@ describe('Up next', () => {
     ];
     open();
     await plays(piece('a'), [piece('b'), piece('c')]);
-    press('.small [data-pl="queue"]');
+    press('.small-player [data-pl="queue"]');
     expect(
       [...document.querySelectorAll('.un__a > span:last-child')].map(
         (line) => line.lastChild?.textContent
@@ -417,7 +419,7 @@ describe('Up next', () => {
   it('Escape puts it away, and the focus goes back to its button', async () => {
     open();
     await plays(piece('a'), [piece('b')]);
-    const button = one('.small [data-pl="queue"]') as HTMLElement;
+    const button = one('.small-player [data-pl="queue"]') as HTMLElement;
     button.focus();
     button.click();
     flushSync();

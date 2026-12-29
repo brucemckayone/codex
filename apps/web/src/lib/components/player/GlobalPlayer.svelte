@@ -456,7 +456,7 @@
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
 <div
   bind:this={shell}
-  class={drawn ? 'small in-dark' : 'gp'}
+  class={drawn ? 'small-player in-dark' : 'gp'}
   role="region"
   aria-label="Now playing"
   data-player

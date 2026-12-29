@@ -61,7 +61,7 @@
 
   const soft = (t: number) => t * t * (3 - 2 * t);
   const wait = (ms: number) => new Promise<void>((done) => setTimeout(done, ms));
-  const svg = () => box?.querySelector<SVGSVGElement>('svg.pr') ?? null;
+  const svg = () => box?.querySelector<SVGSVGElement>('svg.pr-drawing') ?? null;
 
   /** Call `step` from 0 to 1 over this long. */
   const over = (ms: number, step: (q: number) => void) =>
@@ -115,7 +115,7 @@
   async function ink(now: readonly PathRing[], i: number, j: number, n: number, from: number) {
     const drawing = svg();
     const ring = drawing?.querySelector(`.pr-ring[data-ring="${i}"]`);
-    const line = ring?.querySelector<SVGPathElement>('.ink');
+    const line = ring?.querySelector<SVGPathElement>('.pr-ink');
     if (!drawing || !ring || !line) return;
     const step = ringStep(now, i, j, size);
     const hot = drawing.querySelector('.pr-hot');

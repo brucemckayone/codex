@@ -30,7 +30,7 @@ function lands(): Box | null {
     const { left, top } = dock();
     return { x: left, y: top - 60, width: 48 };
   }
-  const small = document.querySelector<HTMLElement>('.small');
+  const small = document.querySelector<HTMLElement>('.small-player');
   if (!small) return null;
   small.dataset.show = '';
   const { left: x, top: y, width } = small.getBoundingClientRect();

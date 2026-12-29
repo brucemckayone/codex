@@ -470,6 +470,20 @@ describe('a move from one page to the next', () => {
     expect(sheets()).toEqual(['/look.css', '/page-one.css', '/page-two.css']);
   });
 
+  it('on a sales page a visitor has none of the shared ones', () => {
+    // So no name in them may be a sales page's: `$lib/look/sheets-apart.test.ts`.
+    stand({ route: FOR_YOU, inside: false, look: DRAWN });
+    expect(sheets()).toEqual(['/look.css']);
+    given.data = { ...given.data, look: TYPEFACE };
+    flushSync();
+    expect(sheets()).toEqual([]);
+  });
+
+  it('and a member has them there: the small player stands on it', () => {
+    stand({ route: SALES, look: DRAWN });
+    expect(sheets()).toEqual(['/look.css']);
+  });
+
   const move = () => {
     going = { from: end('/', FOR_YOU), to: end('/explore', BROWSE) };
     flushSync();

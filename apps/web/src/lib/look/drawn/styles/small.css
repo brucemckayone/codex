@@ -7,7 +7,7 @@
 
 /* ── In a corner. Until there is something to show it is only where the film
       or the recording is kept. ── */
-.small {
+.small-player {
   --_w: min(52vw, 14rem);
   position: fixed;
   z-index: calc(var(--z-fixed) - 1);
@@ -20,7 +20,7 @@
   pointer-events: none;
   color: var(--color-text);
 }
-.small[data-show] {
+.small-player[data-show] {
   display: grid;
   width: var(--_w);
   height: auto;
@@ -37,35 +37,35 @@
     right 0.28s var(--ease),
     scale 0.16s var(--ease);
 }
-.small[data-kind='audio'] {
+.small-player[data-kind='audio'] {
   --_w: min(40vw, 10.5rem);
 }
-.small[data-kind='audio'][data-show] {
+.small-player[data-kind='audio'][data-show] {
   aspect-ratio: 1;
 }
 /* What comes next has to be read, and answered. */
-.small[data-kind]:has(.small__n) {
+.small-player[data-kind]:has(.small__n) {
   --_w: min(76vw, 17rem);
 }
-.small[data-kind='audio'][data-show]:has(.small__n) {
+.small-player[data-kind='audio'][data-show]:has(.small__n) {
   aspect-ratio: 16 / 10;
 }
-.small > * {
+.small-player > * {
   grid-area: 1 / 1;
   min-width: 0;
   min-height: 0;
 }
-.small[data-spot$='l'] {
+.small-player[data-spot$='l'] {
   right: auto;
   left: calc(var(--panel, 0px) + var(--space-page));
 }
-.small[data-spot^='t'] {
+.small-player[data-spot^='t'] {
   bottom: auto;
   top: calc(var(--bar, 0px) + 0.4rem + env(safe-area-inset-top, 0px));
 }
 /* A phone's dock may have more standing on it. */
 @media (max-width: 63.99rem) {
-  .small[data-spot^='b'][data-slot] {
+  .small-player[data-spot^='b'][data-slot] {
     bottom: calc(var(--dock, 0px) + 4.4rem + env(safe-area-inset-bottom, 0px));
   }
 }
@@ -74,7 +74,7 @@
   display: none;
   background: var(--color-deep);
 }
-.small[data-kind='video'] .small__home {
+.small-player[data-kind='video'] .small__home {
   display: block;
   pointer-events: none;
 }
@@ -96,18 +96,18 @@
 .small__i[data-gone] {
   opacity: 0;
 }
-.small .small__a {
+.small-player .small__a {
   position: relative;
   display: block;
   color: inherit;
   cursor: inherit;
 }
-.small[data-kind='audio'] .small__a {
+.small-player[data-kind='audio'] .small__a {
   padding: 0.7rem 0.7rem 2.2rem;
   border-radius: 1.4rem 1.2rem 1.5rem 1.15rem / 1.2rem 1.45rem 1.15rem 1.4rem;
   background: var(--color-deep);
 }
-.org-layout[data-look='drawn'] .small .small__a:focus-visible {
+.org-layout[data-look='drawn'] .small-player .small__a:focus-visible {
   outline-offset: 3px;
 }
 
@@ -171,10 +171,10 @@
 .small__o > button {
   pointer-events: auto;
 }
-.small[data-kind='video'] .small__o > button {
+.small-player[data-kind='video'] .small__o > button {
   background: color-mix(in srgb, var(--color-deep) 66%, transparent);
 }
-.small[data-kind='video'] .small__o > button:hover {
+.small-player[data-kind='video'] .small__o > button:hover {
   background: color-mix(in srgb, var(--color-deep) 88%, transparent);
 }
 
@@ -250,31 +250,31 @@
   display: none;
 }
 /* Over a film, in its picture's own torn edge */
-.small[data-kind='video'] > :is(.small__n, .small__bad) {
+.small-player[data-kind='video'] > :is(.small__n, .small__bad) {
   -webkit-mask: var(--ink-edge) 0 0 / 100% 100% no-repeat;
   mask: var(--ink-edge) 0 0 / 100% 100% no-repeat;
 }
-.small > .small__n {
+.small-player > .small__n {
   gap: 0 0.9rem;
   padding: 0.4rem 1rem;
   background: color-mix(in srgb, var(--color-deep) 90%, transparent);
 }
-.small[data-kind='audio'] > .small__n {
+.small-player[data-kind='audio'] > .small__n {
   border-radius: 1.2rem;
 }
 
 /* Carried about */
-.small[data-drag] {
+.small-player[data-drag] {
   z-index: calc(var(--z-fixed) + 3);
   cursor: grabbing;
 }
-.small[data-drag] .small__o {
+.small-player[data-drag] .small__o {
   opacity: 0;
 }
-.small[data-over='dock'] {
+.small-player[data-over='dock'] {
   scale: 0.62;
 }
-.small[data-over='bin'] {
+.small-player[data-over='bin'] {
   scale: 0.5;
 }
 /* seen at .62 */
@@ -655,7 +655,7 @@ html:has(.small__bin) div.toaster {
   .org-layout[data-look='drawn'][data-frame='visit'][data-up-next] :is(.org-main, .org-footer) {
     margin-right: var(--beside);
   }
-  .small:is([data-spot$='r'], [data-spot='dock']) {
+  .small-player:is([data-spot$='r'], [data-spot='dock']) {
     right: calc(var(--space-page) + var(--beside, 0px));
   }
 }
@@ -667,13 +667,13 @@ html[data-room] .un {
   html:has(.org-layout[data-look='drawn'][data-up-next]) div.toaster {
     right: calc(var(--container-drawer) + var(--space-4) + var(--scroll-lock-pad, 0px));
   }
-  .small {
+  .small-player {
     --_w: 16rem;
   }
-  .small[data-kind='audio']:not(:has(.small__n)) {
+  .small-player[data-kind='audio']:not(:has(.small__n)) {
     --_w: 11rem;
   }
-  .small[data-spot^='t'] {
+  .small-player[data-spot^='t'] {
     top: 1.3rem;
   }
   html[data-room='full'] .org-layout[data-up-next] :is(.film, .listen) {
@@ -692,7 +692,7 @@ html[data-room] .un {
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .small,
+  .small-player,
   .small__bin {
     transition: none;
     animation: none;

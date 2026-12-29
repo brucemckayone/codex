@@ -108,7 +108,7 @@
   }
 </script>
 
-<section class="row {className}" {id} aria-labelledby="{uid}-h">
+<section class="card-row {className}" {id} aria-labelledby="{uid}-h">
   <header class="row__h">
     <svelte:element this={`h${level}`} id="{uid}-h">{title}</svelte:element>
     {#if count}<span class="row__n">{count}</span>{/if}
