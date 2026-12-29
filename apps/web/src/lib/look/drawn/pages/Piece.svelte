@@ -306,9 +306,8 @@
     words.focus({ preventScroll: true });
   }
   // Pressed in Carry on it opens at their place, before any of it is painted:
-  // nobody sees it move. The root layout puts every new page to its top a frame
-  // from now (`$lib/auth/scroll-reset-on-nav`). It has asked for that frame
-  // before us, so this comes after it, and what holds the words only then.
+  // nobody sees it move. By now it is at its top, and what holds the words only
+  // begins once they are at their place.
   let letGo: (() => void) | null = null;
   afterNavigate(() => {
     letGo?.();
@@ -316,15 +315,10 @@
     // Taken at once: it is said for one page, and the next must not find it.
     const far = peek ? null : takeReadOn(content.id);
     if (far === null || !words) return;
-    const frame = requestAnimationFrame(() => {
-      letGo = null;
-      if (!words) return;
-      // Its picture and its title were on their way to the page's top.
-      landMove();
-      toPlace(far, 'instant');
-      letGo = keepStill(words);
-    });
-    letGo = () => cancelAnimationFrame(frame);
+    // Its picture and its title were on their way to the page's top.
+    landMove();
+    toPlace(far, 'instant');
+    letGo = keepStill(words);
   });
   $effect(() => () => letGo?.());
 

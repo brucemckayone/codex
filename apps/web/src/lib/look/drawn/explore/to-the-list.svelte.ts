@@ -5,7 +5,8 @@
  *
  * Chosen here, a wide window has the list beside the choices and stays where it
  * is. Somebody who ARRIVES with the choice made ("See what is for sale") has
- * seen no list yet: they are at it at once, at every width.
+ * seen no list yet: they are at it at once, at every width. So is who chose it
+ * by a link that put the page back to its top: what they looked at has gone.
  *
  * Call it while the page is made.
  */
@@ -37,7 +38,7 @@ export function toTheList({
   came = chosen,
   sheet,
 }: Of): void {
-  function go(arrives = false) {
+  function go(arrives = false, lost = false) {
     const over = top();
     if (!over) return;
     const narrow = isNarrow();
@@ -54,8 +55,8 @@ export function toTheList({
     if (chosen() && goes && window.scrollY < at - 30) {
       window.scrollTo({
         top: at,
-        // Who has just arrived has nothing to follow.
-        behavior: arrives || reducedMotion() ? 'instant' : 'smooth',
+        // Who has just arrived has nothing to follow, nor who has lost their place.
+        behavior: arrives || lost || reducedMotion() ? 'instant' : 'smooth',
       });
     } else if (window.scrollY > at) {
       window.scrollTo({ top: at, behavior: 'instant' });
@@ -69,10 +70,9 @@ export function toTheList({
       return;
     }
     const arrives = !!from && !HERE.includes(from.url.pathname);
-    // The root layout puts every new page to its top, a frame from now
-    // (`$lib/auth/scroll-reset-on-nav`). It has asked for that frame before us,
-    // so this comes after it and before anything is painted.
-    requestAnimationFrame(() => go(arrives));
+    // Kit has scrolled, and nothing is painted yet: nobody sees the top first.
+    const was = from?.scroll?.y ?? window.scrollY;
+    go(arrives, was - window.scrollY > 1);
   });
   $effect(() => {
     if (sheet() || !waits) return;

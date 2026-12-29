@@ -11,6 +11,7 @@ import {
   type SharedStudioAuth,
   setupStudioUser,
 } from '../helpers/studio';
+import { follow, makeTall, seenAt, standAt } from '../helpers/where-it-lands';
 
 /**
  * Studio Navigation E2E Tests
@@ -121,6 +122,17 @@ test.describe('Studio Navigation - Sidebar', () => {
   test('clicking Billing nav link navigates correctly', async ({ page }) => {
     await navigateToStudio(page, sharedAuth.member.organization.slug);
     await clickRailLink(page, '/studio/billing', /\/studio\/billing/);
+  });
+
+  // The other rules of where a page lands: `../org/where-a-page-lands.spec.ts`.
+  test('a new page is at its top the first time it is seen', async ({
+    page,
+  }) => {
+    await navigateToStudio(page, sharedAuth.member.organization.slug);
+    await makeTall(page);
+    await standAt(page, 1800);
+    await follow(page, '/studio/team');
+    expect(await seenAt(page)).toEqual([0]);
   });
 });
 
