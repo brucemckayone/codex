@@ -37,6 +37,12 @@ const NEAR = 1;
 /** What says that somebody moves by themselves, or is about to. */
 const THEIRS = ['touchstart', 'wheel', 'keydown', 'pointerdown'] as const;
 const TOP: Place = { x: 0, y: 0 };
+/**
+ * What gets taller as the page does: the parts of a layout, `<main>` among
+ * them. Never `<body>`, nor always the layout: they stay as high as the window
+ * and the page hangs out of them (`body { height: 100% }`, `global.css`).
+ */
+const PARTS = 'body > div > *, body > div > * > *';
 
 /** The pressed links that keep the place, read as they were pressed, as Kit reads them: the press may change what they say. */
 const pressed = new WeakMap<Event, boolean>();
@@ -69,11 +75,21 @@ export function untilItIsThere(place: Place): () => void {
   const over = new AbortController();
   let tall = root.scrollHeight;
   let at = window.scrollY;
+  const parts = new Set<Element>();
   const grown = new ResizeObserver(() => {
+    watch();
     tall = root.scrollHeight;
     if (Math.abs(window.scrollY - place.y) > NEAR) go(place);
     at = window.scrollY;
   });
+  // Again at each growth: the next page can bring a layout of its own.
+  const watch = () => {
+    for (const part of document.querySelectorAll(PARTS)) {
+      if (parts.has(part)) continue;
+      parts.add(part);
+      grown.observe(part);
+    }
+  };
   const end = () => {
     over.abort();
     grown.disconnect();
@@ -89,7 +105,7 @@ export function untilItIsThere(place: Place): () => void {
     if (!byItself && Math.abs(window.scrollY - at) > NEAR) end();
   };
   window.addEventListener('scroll', moved, heard);
-  grown.observe(document.body);
+  watch();
   return end;
 }
 

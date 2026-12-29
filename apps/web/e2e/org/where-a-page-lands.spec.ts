@@ -57,14 +57,17 @@ test('Back finds its place on a page that grows late, and leaves alone who moves
       const short = document.createElement('style');
       short.id = 'short';
       short.textContent =
-        '#main-content { min-height: 0 !important; height: 1200px !important; overflow: clip !important }';
+        '#main-content { flex: none !important; min-height: 0 !important; height: 1400px !important; overflow: clip !important }';
       document.head.append(short);
     });
     const was = await page.title();
     await page.goBack();
     await expect.poll(() => page.title()).not.toBe(was);
+    // Late: whatever asks as the page is drawn has asked by now, in vain.
+    await page.waitForTimeout(400);
     const clipped = await page.evaluate(() => scrollY);
     expect(clipped, 'it is too short for their place').toBeLessThan(2300);
+    expect(clipped, 'and as near to it as it can be').toBeGreaterThan(300);
     return clipped;
   };
   const grows = () =>

@@ -22,6 +22,11 @@ let y = 0;
 const HIGH = 800;
 const went: number[] = [];
 let grown: (() => void) | null = null;
+/** What is watched. Only that can tell that it has grown. */
+const watched = new Set<Element>();
+/** The app's own frame of a page (`app.html`, a layout): `<body>` and the layout never grow. */
+const FRAME =
+  '<div style="display: contents"><div class="org-layout"><main></main><footer></footer></div></div>';
 let url = $state.raw(at('/'));
 let stop = () => {};
 
@@ -30,7 +35,8 @@ beforeEach(() => {
   [tall, y, grown] = [5000, 0, null];
   went.length = 0;
   url = at('/');
-  document.body.innerHTML = '';
+  document.body.innerHTML = FRAME;
+  watched.clear();
   root.style.scrollBehavior = '';
   vi.spyOn(root, 'scrollHeight', 'get').mockImplementation(() => tall);
   vi.spyOn(window, 'scrollY', 'get').mockImplementation(() => y);
@@ -46,8 +52,11 @@ beforeEach(() => {
       constructor(told: () => void) {
         grown = told;
       }
-      observe() {}
+      observe(part: Element) {
+        watched.add(part);
+      }
       disconnect() {
+        watched.clear();
         grown = null;
       }
     }
@@ -64,7 +73,9 @@ afterEach(() => {
 
 const grow = (to: number) => {
   tall = to;
-  grown?.();
+  // It is `<main>` that grows, and nobody hears of it who watches another.
+  const main = document.querySelector('main');
+  if (main && watched.has(main)) grown?.();
 };
 /** A link on the page is pressed: the press, as Kit hands it on. */
 function press(says: Record<string, string> = {}, around = false): Event {
@@ -164,6 +175,22 @@ describe('Back', () => {
     const asked = went.length;
     grow(2600);
     expect(went).toHaveLength(asked);
+  });
+
+  it('listens to the page itself and not to the body, which stays as high as the window', () => {
+    back('/explore', 1603);
+    expect([...watched]).toContain(document.querySelector('main'));
+    expect([...watched]).not.toContain(document.body);
+  });
+
+  it('listens to the next page when that brings a layout of its own', () => {
+    tall = 1726;
+    back('/login', 1588);
+    document.body.innerHTML = FRAME;
+    // The one that went is heard as it goes.
+    grown?.();
+    grow(2432);
+    expect(y).toBe(1588);
   });
 
   it('is there again when the page gives way for a moment', () => {
