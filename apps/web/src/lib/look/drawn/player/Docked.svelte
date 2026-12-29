@@ -41,7 +41,7 @@
     if (event.key !== 'ArrowUp') return;
     event.preventDefault();
     player.spot = 'br';
-    requestAnimationFrame(() => document.querySelector<HTMLElement>('.small[data-show] .small__a')?.focus());
+    requestAnimationFrame(() => document.querySelector<HTMLElement>('.small-player[data-show] .small__a')?.focus());
   }
 </script>
 

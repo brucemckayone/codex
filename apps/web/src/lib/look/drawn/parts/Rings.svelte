@@ -64,7 +64,7 @@
 {/snippet}
 
 <svg
-  class="pr"
+  class="pr-drawing"
   class:pr--small={drawing.small}
   class:pr--told={drawing.numbered}
   viewBox="0 0 {drawing.width} {drawing.width}"
@@ -92,7 +92,7 @@
   {#each drawing.rings as ring, i (i)}
     <g class="pr-ring" data-ring={i} data-shut={ring.shut ? '' : undefined}>
       <path class="pale" d={ring.pale} />
-      <path class="ink" style:fill={ring.hot ? `url(#${id}-h)` : undefined} d={ring.ink} />
+      <path class="pr-ink" style:fill={ring.hot ? `url(#${id}-h)` : undefined} d={ring.ink} />
     </g>
   {/each}
   <g class="pr-names">

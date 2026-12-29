@@ -21,12 +21,12 @@
 
   /** The part it stands for: its own class, its heading's level, and what its head has. */
   const PART: Record<Shape, { name: string; level: 2 | 3; link?: true; lead?: true }> = {
-    cards: { name: 'row', level: 3, link: true },
-    carry: { name: 'row', level: 2, link: true },
-    picked: { name: 'row fy-picked', level: 3 },
-    new: { name: 'row fy-new', level: 2, link: true },
-    topics: { name: 'row fy-topics', level: 3, link: true },
-    gates: { name: 'row fy-gates', level: 3, link: true, lead: true },
+    cards: { name: 'card-row', level: 3, link: true },
+    carry: { name: 'card-row', level: 2, link: true },
+    picked: { name: 'card-row fy-picked', level: 3 },
+    new: { name: 'card-row fy-new', level: 2, link: true },
+    topics: { name: 'card-row fy-topics', level: 3, link: true },
+    gates: { name: 'card-row fy-gates', level: 3, link: true, lead: true },
     band: { name: 'fy-portal', level: 2, link: true },
   };
   const part = $derived(PART[shape]);
