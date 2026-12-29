@@ -53,8 +53,15 @@ vi.mock('$lib/remote/journeys.remote', () => ({
   unmarkPracticeCompleted: server.unmarkPracticeCompleted,
 }));
 
-const { clearUserScopedState } = await import('$lib/client/user-scoped-state');
-const { libraryCollection, loadLibraryFromServer } = await import('./library');
+const { clearUserScopedState, reconcileStateOwner } = await import(
+  '$lib/client/user-scoped-state'
+);
+const {
+  libraryCollection,
+  libraryNeedsRead,
+  loadLibraryFromServer,
+  markLibrarySent,
+} = await import('./library');
 const {
   clearAllProgress,
   getProgress,
@@ -408,6 +415,146 @@ describe('a piece finished in another browser', () => {
     expect(await theirs).toBe(false);
     expect(progressCollection?.state.size).toBe(0);
     expect(libraryCollection?.state.size).toBe(0);
+  });
+});
+
+/**
+ * Signing in moves on with no new document: the page asks for the library as
+ * it mounts, and only then does the root layout see who came and empty this
+ * browser (`reconcileStateOwner`). So: asked, then emptied, then answered.
+ */
+describe('a read on its way when the person changes', () => {
+  const HERS = 'aaaaaaaa-0000-4000-8000-00000000000a';
+  const HIS = 'aaaaaaaa-0000-4000-8000-00000000000b';
+  const held = () => [...(libraryCollection?.state.keys() ?? [])];
+
+  /**
+   * Kit's query, as the loader meets it: one for everybody who asks, which
+   * keeps its answer until it is told to refresh. `asked` is every request.
+   */
+  function keptQuery() {
+    const asked: ((id: string) => void)[] = [];
+    let ready = false;
+    let loading = false;
+    let now: Promise<unknown>;
+    const ask = () => {
+      loading = true;
+      now = new Promise((resolve) => {
+        asked.push((id) => {
+          ready = true;
+          loading = false;
+          const items = [{ ...row(null), content: { id } }];
+          resolve({ items, pagination: { totalPages: 1 } });
+        });
+      });
+      return now;
+    };
+    const query = new Proxy(
+      {},
+      {
+        get: (_, key) => {
+          if (key === 'ready') return ready;
+          if (key === 'loading') return loading;
+          if (key === 'refresh') return ask;
+          if (key === 'then') return now.then.bind(now);
+          return undefined;
+        },
+      }
+    );
+    server.getUserLibrary.mockImplementation(() => {
+      if (!ready && !loading) void ask();
+      return query;
+    });
+    return asked;
+  }
+  const settled = () => new Promise((resolve) => setTimeout(resolve));
+
+  beforeEach(() => {
+    localStorage.clear();
+  });
+
+  it('is asked anew for who has just signed in, and that is kept', async () => {
+    const asked = keptQuery();
+    const read = loadLibraryFromServer();
+    expect(reconcileStateOwner('hers')).toBe('claimed');
+    asked[0]('from-before');
+    await settled();
+    expect(held()).toEqual([]);
+    expect(asked).toHaveLength(2);
+    asked[1](HERS);
+    expect(await read).toBe(true);
+    expect(held()).toEqual([HERS]);
+  });
+
+  it('two that ask at once (the page and the Menu) make one new request', async () => {
+    const asked = keptQuery();
+    const both = Promise.all([
+      loadLibraryFromServer(),
+      loadLibraryFromServer(),
+    ]);
+    reconcileStateOwner('hers');
+    asked[0]('from-before');
+    await settled();
+    expect(asked).toHaveLength(2);
+    asked[1](HERS);
+    expect(await both).toEqual([true, true]);
+    expect(held()).toEqual([HERS]);
+  });
+
+  it('one leaves and another comes: only the other’s is kept', async () => {
+    reconcileStateOwner('hers');
+    const asked = keptQuery();
+    const read = loadLibraryFromServer();
+    clearUserScopedState();
+    expect(reconcileStateOwner('his')).toBe('claimed');
+    asked[0](HERS);
+    await settled();
+    expect(held()).toEqual([]);
+    asked[1](HIS);
+    expect(await read).toBe(true);
+    expect(held()).toEqual([HIS]);
+  });
+
+  it('signed out, with nobody here since: nothing is asked and nothing kept', async () => {
+    reconcileStateOwner('hers');
+    const asked = keptQuery();
+    const read = loadLibraryFromServer();
+    clearUserScopedState();
+    asked[0](HERS);
+    expect(await read).toBe(false);
+    expect(asked).toHaveLength(1);
+    expect(held()).toEqual([]);
+  });
+
+  it('is asked anew once: changed again on the way, nothing is kept', async () => {
+    const asked = keptQuery();
+    const read = loadLibraryFromServer();
+    reconcileStateOwner('hers');
+    asked[0]('from-before');
+    await settled();
+    expect(reconcileStateOwner('his')).toBe('switched');
+    asked[1](HERS);
+    expect(await read).toBe(false);
+    expect(asked).toHaveLength(2);
+    expect(held()).toEqual([]);
+  });
+
+  it('what was played before the new read is in it, and after it is not', async () => {
+    const asked = keptQuery();
+    const read = loadLibraryFromServer();
+    reconcileStateOwner('hers');
+    markLibrarySent();
+    asked[0]('from-before');
+    await settled();
+    asked[1](HERS);
+    await read;
+    expect(libraryNeedsRead()).toBe(false);
+
+    const again = loadLibraryFromServer();
+    markLibrarySent();
+    asked[2](HERS);
+    await again;
+    expect(libraryNeedsRead()).toBe(true);
   });
 });
 

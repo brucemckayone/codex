@@ -36,6 +36,15 @@ describe('CloudflareProvider', () => {
     });
   });
 
+  it('passes the headers on', async () => {
+    const send = vi.fn().mockResolvedValue({ messageId: '1' });
+    const headers = { 'X-Entity-Ref-ID': 'log-row-1' };
+
+    await new CloudflareProvider({ send }).send({ ...MESSAGE, headers }, FROM);
+
+    expect(send.mock.calls[0]?.[0]).toMatchObject({ headers });
+  });
+
   it.each([
     ['none', undefined],
     ['an empty one', ''],

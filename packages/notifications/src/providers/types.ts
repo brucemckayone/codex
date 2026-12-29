@@ -4,6 +4,8 @@ export interface EmailMessage {
   subject: string;
   html: string;
   text: string;
+  /** Extra headers. `EmailDelivery` sets them, the same for every try. */
+  headers?: Record<string, string>;
 }
 
 /**

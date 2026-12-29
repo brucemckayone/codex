@@ -20,12 +20,14 @@
  * on mount, gated on `?logout=1`. That hook cannot work for the state that
  * actually matters, for two independent reasons:
  *
- *  1. **Wrong origin.** `routes/logout/+page.server.ts` redirects to
- *     `buildPlatformUrl(url, '/login?logout=1')` — always the BASE domain.
- *     Every `followingStore` call site is under `routes/_org/[slug]/`, which
- *     `hooks.ts` serves from `{slug}.<base-domain>`. localStorage is
- *     partitioned per ORIGIN, so clearing on the platform login page cannot
- *     reach the org subdomain's store. It never could.
+ *  1. **Wrong origin.** `routes/logout/+page.server.ts` then redirected to
+ *     the BASE domain's login page from everywhere. Every `followingStore`
+ *     call site is under `routes/_org/[slug]/`, which `hooks.ts` serves from
+ *     `{slug}.<base-domain>`. localStorage is partitioned per ORIGIN, so
+ *     clearing on the platform login page could not reach the org subdomain's
+ *     store. Signing out in a space now lands on that space's own login page,
+ *     so its clear does reach it; every OTHER origin they visited is still out
+ *     of its reach.
  *  2. **Wrong trigger.** Sign-out is not the only identity change. A session
  *     can expire, or a different user can sign in, without the first user's
  *     tab ever running a logout handler.
@@ -343,6 +345,19 @@ export type StateOwnerOutcome =
   | 'unchanged'
   | 'claimed'
   | 'switched';
+
+/**
+ * Who the state on this origin belongs to: null once it is cleared, until the
+ * next person is reconciled, and where storage cannot be read.
+ */
+export function stateOwner(): string | null {
+  if (!browser) return null;
+  try {
+    return localStorage.getItem(STATE_OWNER_KEY);
+  } catch {
+    return null;
+  }
+}
 
 /**
  * Reconcile the persisted client state on this origin against the

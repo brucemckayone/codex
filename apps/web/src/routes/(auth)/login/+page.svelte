@@ -16,11 +16,11 @@
 
   // Clear client caches after a logout redirect. This is the DEFINITIVE
   // sign-out signal, so it fires immediately rather than waiting for the next
-  // user to be observed — but note it only clears THIS origin. `/logout`
-  // always redirects to the platform domain (`buildPlatformUrl`), while org
-  // state lives on `{slug}.<base-domain>`, a separate localStorage partition.
-  // The org origin is corrected by `reconcileStateOwner()` in the root layout
-  // on the next user's first visit there (Codex-1g5lh.17).
+  // user to be observed — but note it only clears THIS origin: a space's own
+  // when they signed out there, else the platform's. localStorage is kept per
+  // origin, so any other one they visited is corrected by
+  // `reconcileStateOwner()` in the root layout, on the next user's first visit
+  // there (Codex-1g5lh.17).
   onMount(() => {
     if (page.url.searchParams.has('logout')) {
       clearUserScopedState();

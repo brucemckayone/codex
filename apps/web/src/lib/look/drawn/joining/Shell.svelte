@@ -48,6 +48,12 @@
   const on = $derived(
     going.to ?? (confirmed.status === 'success' && confirmed.signedIn ? (confirmed.next ?? null) : null)
   );
+  /**
+   * They are told that they are in, so nothing round it offers signing in or
+   * joining. Signing in, that is as the bar and the foot come back by day: what
+   * is left in them moves up while neither is to be seen.
+   */
+  const arrived = $derived(going.who === 'back' ? back : on !== null);
   let way = $state<HTMLAnchorElement>();
   $effect(() => {
     if (going.who && !going.through) way?.focus({ preventScroll: true });
@@ -136,7 +142,7 @@
   </div>
   <!-- While the sun comes up the page is on its way, and the sun says so. Hidden and not taken away: with none here the app's own bar draws. -->
   <div hidden={!!going.who && !going.waits}><NavigationProgress placement="brand" /></div>
-  <Start {org} user={null} {membership} {menuOpen} onMenuChange={(open) => (menuOpen = open)} />
+  <Start {org} user={null} {arrived} {membership} {menuOpen} onMenuChange={(open) => (menuOpen = open)} />
   <!-- The lake is touched where nothing else is: a picture, not a control. -->
   <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
   <main class="org-main" id="main-content" tabindex="-1" {onfocusin} onfocusout={glow} {oninput} onchange={glow} {onpointerdown}>
@@ -150,5 +156,5 @@
       </p>
     {/if}
   </main>
-  <End {membership} />
+  <End {membership} signedIn={arrived} />
 </div>

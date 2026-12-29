@@ -12,6 +12,13 @@ import type { CloudflareRoute } from './cloudflare-route';
 const TRIES = 3;
 const FIRST_WAIT_MS = 1000;
 
+/**
+ * Keeps two emails with the same subject apart in Gmail. Without it Gmail puts
+ * them in one conversation and folds away what repeats, so the second new
+ * password looks like an empty email.
+ */
+const OWN_ID_HEADER = 'X-Entity-Ref-ID';
+
 type Say = (message: string, metadata?: Record<string, unknown>) => void;
 
 export interface EmailDeliveryConfig {
@@ -72,14 +79,23 @@ export class EmailDelivery {
       config.wait ?? ((ms) => new Promise((done) => setTimeout(done, ms)));
   }
 
-  /** Never throws: a refusal by every service is a result that says so. */
+  /**
+   * Never throws: a refusal by every service is a result that says so.
+   *
+   * `key` is random and names this one email. It goes along as a header too,
+   * the same at every try: Resend refuses a key it knows with other content.
+   */
   async deliver(
-    message: EmailMessage,
+    content: EmailMessage,
     from: EmailFrom,
     key: string,
     context: LogContext
   ): Promise<Delivery> {
     const { standing, cloudflare, obs } = this.config;
+    const message: EmailMessage = {
+      ...content,
+      headers: { ...content.headers, [OWN_ID_HEADER]: key },
+    };
     const goesFirst = cloudflare?.sendsTo(message.to)
       ? cloudflare.provider
       : standing;

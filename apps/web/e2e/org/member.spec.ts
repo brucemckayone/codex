@@ -7,7 +7,7 @@ import { pageDataBytes } from '../../src/lib/perf/page-data';
 import { test } from '../fixtures/auth';
 import { aliasSessionCookies } from '../helpers/auth-cookies';
 import { orgUrl } from '../helpers/origin';
-import { loginAsSeedViewer } from '../helpers/seed-auth';
+import { loginAsSeedViewer, SEED_VIEWER } from '../helpers/seed-auth';
 import { workerUrl } from '../helpers/workers';
 
 /**
@@ -629,29 +629,22 @@ test.describe
       await expect(signOut).toBeVisible();
       expect(await howItCame()).toBe('back_forward');
 
-      // Signing out lands on the platform's login. This suite's port is not in
-      // `form-action`, which would hold the page here: a blank page stands in
-      // for the landing, and what the answer takes from the browser is taken.
-      await page.route('**/logout', async (route) => {
-        const answer = await route.fetch({ maxRedirects: 0 });
-        expect(answer.headers().location).toMatch(/\/login\?logout=1$/);
-        await route.fulfill({
-          contentType: 'text/html',
-          body: '<h1>Signed out</h1>',
-        });
-      });
       // Seen is not awake: before its script is, a press here does nothing.
       await answers(page);
       await signOut.tap();
-      await expect(
-        page.getByRole('heading', { name: 'Signed out' })
-      ).toBeVisible();
+      // Signing out stays in the space, at its own sign-in and under its name.
+      await expect(page).toHaveURL(
+        orgUrl(baseURL ?? '', member.organization.slug, '/login?logout=1')
+      );
+      await expect(page.getByTestId('login-form')).toBeVisible();
+      await expect(page).toHaveTitle(new RegExp(`Back Org ${stamp}`));
       const names = (await page.context().cookies()).map(({ name }) => name);
       expect(names).not.toContain('codex-session');
       expect(names).not.toContain('codex-who');
 
+      // Away from the sign-in it was on, and not to their page.
       await page.evaluate(() => history.back());
-      await expect(page).not.toHaveURL(/\/(?:you|logout)/);
+      await expect(page).not.toHaveURL(/\/you|logout/);
       await expect(page.locator('html')).toBeVisible();
       await expect(signOut).toHaveCount(0);
       expect(await page.content()).not.toContain(`back-${stamp}@test.com`);
@@ -1996,6 +1989,53 @@ test.describe
       await expect(page).toHaveURL(/\/login\?redirect=%2Flibrary/);
       await context.close();
     });
+
+    // Signing in moves on with no new document, so the library is asked for
+    // before the browser is emptied for whoever came: that answer was thrown
+    // away, and the page said it had not loaded. Only a browser has the order.
+    test('signing in on the way there, a browser that kept nothing has it at the first look', async ({
+      browser,
+      baseURL,
+    }) => {
+      const context = await browser.newContext();
+      const page = await context.newPage();
+      await page.goto(orgUrl(baseURL ?? '', BONES, '/library'));
+      await expect(page).toHaveURL(/\/login\?redirect=%2Flibrary/);
+      // Awake: Kit takes scrolling over once it has hydrated. Pressed sooner,
+      // the form posts by itself and a new document hides what is asked here.
+      await expect
+        .poll(() => page.evaluate(() => history.scrollRestoration))
+        .toBe('manual');
+      await page.evaluate(() => {
+        (window as unknown as { __signIn: true }).__signIn = true;
+      });
+      await page.fill('input[name="email"]', SEED_VIEWER.email);
+      await page.fill('input[name="password"]', SEED_VIEWER.password);
+      await page.getByTestId('login-submit-button').click();
+
+      await expect(page).toHaveURL(orgUrl(baseURL ?? '', BONES, '/library'));
+      expect(
+        await page.evaluate(() => '__signIn' in window),
+        'still the document they signed in on'
+      ).toBe(true);
+      await expect(page.locator('[data-library-row]').first()).toBeVisible();
+      await expect(
+        page.getByRole('main').getByRole('button', { name: 'Try again' })
+      ).toHaveCount(0);
+      await expect
+        .poll(
+          () =>
+            page.evaluate(
+              () =>
+                Object.keys(
+                  JSON.parse(localStorage.getItem('codex-library') ?? '{}')
+                ).length
+            ),
+          { message: 'the rows this browser keeps' }
+        )
+        .toBeGreaterThan(0);
+      await context.close();
+    });
   });
 
 test.describe
@@ -2852,18 +2892,24 @@ test.describe
 
 /**
  * Sign-out clears the org's origin (Codex-4mxee.10.9). localStorage is kept
- * per origin, and `/logout` lands on the platform's login page, so the clear
- * there never reached `{slug}.`: the org origin kept the person's standing
- * and library after they signed out. The sign-out control now clears this
- * origin before it leaves. Read back on a static file of the org origin, so no
- * page code runs and writes anything first.
+ * per origin: the sign-out control clears it before the page goes, and the
+ * space's own sign-in, where it lands, clears it once more. Read back on a
+ * static file of the org origin, so no page code is running by then.
  */
 test.describe
   .serial('Sign-out clears the org origin (Codex-4mxee.10.9)', () => {
     test.use({ viewport: { width: 1440, height: 900 } });
 
-    /** What is the person's on an origin, and nothing a visitor writes. */
+    /**
+     * What is the person's on an origin: `USER_SCOPED_LOCAL_KEYS`
+     * (`$lib/client/user-scoped-state`, which can't be read from here) and
+     * whose it is.
+     */
     const PERSON_KEYS = [
+      'codex-org-activity',
+      'codex-recent-searches',
+      'codex-search-recent',
+      'codex-sidebar-groups',
       'codex-org-standing',
       'codex-library',
       'codex-subscription',
@@ -2906,22 +2952,12 @@ test.describe
         true
       );
 
-      // Signing out leaves the page, and lands on the platform's login. This
-      // suite's port is not in `form-action`, which would hold the page here,
-      // reading and keeping things after the clear: so the answer is asked
-      // for, and a blank page of this origin stands in for the landing.
-      await page.route('**/logout', async (route) => {
-        const answer = await route.fetch({ maxRedirects: 0 });
-        expect(answer.headers().location).toMatch(/\/login\?logout=1$/);
-        await route.fulfill({
-          contentType: 'text/html',
-          body: '<h1>Signed out</h1>',
-        });
-      });
       await page.locator('[data-row="signout"] button').click();
-      await expect(
-        page.getByRole('heading', { name: 'Signed out' })
-      ).toBeVisible();
+      // MARROW's own sign-in, not the platform's.
+      await expect(page).toHaveURL(
+        orgUrl(baseURL ?? '', 'of-blood-and-bones', '/login?logout=1')
+      );
+      await expect(page.getByTestId('login-form')).toBeVisible();
       // Ended on the server too: the token left behind opens nothing.
       expect(await alive()).toBe(false);
 
