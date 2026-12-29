@@ -7,7 +7,7 @@ import { flushSync } from '$tests/utils/component-test-utils.svelte';
 
 type Told = {
   type: string;
-  from: { url: URL } | null;
+  from: { url: URL; scroll: { x: number; y: number } } | null;
 };
 const kit = vi.hoisted(() => ({ tell: (_: unknown) => {} }));
 vi.mock('$app/navigation', async () =>
@@ -31,7 +31,6 @@ let wide = true;
 let sheet = $state(false);
 let stop = () => {};
 const moved = vi.fn();
-const frames: (() => void)[] = [];
 
 function open(of: Partial<Parameters<typeof toTheList>[0]> = {}) {
   const top = document.createElement('div');
@@ -47,16 +46,18 @@ function open(of: Partial<Parameters<typeof toTheList>[0]> = {}) {
   );
   flushSync();
 }
-/** They come from there, and the browser draws its next frame. */
-function come(path: string | null, type = 'link') {
+/** They come from there, so far down, and Kit has scrolled. */
+function come(path: string | null, type = 'link', y = 0) {
   kit.tell({
     type,
     from:
       path === null
         ? null
-        : { url: new URL(`http://marrow.lvh.me:3000${path}`) },
+        : {
+            url: new URL(`http://marrow.lvh.me:3000${path}`),
+            scroll: { x: 0, y },
+          },
   } satisfies Told);
-  for (const frame of frames.splice(0)) frame();
 }
 
 beforeEach(() => {
@@ -65,10 +66,6 @@ beforeEach(() => {
   moved.mockReset();
   vi.stubGlobal('scrollTo', moved);
   vi.stubGlobal('scrollY', 0);
-  frames.length = 0;
-  vi.stubGlobal('requestAnimationFrame', (frame: () => void) =>
-    frames.push(frame)
-  );
   vi.stubGlobal('matchMedia', () => ({ matches: wide }));
 });
 afterEach(() => {
@@ -83,14 +80,13 @@ describe('on a wide window', () => {
     expect(moved.mock.calls).toEqual([[{ top: LIST, behavior: 'instant' }]]);
   });
 
-  it('and stays there: the root layout puts a new page to its top first', () => {
+  it('in the turn they arrive in: nobody sees the top first', () => {
+    const later = vi.fn();
+    vi.stubGlobal('requestAnimationFrame', later);
     open();
-    frames.push(() => moved(0, 0));
     come('/');
-    expect(moved.mock.calls).toEqual([
-      [0, 0],
-      [{ top: LIST, behavior: 'instant' }],
-    ]);
+    expect(moved).toHaveBeenCalledOnce();
+    expect(later).not.toHaveBeenCalled();
   });
 
   it.each([
@@ -129,6 +125,12 @@ describe('on a wide window', () => {
     open({ far: () => true });
     come('/explore');
     expect(moved.mock.calls).toEqual([[{ top: LIST, behavior: 'smooth' }]]);
+  });
+
+  it('who has lost their place to a link is at the list at once: a ride from the top follows nothing', () => {
+    open({ far: () => true });
+    come('/explore', 'link', 1603);
+    expect(moved.mock.calls).toEqual([[{ top: LIST, behavior: 'instant' }]]);
   });
 
   it('under a sheet it waits, though they have only just arrived', () => {

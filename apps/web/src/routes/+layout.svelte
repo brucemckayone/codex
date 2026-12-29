@@ -6,18 +6,18 @@
   import type { Snippet } from 'svelte';
   import { onMount } from 'svelte';
   import { browser } from '$app/environment';
-  import { afterNavigate, invalidate, onNavigate } from '$app/navigation';
+  import { invalidate, onNavigate } from '$app/navigation';
   import { page } from '$app/state';
   import { NavigationProgress, SkipLink, Toaster } from '$lib/components/ui';
   import {
     decideAuthRevalidation,
     type VisibilityState,
   } from '$lib/auth/session-visibility-sync';
-  import { shouldScrollToTopOnNav } from '$lib/auth/scroll-reset-on-nav';
   import { askAnew, lookOnTheWayBack, WHO_META, whoIsHere } from '$lib/auth/whose-page';
   import { staysWithNoLine } from '$lib/client/no-line';
   import { reconcileStateOwner } from '$lib/client/user-scoped-state';
   import { pageTransition } from '$lib/motion/view-transition';
+  import { landsInItsPlace } from '$lib/motion/where-a-page-lands.svelte';
   import { ownerName } from '$lib/utils/page-title';
   import type { LayoutData } from './$types';
   import '../lib/styles/global.css';
@@ -177,21 +177,10 @@
     return () => document.removeEventListener('visibilitychange', handleVisibility);
   });
 
-  // ── Scroll-to-top guard ──────────────────────────────────────────
-  // SvelteKit's default scroll handling is visually masked by the named
-  // 'page-content' view transition. Decision logic lives in
-  // $lib/auth/scroll-reset-on-nav (unit-tested pure function).
-  afterNavigate((navigation) => {
-    // Defensive optional chains on `.url` — TS types claim it's non-null but
-    // first-load / HMR edge cases hit this code with `from.url`/`to.url` null.
-    const reset = shouldScrollToTopOnNav({
-      type: navigation.type,
-      fromPathname: navigation.from?.url?.pathname,
-      toPathname: navigation.to?.url?.pathname,
-      toHash: navigation.to?.url?.hash,
-    });
-    if (reset) requestAnimationFrame(() => window.scrollTo(0, 0));
-  });
+  // A new page is at its top as it is drawn, and Back is where they were
+  // ($lib/motion/where-a-page-lands). A page with a place of its own to open at
+  // (a list, a read) goes there in its `afterNavigate`: nothing is painted yet.
+  landsInItsPlace(() => page.url);
 
   // A new place arrives with a quick fade, never under Reduce Motion
   // ($lib/motion/view-transition, Codex-4mxee.4.1).
